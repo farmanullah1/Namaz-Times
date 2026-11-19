@@ -1,7 +1,7 @@
 package com.example.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,12 +13,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -31,12 +27,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.core.design.AppColors
 import com.example.core.design.FrostedCard
+import com.example.core.design.GlassAlertDialog
+import com.example.core.design.LocalAppColors
+import com.example.core.design.LocalUse24HourClock
 import com.example.core.design.Pill
 import com.example.core.time.formatClock
 import com.example.data.local.PrayerHistoryRecord
@@ -51,9 +48,11 @@ fun PrayerHistoryHeatmap(
     history: List<PrayerHistoryRecord>,
     zone: ZoneId = ZoneId.systemDefault()
 ) {
+    val c = LocalAppColors.current
+    val use24Hour = LocalUse24HourClock.current
     val today = remember { LocalDate.now() }
-    val past30Days = remember(today) {
-        (0 until 28).map { today.minusDays(it.toLong()) }
+    val past28Days = remember(today) {
+        (0 until 28).map { today.minusDays((27 - it).toLong()) }
     }
     val groupedByDate = remember(history) {
         history.groupBy { it.trackingDate }
@@ -61,11 +60,11 @@ fun PrayerHistoryHeatmap(
 
     var selectedDate by remember { mutableStateOf<LocalDate?>(null) }
 
-    val totalCompletedIn30Days = remember(history, today) {
-        val thirtyDaysAgo = today.minusDays(28)
-        history.count { !it.trackingDate.isBefore(thirtyDaysAgo) }
+    val totalCompletedIn28Days = remember(history, today) {
+        val cutoff = today.minusDays(27)
+        history.count { !it.trackingDate.isBefore(cutoff) }
     }
-    val completionPercentage = ((totalCompletedIn30Days.toFloat() / (28 * 5).toFloat()) * 100).toInt()
+    val completionPercentage = ((totalCompletedIn28Days.toFloat() / (28 * 5).toFloat()) * 100).toInt()
 
     FrostedCard {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -77,53 +76,36 @@ fun PrayerHistoryHeatmap(
                 Text(
                     "Monthly Prayer Consistency",
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.SemiBold,
+                    color = c.textPrimary,
+                    modifier = Modifier.weight(1f)
                 )
-                Pill("$completionPercentage% (Past 4 Weeks)", color = AppColors.Gold)
+                Spacer(Modifier.width(8.dp))
+                Pill("$completionPercentage% · 4 wks", color = c.accent, background = c.accentSoft)
             }
 
             Text(
-                "Tap any day to see prayer breakdown",
+                "Tap any day to inspect recorded prayers",
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = c.textSecondary
             )
 
-            // Day of Week Header: Mon Tue Wed Thu Fri Sat Sun
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                listOf("M", "T", "W", "T", "F", "S", "S").forEach { dayLabel ->
-                    Box(
-                        modifier = Modifier.weight(1f),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            dayLabel,
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-
-            // 4x7 Calendar Heatmap Grid
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                past30Days.chunked(7).forEach { week ->
+                past28Days.chunked(7).forEach { week ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         week.forEach { date ->
                             val records = groupedByDate[date].orEmpty()
                             val count = records.size.coerceIn(0, 5)
 
                             val cellColor = when (count) {
-                                5 -> AppColors.EmeraldDark
-                                4 -> AppColors.Emerald.copy(alpha = 0.5f)
-                                3 -> AppColors.Emerald.copy(alpha = 0.35f)
-                                1, 2 -> AppColors.Emerald.copy(alpha = 0.18f)
-                                else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                                5 -> c.success.copy(alpha = 0.28f)
+                                4 -> c.success.copy(alpha = 0.18f)
+                                3 -> c.accent.copy(alpha = 0.22f)
+                                1, 2 -> c.accent.copy(alpha = 0.12f)
+                                else -> c.glassSurfaceStrong
                             }
                             val isFull = count == 5
                             val isToday = date == today
@@ -131,13 +113,14 @@ fun PrayerHistoryHeatmap(
                             Surface(
                                 shape = RoundedCornerShape(10.dp),
                                 color = cellColor,
-                                border = if (isToday) androidx.compose.foundation.BorderStroke(1.5.dp, AppColors.Gold)
-                                else if (isFull) androidx.compose.foundation.BorderStroke(1.dp, AppColors.KaabaGold.copy(alpha = 0.6f))
-                                else null,
+                                border = when {
+                                    isToday -> BorderStroke(1.5.dp, c.accent)
+                                    isFull -> BorderStroke(1.dp, c.success.copy(alpha = 0.55f))
+                                    else -> BorderStroke(1.dp, c.glassBorder)
+                                },
                                 modifier = Modifier
                                     .weight(1f)
-                                    .padding(horizontal = 2.dp)
-                                    .height(44.dp)
+                                    .height(48.dp)
                                     .clickable { selectedDate = date }
                             ) {
                                 Column(
@@ -149,22 +132,22 @@ fun PrayerHistoryHeatmap(
                                         "${date.dayOfMonth}",
                                         style = MaterialTheme.typography.labelSmall.copy(
                                             fontWeight = if (isToday || isFull) FontWeight.Bold else FontWeight.Normal,
-                                            fontSize = 11.sp
+                                            fontSize = 11.sp,
+                                            fontFeatureSettings = "tnum"
                                         ),
-                                        color = if (isFull) AppColors.Gold else MaterialTheme.colorScheme.onSurface
+                                        color = if (isFull) c.success else c.textPrimary
                                     )
                                     Spacer(Modifier.height(2.dp))
-                                    // 5 miniature dots for 5 prayers
-                                    Row(horizontalArrangement = Arrangement.spacedBy(1.dp)) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                                         PrayerName.obligatories.forEach { p ->
                                             val prayed = records.any { it.prayer == p }
                                             Box(
                                                 modifier = Modifier
-                                                    .size(3.dp)
+                                                    .size(3.5.dp)
                                                     .clip(CircleShape)
                                                     .background(
-                                                        if (prayed) AppColors.Gold
-                                                        else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f)
+                                                        if (prayed) c.accent
+                                                        else c.textSecondary.copy(alpha = 0.25f)
                                                     )
                                             )
                                         }
@@ -176,21 +159,19 @@ fun PrayerHistoryHeatmap(
                 }
             }
 
-            // Legend
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Less", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.width(4.dp))
-                listOf(0, 2, 4, 5).forEach { sampleCount ->
-                    val color = when (sampleCount) {
-                        5 -> AppColors.EmeraldDark
-                        4 -> AppColors.Emerald.copy(alpha = 0.5f)
-                        2 -> AppColors.Emerald.copy(alpha = 0.25f)
-                        else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
-                    }
+                Text("Less", style = MaterialTheme.typography.labelSmall, color = c.textSecondary)
+                Spacer(Modifier.width(6.dp))
+                listOf(
+                    c.glassSurfaceStrong,
+                    c.accent.copy(alpha = 0.15f),
+                    c.success.copy(alpha = 0.20f),
+                    c.success.copy(alpha = 0.35f)
+                ).forEach { color ->
                     Box(
                         modifier = Modifier
                             .size(12.dp)
@@ -199,18 +180,20 @@ fun PrayerHistoryHeatmap(
                     )
                     Spacer(Modifier.width(3.dp))
                 }
-                Text("5/5 Prayed", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("5/5 Prayed", style = MaterialTheme.typography.labelSmall, color = c.textSecondary)
             }
         }
     }
 
-    // Inspection dialog for a tapped date
     selectedDate?.let { date ->
         val records = groupedByDate[date].orEmpty()
-        AlertDialog(
+        GlassAlertDialog(
             onDismissRequest = { selectedDate = null },
             title = {
-                Text(date.format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", Locale.getDefault())))
+                Text(
+                    date.format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", Locale.getDefault())),
+                    color = c.textPrimary
+                )
             },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -218,14 +201,13 @@ fun PrayerHistoryHeatmap(
                         "${records.size} of 5 prayers marked",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = if (records.size == 5) AppColors.Gold else MaterialTheme.colorScheme.primary
+                        color = if (records.size == 5) c.success else c.accent
                     )
                     PrayerName.obligatories.forEach { prayer ->
                         val record = records.firstOrNull { it.prayer == prayer }
                         Surface(
                             shape = RoundedCornerShape(10.dp),
-                            color = if (record != null) AppColors.Gold.copy(alpha = 0.12f)
-                            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                            color = if (record != null) c.accentSoft else c.glassSurface,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
@@ -233,27 +215,29 @@ fun PrayerHistoryHeatmap(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Column {
+                                Column(Modifier.weight(1f)) {
                                     Text(
                                         "${prayer.title} · ${prayer.arabicTitle}",
                                         style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.SemiBold
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = c.textPrimary
                                     )
                                     if (record != null) {
                                         Text(
-                                            "Marked at ${formatClock(record.completedAt, zone)} · ${record.context}",
+                                            "Marked at ${formatClock(record.completedAt, zone, use24Hour)}" +
+                                                if (record.context.isNotBlank()) " · ${record.context}" else "",
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            color = c.textSecondary
                                         )
                                     }
                                 }
                                 if (record != null) {
-                                    Pill("Prayed", color = AppColors.Gold)
+                                    Pill("Prayed", color = c.accent, background = c.accentSoft)
                                 } else {
                                     Text(
                                         "Unmarked",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = c.textSecondary
                                     )
                                 }
                             }
@@ -262,7 +246,7 @@ fun PrayerHistoryHeatmap(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { selectedDate = null }) { Text("Close") }
+                TextButton(onClick = { selectedDate = null }) { Text("Close", color = c.accent) }
             }
         )
     }

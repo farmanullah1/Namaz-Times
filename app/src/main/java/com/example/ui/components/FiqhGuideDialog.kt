@@ -1,11 +1,11 @@
 package com.example.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -13,9 +13,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.MenuBook
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -28,28 +26,31 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.core.design.AppColors
+import com.example.core.design.GlassAlertDialog
+import com.example.core.design.LocalAppColors
 import com.example.core.design.Pill
 
 @Composable
 fun FiqhGuideDialog(
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
+    val c = LocalAppColors.current
+    GlassAlertDialog(
         onDismissRequest = onDismiss,
         title = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
                     imageVector = Icons.Default.MenuBook,
                     contentDescription = null,
-                    tint = AppColors.Gold,
+                    tint = c.accent,
                     modifier = Modifier.size(24.dp)
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
                     "Ahl al-Hadith Fiqh Guide",
                     style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    color = c.textPrimary
                 )
             }
         },
@@ -61,20 +62,18 @@ fun FiqhGuideDialog(
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 Text(
-                    "This application is tuned to the Ahl al-Hadith methodology (strict adherence to authentic Quran and Sahih Sunnah). Below are foundational proofs for prayer timings and rulings:",
+                    "This application defaults calculation estimates to the Ahl al-Hadith methodology (Mithl-1 Asr shadow). Entered mosque timetables always remain authoritative:",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = c.textSecondary
                 )
 
-                // Item 1: Asr Time
                 FiqhProofCard(
                     topic = "Asr Timing (Mithl-1)",
                     arabic = "وَصَلَّى بِيَ الْعَصْرَ حِينَ كَانَ ظِلِّ كُلِّ شَيْءٍ مِثْلَهُ",
-                    explanation = "The Asr prayer begins when an object's shadow equals its length (Mithl-1, standard Shafi'i/Maliki/Hanbali/Ahl al-Hadith calculation), in accordance with the Hadith of Angel Jibreel leading the Prophet (ﷺ).",
+                    explanation = "The Asr prayer begins when an object's shadow equals its length (Mithl-1, standard Ahl al-Hadith calculation), in accordance with the narration of Jibreel leading the Prophet (ﷺ).",
                     reference = "Sunan Abi Dawud 393 · Jami' at-Tirmidhi 149 (Sahih)"
                 )
 
-                // Item 2: Raf' al-Yadayn
                 FiqhProofCard(
                     topic = "Raf' al-Yadayn (Raising the Hands)",
                     arabic = "كَانَ إِذَا قَامَ إِلَى الصَّلاَةِ رَفَعَ يَدَيْهِ حَتَّى يَكُونَا حَذْوَ مَنْكِبَيْهِ ثُمَّ يُكَبِّرُ",
@@ -82,7 +81,6 @@ fun FiqhGuideDialog(
                     reference = "Sahih al-Bukhari 735 · Sahih Muslim 390 (Mutawatir)"
                 )
 
-                // Item 3: Ameen bil-Jahr
                 FiqhProofCard(
                     topic = "Ameen bil-Jahr (Reciting Ameen Aloud)",
                     arabic = "إِذَا أَمَّنَ الإِمَامُ فَأَمِّنُوا فَإِنَّهُ مَنْ وَافَقَ تَأْمِينُهُ تَأْمِينَ الْمَلاَئِكَةِ غُفِرَ لَهُ مَا تَقَدَّمَ مِنْ ذَنْبِهِ",
@@ -90,7 +88,6 @@ fun FiqhGuideDialog(
                     reference = "Sahih al-Bukhari 780 · Sahih Muslim 410"
                 )
 
-                // Item 4: Combining Prayers (Jam')
                 FiqhProofCard(
                     topic = "Combining Prayers during Travel or Rain",
                     arabic = "جَمَعَ رَسُولُ اللَّهِ صلى الله عليه وسلم بَيْنَ الظُّهْرِ وَالْعَصْرِ وَالْمَغْرِبِ وَالْعِشَاءِ",
@@ -98,18 +95,17 @@ fun FiqhGuideDialog(
                     reference = "Sahih Muslim 705 · Sunan Abi Dawud 1210"
                 )
 
-                // Item 5: Sunnah Fasting
                 FiqhProofCard(
                     topic = "Sunnah Fasting Days",
                     arabic = "تُعْرَضُ الأَعْمَالُ يَوْمَ الاِثْنَيْنِ وَالْخَمِيسِ فَأُحِبُّ أَنْ يُعْرَضَ عَمَلِي وَأَنَا صَائِمٌ",
-                    explanation = "Fasting Mondays and Thursdays when deeds are presented, and Ayyam al-Beed (13th, 14th, 15th of the Hijri month). The app displays reminders for these dates.",
+                    explanation = "Fasting Mondays and Thursdays when deeds are presented, and Ayyam al-Beed (13th, 14th, 15th of the Hijri month). Today's header surfaces markers on these dates.",
                     reference = "Jami' at-Tirmidhi 747 · Sunan an-Nasa'i 2420 (Sahih)"
                 )
             }
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("Close")
+                Text("Close", color = c.accent)
             }
         }
     )
@@ -122,10 +118,11 @@ private fun FiqhProofCard(
     explanation: String,
     reference: String
 ) {
+    val c = LocalAppColors.current
     Surface(
         shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-        border = androidx.compose.foundation.BorderStroke(1.dp, AppColors.Gold.copy(alpha = 0.25f)),
+        color = c.glassSurface,
+        border = BorderStroke(1.dp, c.accent.copy(alpha = 0.25f)),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
@@ -141,26 +138,29 @@ private fun FiqhProofCard(
                     topic,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
+                    color = c.textPrimary,
+                    modifier = Modifier.weight(1f)
                 )
-                Pill("Sunnah", color = AppColors.Gold)
+                Spacer(Modifier.width(8.dp))
+                Pill("Sunnah", color = c.accent, background = c.accentSoft)
             }
             Text(
                 arabic,
                 style = MaterialTheme.typography.bodyMedium.copy(
                     fontWeight = FontWeight.Bold,
-                    color = AppColors.Gold,
+                    color = c.accent,
                     lineHeight = 22.sp
                 )
             )
             Text(
                 explanation,
-                style = MaterialTheme.typography.bodySmall
+                style = MaterialTheme.typography.bodySmall,
+                color = c.textPrimary
             )
             Text(
                 "— $reference",
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = c.textSecondary,
                 fontStyle = FontStyle.Italic
             )
         }

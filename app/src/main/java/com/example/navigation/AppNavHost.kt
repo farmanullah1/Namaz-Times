@@ -1,45 +1,32 @@
 package com.example.navigation
 
-import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavHostController
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.navArgument
+import com.example.core.design.LocalMotion
+import com.example.core.design.Motion
 import com.example.ui.AppViewModel
 import com.example.ui.screens.AboutScreen
+import com.example.ui.screens.AdhkarScreen
+import com.example.ui.screens.AppearanceScreen
+import com.example.ui.screens.AsmaUlHusnaScreen
 import com.example.ui.screens.BackupScreen
 import com.example.ui.screens.CalculationSettingsScreen
 import com.example.ui.screens.HijriSettingsScreen
@@ -54,228 +41,347 @@ import com.example.ui.screens.PlacesScreen
 import com.example.ui.screens.QiblaScreen
 import com.example.ui.screens.QuranScreen
 import com.example.ui.screens.ReliabilityScreen
+import com.example.ui.screens.TasbihScreen
 import com.example.ui.screens.TodayScreen
 import kotlinx.coroutines.flow.StateFlow
 
+fun navigateToTab(navController: NavHostController, destination: AppDestination) {
+    val currentRoute = navController.currentBackStackEntry?.destination?.route
+    if (currentRoute == destination.route) {
+        navController.popBackStack(destination.route, inclusive = false)
+    } else {
+        navController.navigate(destination.route) {
+            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+}
+
 @Composable
 fun AppNavHost(
+    navController: NavHostController,
+    widthSizeClass: WindowWidthSizeClass,
     viewModel: AppViewModel,
-    destinationRequests: StateFlow<String?>
+    destinationRequests: StateFlow<String?>,
+    modifier: Modifier = Modifier
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val permissions = rememberPermissionActions(viewModel)
-    val snackbarHostState = remember { SnackbarHostState() }
-
-    var stack by remember { mutableStateOf(listOf<AppDestination>(AppDestination.Today)) }
-    val current = stack.last()
+    val motion = LocalMotion.current
 
     val request by destinationRequests.collectAsStateWithLifecycle()
     LaunchedEffect(request) {
         val destination = request?.substringBefore('#') ?: return@LaunchedEffect
         when (destination) {
-            "qibla" -> stack = listOf(AppDestination.Qibla)
-            "quran" -> stack = listOf(AppDestination.Quran)
-            "today" -> stack = listOf(AppDestination.Today)
+            "qibla" -> navigateToTab(navController, AppDestination.QIBLA)
+            "quran" -> navigateToTab(navController, AppDestination.QURAN)
+            "today" -> navigateToTab(navController, AppDestination.TODAY)
         }
     }
 
     LaunchedEffect(state.loading, state.settings.onboardingComplete) {
-        if (!state.loading &&
-            !state.settings.onboardingComplete &&
-            stack.none { it is AppDestination.Onboarding }
-        ) {
-            stack = listOf(AppDestination.Today, AppDestination.Onboarding)
-        }
-    }
-
-    LaunchedEffect(state.message) {
-        state.message?.let { message ->
-            snackbarHostState.showSnackbar(message)
-            viewModel.clearMessage()
-        }
-    }
-
-    BackHandler(enabled = stack.size > 1) {
-        stack = stack.dropLast(1)
-    }
-
-    val showBottomBar = stack.size == 1
-
-    Scaffold(
-        contentWindowInsets = WindowInsets.safeDrawing,
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-        bottomBar = {
-            if (showBottomBar) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .navigationBarsPadding()
-                        .padding(horizontal = 16.dp, vertical = 10.dp)
-                ) {
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(72.dp),
-                        shape = RoundedCornerShape(32.dp),
-                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.82f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)),
-                        shadowElevation = 10.dp
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxSize(),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            MainTab.entries.forEach { tab ->
-                                val selected = stack.first().tab() == tab
-                                Column(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .fillMaxHeight()
-                                        .clickable { stack = listOf(tab.destination) },
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.Center
-                                ) {
-                                    Icon(
-                                        imageVector = tab.icon,
-                                        contentDescription = tab.label,
-                                        tint = if (selected) {
-                                            MaterialTheme.colorScheme.primary
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                        },
-                                        modifier = Modifier.size(26.dp)
-                                    )
-                                    Spacer(Modifier.height(2.dp))
-                                    Text(
-                                        text = tab.label,
-                                        fontSize = 12.sp,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                        color = if (selected) {
-                                            MaterialTheme.colorScheme.onSurface
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                        }
-                                    )
-                                }
-                            }
-                        }
-                    }
+        if (!state.loading && !state.settings.onboardingComplete) {
+            val currentRoute = navController.currentBackStackEntry?.destination?.route
+            if (currentRoute != DetailRoutes.ONBOARDING) {
+                navController.navigate(DetailRoutes.ONBOARDING) {
+                    launchSingleTop = true
                 }
             }
-        },
-        modifier = Modifier.fillMaxSize()
-    ) { padding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
+        }
+    }
+
+    val tabEnter = if (motion.reduced) EnterTransition.None else fadeIn(tween(motion.ms(Motion.ELEMENT)))
+    val tabExit = if (motion.reduced) ExitTransition.None else fadeOut(tween(motion.ms(Motion.MICRO)))
+    val detailEnter = if (motion.reduced) EnterTransition.None
+    else slideInHorizontally(tween(motion.ms(Motion.SCREEN))) { it / 6 } + fadeIn(tween(motion.ms(Motion.SCREEN)))
+    val detailExit = if (motion.reduced) ExitTransition.None
+    else slideOutHorizontally(tween(motion.ms(Motion.SCREEN))) { it / 6 } + fadeOut(tween(motion.ms(Motion.MICRO)))
+
+    NavHost(
+        navController = navController,
+        startDestination = AppDestination.TODAY.route,
+        modifier = modifier.fillMaxSize(),
+        enterTransition = { tabEnter },
+        exitTransition = { tabExit },
+        popEnterTransition = { tabEnter },
+        popExitTransition = { tabExit }
+    ) {
+        composable(AppDestination.TODAY.route) {
+            TodayScreen(
+                state = state,
+                viewModel = viewModel,
+                permissions = permissions,
+                widthSizeClass = widthSizeClass,
+                onOpenPlaces = { navigateToTab(navController, AppDestination.PLACES) },
+                onOpenMosques = { navController.navigate(DetailRoutes.MOSQUE_LIST) },
+                onOpenQibla = { navigateToTab(navController, AppDestination.QIBLA) },
+                onOpenQuran = { navigateToTab(navController, AppDestination.QURAN) },
+                onOpenReliability = { navController.navigate(DetailRoutes.RELIABILITY) },
+                onOpenNotificationSettings = { navController.navigate(DetailRoutes.NOTIFICATION) },
+                onOpenHijri = { navController.navigate(DetailRoutes.HIJRI) },
+                onOpenTasbih = { navController.navigate(DetailRoutes.TASBIH) },
+                onOpenAdhkar = { navController.navigate(DetailRoutes.ADHKAR) },
+                onOpenNames99 = { navController.navigate(DetailRoutes.NAMES_99) }
+            )
+        }
+
+        composable(AppDestination.QIBLA.route) {
+            QiblaScreen(
+                state = state,
+                permissions = permissions,
+                widthSizeClass = widthSizeClass
+            )
+        }
+
+        composable(AppDestination.QURAN.route) {
+            QuranScreen(
+                state = state,
+                viewModel = viewModel,
+                widthSizeClass = widthSizeClass
+            )
+        }
+
+        composable(AppDestination.PLACES.route) {
+            PlacesScreen(
+                state = state,
+                viewModel = viewModel,
+                permissions = permissions,
+                onOpenMosqueEditor = { mosqueId ->
+                    navController.navigate(DetailRoutes.mosqueEditor(mosqueId))
+                },
+                onOpenMosqueList = { navController.navigate(DetailRoutes.MOSQUE_LIST) }
+            )
+        }
+
+        composable(AppDestination.MORE.route) {
+            MoreScreen(
+                state = state,
+                viewModel = viewModel,
+                onNavigateRoute = { route -> navController.navigate(route) }
+            )
+        }
+
+        composable(
+            route = DetailRoutes.MOSQUE_LIST,
+            enterTransition = { detailEnter },
+            exitTransition = { tabExit },
+            popEnterTransition = { tabEnter },
+            popExitTransition = { detailExit }
         ) {
-            when (current) {
-                is AppDestination.Today -> TodayScreen(
-                    state = state,
-                    viewModel = viewModel,
-                    permissions = permissions,
-                    onOpenPlaces = { stack = listOf(AppDestination.Places) },
-                    onOpenMosques = { stack = stack + AppDestination.MosqueList },
-                    onOpenQibla = { stack = listOf(AppDestination.Qibla) },
-                    onOpenQuran = { stack = listOf(AppDestination.Quran) }
-                )
+            MosqueListScreen(
+                state = state,
+                viewModel = viewModel,
+                onBack = { navController.popBackStack() },
+                onEdit = { mosqueId -> navController.navigate(DetailRoutes.mosqueEditor(mosqueId)) }
+            )
+        }
 
-                is AppDestination.Places -> PlacesScreen(
-                    state = state,
-                    viewModel = viewModel,
-                    permissions = permissions,
-                    onOpenMosqueEditor = { mosqueId -> stack = stack + AppDestination.MosqueEditor(mosqueId) },
-                    onOpenMosqueList = { stack = stack + AppDestination.MosqueList }
-                )
+        composable(
+            route = DetailRoutes.MOSQUE_EDITOR,
+            arguments = listOf(
+                navArgument("mosqueId") {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                }
+            ),
+            enterTransition = { detailEnter },
+            exitTransition = { tabExit },
+            popEnterTransition = { tabEnter },
+            popExitTransition = { detailExit }
+        ) { entry ->
+            val mosqueId = entry.arguments?.getString("mosqueId")
+            MosqueEditorScreen(
+                state = state,
+                viewModel = viewModel,
+                mosqueId = mosqueId,
+                onBack = { navController.popBackStack() }
+            )
+        }
 
-                is AppDestination.Qibla -> QiblaScreen(
-                    state = state,
-                    permissions = permissions
-                )
+        composable(
+            route = DetailRoutes.HISTORY,
+            enterTransition = { detailEnter },
+            exitTransition = { tabExit },
+            popEnterTransition = { tabEnter },
+            popExitTransition = { detailExit }
+        ) {
+            HistoryScreen(
+                state = state,
+                viewModel = viewModel,
+                onBack = { navController.popBackStack() }
+            )
+        }
 
-                is AppDestination.Quran -> QuranScreen(
-                    state = state,
-                    viewModel = viewModel
-                )
+        composable(
+            route = DetailRoutes.CALCULATION,
+            enterTransition = { detailEnter },
+            exitTransition = { tabExit },
+            popEnterTransition = { tabEnter },
+            popExitTransition = { detailExit }
+        ) {
+            CalculationSettingsScreen(
+                state = state,
+                viewModel = viewModel,
+                onBack = { navController.popBackStack() }
+            )
+        }
 
-                is AppDestination.More -> MoreScreen(
-                    state = state,
-                    viewModel = viewModel,
-                    onNavigate = { destination -> stack = stack + destination }
-                )
+        composable(
+            route = DetailRoutes.NOTIFICATION,
+            enterTransition = { detailEnter },
+            exitTransition = { tabExit },
+            popEnterTransition = { tabEnter },
+            popExitTransition = { detailExit }
+        ) {
+            NotificationSettingsScreen(
+                state = state,
+                viewModel = viewModel,
+                permissions = permissions,
+                onBack = { navController.popBackStack() }
+            )
+        }
 
-                is AppDestination.MosqueList -> MosqueListScreen(
-                    state = state,
-                    viewModel = viewModel,
-                    onBack = { stack = stack.dropLast(1) },
-                    onEdit = { mosqueId -> stack = stack + AppDestination.MosqueEditor(mosqueId) }
-                )
+        composable(
+            route = DetailRoutes.HIJRI,
+            enterTransition = { detailEnter },
+            exitTransition = { tabExit },
+            popEnterTransition = { tabEnter },
+            popExitTransition = { detailExit }
+        ) {
+            HijriSettingsScreen(
+                state = state,
+                viewModel = viewModel,
+                onBack = { navController.popBackStack() }
+            )
+        }
 
-                is AppDestination.MosqueEditor -> MosqueEditorScreen(
-                    state = state,
-                    viewModel = viewModel,
-                    mosqueId = current.mosqueId,
-                    onBack = { stack = stack.dropLast(1) }
-                )
+        composable(
+            route = DetailRoutes.LOCATION,
+            enterTransition = { detailEnter },
+            exitTransition = { tabExit },
+            popEnterTransition = { tabEnter },
+            popExitTransition = { detailExit }
+        ) {
+            LocationSettingsScreen(
+                state = state,
+                viewModel = viewModel,
+                permissions = permissions,
+                onBack = { navController.popBackStack() }
+            )
+        }
 
-                is AppDestination.History -> HistoryScreen(
-                    state = state,
-                    viewModel = viewModel,
-                    onBack = { stack = stack.dropLast(1) }
-                )
+        composable(
+            route = DetailRoutes.RELIABILITY,
+            enterTransition = { detailEnter },
+            exitTransition = { tabExit },
+            popEnterTransition = { tabEnter },
+            popExitTransition = { detailExit }
+        ) {
+            ReliabilityScreen(
+                state = state,
+                viewModel = viewModel,
+                permissions = permissions,
+                onBack = { navController.popBackStack() }
+            )
+        }
 
-                is AppDestination.CalculationSettings -> CalculationSettingsScreen(
-                    state = state,
-                    viewModel = viewModel,
-                    onBack = { stack = stack.dropLast(1) }
-                )
+        composable(
+            route = DetailRoutes.TASBIH,
+            enterTransition = { detailEnter },
+            exitTransition = { tabExit },
+            popEnterTransition = { tabEnter },
+            popExitTransition = { detailExit }
+        ) {
+            TasbihScreen(
+                state = state,
+                viewModel = viewModel,
+                onBack = { navController.popBackStack() }
+            )
+        }
 
-                is AppDestination.NotificationSettings -> NotificationSettingsScreen(
-                    state = state,
-                    viewModel = viewModel,
-                    permissions = permissions,
-                    onBack = { stack = stack.dropLast(1) }
-                )
+        composable(
+            route = DetailRoutes.ADHKAR,
+            enterTransition = { detailEnter },
+            exitTransition = { tabExit },
+            popEnterTransition = { tabEnter },
+            popExitTransition = { detailExit }
+        ) {
+            AdhkarScreen(
+                state = state,
+                viewModel = viewModel,
+                onBack = { navController.popBackStack() }
+            )
+        }
 
-                is AppDestination.HijriSettings -> HijriSettingsScreen(
-                    state = state,
-                    viewModel = viewModel,
-                    onBack = { stack = stack.dropLast(1) }
-                )
+        composable(
+            route = DetailRoutes.NAMES_99,
+            enterTransition = { detailEnter },
+            exitTransition = { tabExit },
+            popEnterTransition = { tabEnter },
+            popExitTransition = { detailExit }
+        ) {
+            AsmaUlHusnaScreen(
+                state = state,
+                viewModel = viewModel,
+                onBack = { navController.popBackStack() }
+            )
+        }
 
-                is AppDestination.LocationSettings -> LocationSettingsScreen(
-                    state = state,
-                    viewModel = viewModel,
-                    permissions = permissions,
-                    onBack = { stack = stack.dropLast(1) }
-                )
+        composable(
+            route = DetailRoutes.BACKUP,
+            enterTransition = { detailEnter },
+            exitTransition = { tabExit },
+            popEnterTransition = { tabEnter },
+            popExitTransition = { detailExit }
+        ) {
+            BackupScreen(
+                state = state,
+                viewModel = viewModel,
+                onBack = { navController.popBackStack() }
+            )
+        }
 
-                is AppDestination.Backup -> BackupScreen(
-                    state = state,
-                    viewModel = viewModel,
-                    onBack = { stack = stack.dropLast(1) }
-                )
+        composable(
+            route = DetailRoutes.APPEARANCE,
+            enterTransition = { detailEnter },
+            exitTransition = { tabExit },
+            popEnterTransition = { tabEnter },
+            popExitTransition = { detailExit }
+        ) {
+            AppearanceScreen(
+                state = state,
+                viewModel = viewModel,
+                onBack = { navController.popBackStack() }
+            )
+        }
 
-                is AppDestination.Reliability -> ReliabilityScreen(
-                    state = state,
-                    viewModel = viewModel,
-                    permissions = permissions,
-                    onBack = { stack = stack.dropLast(1) }
-                )
+        composable(
+            route = DetailRoutes.ABOUT,
+            enterTransition = { detailEnter },
+            exitTransition = { tabExit },
+            popEnterTransition = { tabEnter },
+            popExitTransition = { detailExit }
+        ) {
+            AboutScreen(onBack = { navController.popBackStack() })
+        }
 
-                is AppDestination.About -> AboutScreen(onBack = { stack = stack.dropLast(1) })
-
-                is AppDestination.Onboarding -> OnboardingScreen(
-                    state = state,
-                    viewModel = viewModel,
-                    permissions = permissions,
-                    onFinish = { stack = listOf(AppDestination.Today) }
-                )
-            }
+        composable(
+            route = DetailRoutes.ONBOARDING,
+            enterTransition = { detailEnter },
+            exitTransition = { tabExit },
+            popEnterTransition = { tabEnter },
+            popExitTransition = { detailExit }
+        ) {
+            OnboardingScreen(
+                state = state,
+                viewModel = viewModel,
+                permissions = permissions,
+                onFinish = {
+                    navController.popBackStack(AppDestination.TODAY.route, inclusive = false)
+                }
+            )
         }
     }
 }
-

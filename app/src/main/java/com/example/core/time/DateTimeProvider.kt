@@ -19,23 +19,27 @@ object SystemDateTimeProvider : DateTimeProvider {
     override fun deviceZone(): ZoneId = ZoneId.systemDefault()
 }
 
-/** Formats an instant as a 12-hour wall-clock label. */
-fun formatClock(instant: Instant, zone: ZoneId): String {
+/** Formats an instant as a 12-hour or 24-hour wall-clock label. */
+fun formatClock(instant: Instant, zone: ZoneId, use24Hour: Boolean = false): String {
     val time = instant.atZone(zone).toLocalTime()
-    return formatClock(time)
+    return formatClock(time, use24Hour)
 }
 
-fun formatClock(hour: Int, minute: Int): String {
+fun formatClock(hour: Int, minute: Int, use24Hour: Boolean = false): String {
+    if (use24Hour) {
+        return String.format(java.util.Locale.US, "%02d:%02d", hour, minute)
+    }
     val hour12 = when {
         hour == 0 -> 12
         hour > 12 -> hour - 12
         else -> hour
     }
     val suffix = if (hour < 12) "AM" else "PM"
-    return String.format("%d:%02d %s", hour12, minute, suffix)
+    return String.format(java.util.Locale.US, "%d:%02d %s", hour12, minute, suffix)
 }
 
-fun formatClock(time: java.time.LocalTime): String = formatClock(time.hour, time.minute)
+fun formatClock(time: java.time.LocalTime, use24Hour: Boolean = false): String =
+    formatClock(time.hour, time.minute, use24Hour)
 
 fun formatDuration(millis: Long): String {
     val totalSeconds = (millis / 1000).coerceAtLeast(0)

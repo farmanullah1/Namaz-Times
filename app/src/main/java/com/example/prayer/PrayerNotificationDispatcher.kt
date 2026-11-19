@@ -81,9 +81,9 @@ class PrayerNotificationDispatcher(
         }
 
         val zone = resolveZone(occurrence.mosqueId)
-        val timeLabel = formatTime(occurrence.instantMillis, zone)
+        val timeLabel = formatTime(occurrence.instantMillis, zone, settings.use24HourClock)
         val iqamahLabel = if (eventType == PrayerEventType.ADHAN) {
-            findIqamahLabel(occurrence, zone)
+            findIqamahLabel(occurrence, zone, settings.use24HourClock)
         } else {
             null
         }
@@ -154,7 +154,8 @@ class PrayerNotificationDispatcher(
 
     private suspend fun findIqamahLabel(
         occurrence: com.example.data.local.entity.PrayerOccurrenceEntity,
-        zone: ZoneId
+        zone: ZoneId,
+        use24Hour: Boolean
     ): String? {
         val rows = database.prayerDao().occurrencesFrom(occurrence.instantMillis - 6 * 60 * 60 * 1000L)
         val match = rows.firstOrNull {
@@ -163,7 +164,7 @@ class PrayerNotificationDispatcher(
                 it.localDate == occurrence.localDate &&
                 it.mosqueId == occurrence.mosqueId
         } ?: return null
-        return formatTime(match.instantMillis, zone)
+        return formatTime(match.instantMillis, zone, use24Hour)
     }
 
     private suspend fun resolveZone(mosqueId: String?): ZoneId {
@@ -172,9 +173,9 @@ class PrayerNotificationDispatcher(
             .getOrDefault(ZoneId.systemDefault())
     }
 
-    private fun formatTime(instantMillis: Long, zone: ZoneId): String {
+    private fun formatTime(instantMillis: Long, zone: ZoneId, use24Hour: Boolean): String {
         val local = Instant.ofEpochMilli(instantMillis).atZone(zone).toLocalTime()
-        return com.example.core.time.formatClock(local.hour, local.minute)
+        return com.example.core.time.formatClock(local.hour, local.minute, use24Hour)
     }
 
     companion object {

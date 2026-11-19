@@ -32,12 +32,20 @@ class CompassSensorManager(context: Context) : SensorEventListener {
     private val _sensorAvailable = MutableStateFlow(false)
     val sensorAvailable: StateFlow<Boolean> = _sensorAvailable.asStateFlow()
 
+    private val _pitchDegrees = MutableStateFlow(0f)
+    val pitchDegrees: StateFlow<Float> = _pitchDegrees.asStateFlow()
+
+    private val _rollDegrees = MutableStateFlow(0f)
+    val rollDegrees: StateFlow<Float> = _rollDegrees.asStateFlow()
+
     private var declinationDegrees = 0f
     private var started = false
 
     private var gravity: FloatArray? = null
     private var geomagnetic: FloatArray? = null
     private var smoothed: Float? = null
+    private var smoothedPitch: Float? = null
+    private var smoothedRoll: Float? = null
 
     fun updateLocation(latitude: Double, longitude: Double, altitudeMeters: Double = 0.0) {
         try {
@@ -115,6 +123,15 @@ class CompassSensorManager(context: Context) : SensorEventListener {
         }
         smoothed = next
         _headingDegrees.value = next
+
+        val rawPitch = Math.toDegrees(orientation[1].toDouble()).toFloat()
+        val rawRoll = Math.toDegrees(orientation[2].toDouble()).toFloat()
+        val nextPitch = smoothedPitch?.let { it + (rawPitch - it) * 0.22f } ?: rawPitch
+        val nextRoll = smoothedRoll?.let { it + (rawRoll - it) * 0.22f } ?: rawRoll
+        smoothedPitch = nextPitch
+        smoothedRoll = nextRoll
+        _pitchDegrees.value = nextPitch
+        _rollDegrees.value = nextRoll
     }
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {

@@ -3,6 +3,7 @@ package com.example.ui.screens
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -17,10 +18,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilterChip
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -34,10 +36,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.core.design.AmiriFontFamily
+import com.example.core.design.AppLayout
 import com.example.core.design.EmptyState
+import com.example.core.design.ErrorBanner
 import com.example.core.design.FrostedCard
+import com.example.core.design.GlassAlertDialog
+import com.example.core.design.GlassFilterChip
+import com.example.core.design.GlassOutlinedTextField
 import com.example.core.design.InfoBanner
 import com.example.core.design.LabeledValue
+import com.example.core.design.LocalAppColors
 import com.example.core.design.NumberEntryField
 import com.example.core.design.Pill
 import com.example.core.design.PrimaryButton
@@ -46,6 +55,7 @@ import com.example.core.design.SecondaryButton
 import com.example.core.design.SectionTitle
 import com.example.core.design.SettingSwitchRow
 import com.example.core.design.TimeEntryField
+import com.example.domain.model.GeoMath
 import com.example.domain.model.ManualOverride
 import com.example.domain.model.MosqueProfile
 import com.example.domain.model.MosqueSchedule
@@ -53,6 +63,8 @@ import com.example.domain.model.PrayerName
 import com.example.domain.model.ScheduleEntry
 import com.example.domain.model.ScheduleKind
 import com.example.domain.model.WallClock
+import com.example.domain.model.plusMinutesSafe
+import com.example.navigation.LocalContentPadding
 import com.example.prayer.MosqueScheduleResolver
 import com.example.prayer.validatePrayerEntries
 import com.example.ui.AppUiState
@@ -69,6 +81,7 @@ fun MosqueListScreen(
     onBack: () -> Unit,
     onEdit: (String?) -> Unit
 ) {
+    val c = LocalAppColors.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var deleteTarget by remember { mutableStateOf<MosqueProfile?>(null) }
@@ -102,19 +115,31 @@ fun MosqueListScreen(
             subtitle = "Entered timetables are authoritative",
             onBack = onBack
         )
+        val bottomPad = LocalContentPadding.current.calculateBottomPadding()
         LazyColumn(
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            contentPadding = PaddingValues(
+                start = AppLayout.ScreenMargin,
+                end = AppLayout.ScreenMargin,
+                bottom = bottomPad + AppLayout.BottomClearance
+            ),
+            verticalArrangement = Arrangement.spacedBy(AppLayout.CardGap)
         ) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     PrimaryButton("Add mosque profile", onClick = { onEdit(null) })
                     SecondaryButton("Import mosque profile", onClick = { importLauncher.launch(arrayOf("application/json", "text/plain")) })
-                    OutlinedTextField(
+                    GlassOutlinedTextField(
                         value = search,
                         onValueChange = { search = it },
                         label = { Text("Search mosque profiles") },
                         placeholder = { Text("Name, address or note") },
+                        trailingIcon = if (search.isNotEmpty()) {
+                            {
+                                IconButton(onClick = { search = "" }) {
+                                    Icon(Icons.Outlined.Close, contentDescription = "Clear search", tint = c.textSecondary)
+                                }
+                            }
+                        } else null,
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -122,7 +147,7 @@ fun MosqueListScreen(
                         Text(
                             "${visibleMosques.size} of ${state.snapshot.mosques.size} profiles match.",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = c.textSecondary
                         )
                     }
                     InfoBanner(
@@ -153,19 +178,18 @@ fun MosqueListScreen(
             } else {
                 items(visibleMosques, key = { it.id }) { mosque ->
                     val schedules = state.snapshot.schedulesFor(mosque.id)
-                    var menuExpanded by remember { mutableStateOf(false) }
                     FrostedCard {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(mosque.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                Text(mosque.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = c.textPrimary)
                                 Spacer(Modifier.width(8.dp))
                                 if (!mosque.isEnabled) Pill("Disabled")
                                 if (mosque.isArchived) Pill("Archived")
                                 Spacer(Modifier.weight(1f))
-                                Text("v${mosque.scheduleRevision}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("v${mosque.scheduleRevision}", style = MaterialTheme.typography.labelSmall, color = c.textSecondary)
                             }
                             if (mosque.addressLabel.isNotBlank()) {
-                                Text(mosque.addressLabel, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(mosque.addressLabel, style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
                             }
                             LabeledValue(
                                 "Timetables",
@@ -176,8 +200,8 @@ fun MosqueListScreen(
                                 "${state.snapshot.places.count { it.mosqueProfileId == mosque.id }}"
                             )
                             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                TextButton(onClick = { onEdit(mosque.id) }) { Text("Timetable") }
-                                TextButton(onClick = { viewModel.selectManual(mosque.id, null) }) { Text("Use") }
+                                TextButton(onClick = { onEdit(mosque.id) }) { Text("Timetable", color = c.accent) }
+                                TextButton(onClick = { viewModel.selectManual(mosque.id, null) }) { Text("Use", color = c.accent) }
                                 TextButton(onClick = {
                                     scope.launch {
                                         val json = viewModel.exportMosqueJson(mosque.id)
@@ -188,11 +212,18 @@ fun MosqueListScreen(
                                                 .setType("text/plain")
                                                 .putExtra(Intent.EXTRA_SUBJECT, "${mosque.name} timetable")
                                                 .putExtra(Intent.EXTRA_TEXT, json)
-                                            context.startActivity(Intent.createChooser(intent, "Export mosque profile"))
+                                            runCatching {
+                                                context.startActivity(Intent.createChooser(intent, "Export mosque profile"))
+                                            }.onFailure { err ->
+                                                viewModel.reportError(
+                                                    area = "Export",
+                                                    message = err.message ?: "No app available to share this mosque profile."
+                                                )
+                                            }
                                         }
                                     }
-                                }) { Text("Export") }
-                                TextButton(onClick = { deleteTarget = mosque }) { Text("Delete") }
+                                }) { Text("Export", color = c.accent) }
+                                TextButton(onClick = { deleteTarget = mosque }) { Text("Delete", color = c.error) }
                             }
                             SettingSwitchRow(
                                 title = "Enabled",
@@ -215,7 +246,15 @@ fun MosqueListScreen(
                 }
             }
 
-            message?.let { item { InfoBanner(it, isWarning = true) } }
+            message?.let { msg ->
+                item {
+                    ErrorBanner(
+                        title = "Mosque action error",
+                        message = msg,
+                        onDismiss = { message = null }
+                    )
+                }
+            }
             item {
                 InfoBanner(
                     "Export writes this profile's timetables as JSON text that you can save or send. " +
@@ -226,17 +265,17 @@ fun MosqueListScreen(
     }
 
     deleteTarget?.let { mosque ->
-        AlertDialog(
+        GlassAlertDialog(
             onDismissRequest = { deleteTarget = null },
-            title = { Text("Delete ${mosque.name}?") },
-            text = { Text("Its timetables and overrides are deleted. Saved places are unlinked, and prayer history is kept.") },
+            title = { Text("Delete ${mosque.name}?", color = c.textPrimary) },
+            text = { Text("Its timetables and overrides are deleted. Saved places are unlinked, and prayer history is kept.", color = c.textSecondary) },
             confirmButton = {
                 TextButton(onClick = {
                     viewModel.deleteMosque(mosque.id)
                     deleteTarget = null
-                }) { Text("Delete") }
+                }) { Text("Delete", color = c.error) }
             },
-            dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("Cancel") } }
+            dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("Cancel", color = c.textSecondary) } }
         )
     }
 }
@@ -248,6 +287,7 @@ fun MosqueEditorScreen(
     mosqueId: String?,
     onBack: () -> Unit
 ) {
+    val c = LocalAppColors.current
     val existing = state.snapshot.mosque(mosqueId)
     val newId = remember { UUID.randomUUID().toString() }
     var savedId by remember(mosqueId) { mutableStateOf(mosqueId) }
@@ -276,6 +316,8 @@ fun MosqueEditorScreen(
     var showIqamahWarning by remember { mutableStateOf(false) }
     var deleteScheduleTarget by remember { mutableStateOf<MosqueSchedule?>(null) }
     var previewSchedule by remember { mutableStateOf<MosqueSchedule?>(null) }
+    var showIqamahOffsetDialog by remember { mutableStateOf(false) }
+    var showCopyFixedDialog by remember { mutableStateOf(false) }
 
     fun loadSchedule(schedule: MosqueSchedule) {
         selectedScheduleId = schedule.id
@@ -299,10 +341,11 @@ fun MosqueEditorScreen(
         saveError = null
     }
 
+    val bottomPad = LocalContentPadding.current.calculateBottomPadding()
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 32.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        contentPadding = PaddingValues(bottom = bottomPad + AppLayout.BottomClearance),
+        verticalArrangement = Arrangement.spacedBy(AppLayout.CardGap)
     ) {
         item {
             ScreenHeader(
@@ -313,36 +356,70 @@ fun MosqueEditorScreen(
         }
 
         item {
-            Column(modifier = Modifier.padding(horizontal = 20.dp)) {
+            Column(modifier = Modifier.padding(horizontal = AppLayout.ScreenMargin)) {
                 FrostedCard {
+                    val parsedLat = latitude.trim().takeIf { it.isNotEmpty() }?.toDoubleOrNull()
+                    val parsedLon = longitude.trim().takeIf { it.isNotEmpty() }?.toDoubleOrNull()
+                    val latInvalid = latitude.isNotBlank() && (parsedLat == null || !GeoMath.isValidLatitude(parsedLat))
+                    val lonInvalid = longitude.isNotBlank() && (parsedLon == null || !GeoMath.isValidLongitude(parsedLon))
+                    val pairMissing = (parsedLat == null) != (parsedLon == null) && profileError != null
+                    val zoneInvalid = timezone.isNotBlank() && runCatching { ZoneId.of(timezone.trim()) }.isFailure
+                    val nameInvalid = profileError != null && name.trim().isEmpty()
+
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Mosque profile", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                        OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Mosque name") }, singleLine = true)
-                        OutlinedTextField(value = address, onValueChange = { address = it }, label = { Text("Address / area") }, singleLine = true)
+                        Text("Mosque profile", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = c.textPrimary)
+                        GlassOutlinedTextField(
+                            value = name,
+                            onValueChange = { name = it; profileError = null },
+                            label = { Text("Mosque name") },
+                            isError = nameInvalid,
+                            supportingText = if (nameInvalid) { { Text("Required") } } else null,
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        GlassOutlinedTextField(value = address, onValueChange = { address = it }, label = { Text("Address / area") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedTextField(
+                            GlassOutlinedTextField(
                                 value = latitude,
-                                onValueChange = { latitude = it },
+                                onValueChange = { latitude = it; profileError = null },
                                 label = { Text("Latitude (optional)") },
+                                isError = latInvalid || (pairMissing && latitude.isBlank()),
+                                supportingText = if (latInvalid) { { Text("-90..90") } } else null,
                                 singleLine = true,
                                 modifier = Modifier.weight(1f)
                             )
-                            OutlinedTextField(
+                            GlassOutlinedTextField(
                                 value = longitude,
-                                onValueChange = { longitude = it },
+                                onValueChange = { longitude = it; profileError = null },
                                 label = { Text("Longitude (optional)") },
+                                isError = lonInvalid || (pairMissing && longitude.isBlank()),
+                                supportingText = if (lonInvalid) { { Text("-180..180") } } else null,
                                 singleLine = true,
                                 modifier = Modifier.weight(1f)
                             )
                         }
-                        OutlinedTextField(value = timezone, onValueChange = { timezone = it }, label = { Text("Timezone (IANA)") }, singleLine = true)
-                        OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text("Notes") }, minLines = 2)
+                        GlassOutlinedTextField(
+                            value = timezone,
+                            onValueChange = { timezone = it; profileError = null },
+                            label = { Text("Timezone (IANA)") },
+                            isError = zoneInvalid || (profileError != null && timezone.isBlank()),
+                            supportingText = if (zoneInvalid) { { Text("e.g. Asia/Karachi") } } else null,
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        GlassOutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text("Notes") }, minLines = 2, modifier = Modifier.fillMaxWidth())
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             NumberEntryField("Priority", priority, { priority = it }, Modifier.weight(1f))
                         }
                         SettingSwitchRow("Enabled", "Disabled mosques stop reminders but keep their data.", enabled, { enabled = it })
                         SettingSwitchRow("Archived", "Hidden from selection, retained with history.", archived, { archived = it })
-                        profileError?.let { InfoBanner(it, isWarning = true) }
+                        profileError?.let { msg ->
+                            ErrorBanner(
+                                title = "Check mosque profile",
+                                message = msg,
+                                onDismiss = { profileError = null }
+                            )
+                        }
                         PrimaryButton("Save mosque profile", onClick = {
                             val trimmed = name.trim()
                             if (trimmed.isEmpty()) {
@@ -351,8 +428,16 @@ fun MosqueEditorScreen(
                             }
                             val lat = latitude.trim().takeIf { it.isNotEmpty() }?.toDoubleOrNull()
                             val lon = longitude.trim().takeIf { it.isNotEmpty() }?.toDoubleOrNull()
+                            if (latitude.isNotBlank() && lat == null || longitude.isNotBlank() && lon == null) {
+                                profileError = "Coordinates must be valid numbers."
+                                return@PrimaryButton
+                            }
                             if ((lat == null) != (lon == null)) {
                                 profileError = "Enter both coordinates or leave both empty."
+                                return@PrimaryButton
+                            }
+                            if (lat != null && (!GeoMath.isValidLatitude(lat) || !GeoMath.isValidLongitude(lon!!))) {
+                                profileError = "Latitude must be -90..90 and longitude -180..180."
                                 return@PrimaryButton
                             }
                             val zone = runCatching { ZoneId.of(timezone.trim()) }.getOrNull() ?: run {
@@ -385,7 +470,7 @@ fun MosqueEditorScreen(
         }
 
         item {
-            Column(modifier = Modifier.padding(horizontal = 20.dp)) {
+            Column(modifier = Modifier.padding(horizontal = AppLayout.ScreenMargin)) {
                 SectionTitle("Timetables")
                 if (savedId == null) {
                     InfoBanner("Save the mosque profile first, then enter its Adhan and Iqamah times.")
@@ -396,7 +481,7 @@ fun MosqueEditorScreen(
                                 Text(
                                     "No timetable yet. Fields you leave blank stay missing.",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = c.textSecondary
                                 )
                             }
                             schedules.forEach { schedule ->
@@ -407,15 +492,15 @@ fun MosqueEditorScreen(
                                         modifier = Modifier.weight(1f)
                                     )
                                     Spacer(Modifier.width(8.dp))
-                                    TextButton(onClick = { previewSchedule = schedule }) { Text("Preview") }
+                                    TextButton(onClick = { previewSchedule = schedule }) { Text("Preview", color = c.accent) }
                                 }
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                TextButton(onClick = { showNewScheduleDialog = true; startNewSchedule() }) { Text("New timetable") }
+                                TextButton(onClick = { showNewScheduleDialog = true; startNewSchedule() }) { Text("New timetable", color = c.accent) }
                                 if (selectedScheduleId != null) {
                                     TextButton(onClick = {
                                         schedules.firstOrNull { it.id == selectedScheduleId }?.let { deleteScheduleTarget = it }
-                                    }) { Text("Delete timetable") }
+                                    }) { Text("Delete timetable", color = c.error) }
                                 }
                             }
                             InfoBanner(
@@ -430,58 +515,86 @@ fun MosqueEditorScreen(
 
         if (savedId != null) {
             item {
-                Column(modifier = Modifier.padding(horizontal = 20.dp)) {
+                Column(modifier = Modifier.padding(horizontal = AppLayout.ScreenMargin)) {
                     FrostedCard {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text(
                                 if (selectedScheduleId == null) "New timetable entries" else "Edit timetable",
                                 style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.SemiBold,
+                                color = c.textPrimary
                             )
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(
+                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
                                 ScheduleKind.entries.forEach { kind ->
-                                    FilterChip(
+                                    GlassFilterChip(
+                                        label = kind.title,
                                         selected = draftKind == kind,
-                                        onClick = { draftKind = kind },
-                                        label = { Text(kind.title, style = MaterialTheme.typography.labelSmall) }
+                                        onClick = { draftKind = kind }
                                     )
                                 }
                             }
                             if (draftKind == ScheduleKind.WEEKLY) {
-                                Text("Weekday", style = MaterialTheme.typography.labelMedium)
-                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text("Weekday", style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
+                                Row(
+                                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
                                     (1..7).forEach { day ->
-                                        FilterChip(
+                                        GlassFilterChip(
+                                            label = dayName(day),
                                             selected = draftWeekday == day,
-                                            onClick = { draftWeekday = day },
-                                            label = { Text(dayName(day), style = MaterialTheme.typography.labelSmall) }
+                                            onClick = { draftWeekday = day }
                                         )
                                     }
                                 }
                             }
                             if (draftKind == ScheduleKind.DATE_RANGE || draftKind == ScheduleKind.DATE_OVERRIDE) {
+                                val fromInvalid = draftFrom.isNotBlank() && runCatching { LocalDate.parse(draftFrom.trim()) }.isFailure
+                                val untilInvalid = draftUntil.isNotBlank() && runCatching { LocalDate.parse(draftUntil.trim()) }.isFailure
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    OutlinedTextField(
+                                    GlassOutlinedTextField(
                                         value = draftFrom,
-                                        onValueChange = { draftFrom = it },
+                                        onValueChange = { draftFrom = it; saveError = null },
                                         label = { Text(if (draftKind == ScheduleKind.DATE_OVERRIDE) "Date" else "From") },
                                         placeholder = { Text("yyyy-MM-dd") },
+                                        isError = fromInvalid || (saveError != null && draftFrom.isBlank()),
+                                        supportingText = if (fromInvalid) { { Text("yyyy-MM-dd") } } else null,
                                         singleLine = true,
                                         modifier = Modifier.weight(1f)
                                     )
                                     if (draftKind == ScheduleKind.DATE_RANGE) {
-                                        OutlinedTextField(
+                                        GlassOutlinedTextField(
                                             value = draftUntil,
-                                            onValueChange = { draftUntil = it },
+                                            onValueChange = { draftUntil = it; saveError = null },
                                             label = { Text("Until") },
                                             placeholder = { Text("yyyy-MM-dd") },
+                                            isError = untilInvalid || (saveError != null && draftUntil.isBlank()),
+                                            supportingText = if (untilInvalid) { { Text("yyyy-MM-dd") } } else null,
                                             singleLine = true,
                                             modifier = Modifier.weight(1f)
                                         )
                                     }
                                 }
                             }
-                            OutlinedTextField(value = draftLabel, onValueChange = { draftLabel = it }, label = { Text("Label (optional)") }, singleLine = true)
+                            GlassOutlinedTextField(value = draftLabel, onValueChange = { draftLabel = it }, label = { Text("Label (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+
+                            Row(
+                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                TextButton(onClick = { showIqamahOffsetDialog = true }) {
+                                    Text("Set +N min Iqamah from Adhan", color = c.accent)
+                                }
+                                val fixedSchedule = schedules.firstOrNull { it.kind == ScheduleKind.FIXED }
+                                if (draftKind != ScheduleKind.FIXED && fixedSchedule != null) {
+                                    TextButton(onClick = { showCopyFixedDialog = true }) {
+                                        Text("Copy Adhans from Fixed layer", color = c.accent)
+                                    }
+                                }
+                            }
 
                             PrayerName.obligatories.forEach { prayer ->
                                 val entry = entries.firstOrNull { it.prayer == prayer }
@@ -493,9 +606,13 @@ fun MosqueEditorScreen(
                                     verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text(prayer.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                                        Text(prayer.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = c.textPrimary)
                                         Spacer(Modifier.width(6.dp))
-                                        Text(prayer.arabicTitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text(
+                                            prayer.arabicTitle,
+                                            style = MaterialTheme.typography.bodyMedium.copy(fontFamily = AmiriFontFamily),
+                                            color = c.accent
+                                        )
                                     }
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         TimeEntryField(
@@ -511,20 +628,20 @@ fun MosqueEditorScreen(
                                             modifier = Modifier.weight(1f)
                                         )
                                     }
-                                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        FilterChip(
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        GlassFilterChip(
+                                            label = "Adhan alert",
                                             selected = entry.adhanReminder,
-                                            onClick = { entries = upsertEntry(entries, entry.copy(adhanReminder = !entry.adhanReminder)) },
-                                            label = { Text("Adhan alert", style = MaterialTheme.typography.labelSmall) }
+                                            onClick = { entries = upsertEntry(entries, entry.copy(adhanReminder = !entry.adhanReminder)) }
                                         )
-                                        FilterChip(
+                                        GlassFilterChip(
+                                            label = "Iqamah alert",
                                             selected = entry.iqamahReminder,
-                                            onClick = { entries = upsertEntry(entries, entry.copy(iqamahReminder = !entry.iqamahReminder)) },
-                                            label = { Text("Iqamah alert", style = MaterialTheme.typography.labelSmall) }
+                                            onClick = { entries = upsertEntry(entries, entry.copy(iqamahReminder = !entry.iqamahReminder)) }
                                         )
                                     }
                                     if (prayer == PrayerName.DHUHR) {
-                                        Text("Friday / Jumuah fields", style = MaterialTheme.typography.labelMedium)
+                                        Text("Friday / Jumuah fields", style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
                                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                             TimeEntryField(
                                                 label = "Khutbah",
@@ -546,7 +663,7 @@ fun MosqueEditorScreen(
                                                 onValueChange = { value -> entries = upsertEntry(entries, entry.copy(secondJumuah = value)) },
                                                 modifier = Modifier.weight(1f)
                                             )
-                                            OutlinedTextField(
+                                            GlassOutlinedTextField(
                                                 value = entry.fridayNote,
                                                 onValueChange = { value -> entries = upsertEntry(entries, entry.copy(fridayNote = value)) },
                                                 label = { Text("Friday note") },
@@ -558,7 +675,13 @@ fun MosqueEditorScreen(
                                 }
                             }
 
-                            saveError?.let { InfoBanner(it, isWarning = true) }
+                            saveError?.let { msg ->
+                                ErrorBanner(
+                                    title = "Check timetable times",
+                                    message = msg,
+                                    onDismiss = { saveError = null }
+                                )
+                            }
                             PrimaryButton("Save timetable revision", onClick = {
                                 val mosque = savedId?.let { state.snapshot.mosque(it) }
                                 if (mosque == null) {
@@ -613,43 +736,65 @@ fun MosqueEditorScreen(
             }
 
             item {
-                Column(modifier = Modifier.padding(horizontal = 20.dp)) {
+                Column(modifier = Modifier.padding(horizontal = AppLayout.ScreenMargin)) {
                     SectionTitle("Today's manual override")
                     FrostedCard {
                         var overridePrayer by remember { mutableStateOf(PrayerName.FAJR) }
                         var overrideAdhan by remember { mutableStateOf<String?>(null) }
                         var overrideIqamah by remember { mutableStateOf<String?>(null) }
+                        var overrideError by remember { mutableStateOf<String?>(null) }
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(
                                 "A one-date override wins over every timetable layer for that prayer. Clearing both fields removes it.",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = c.textSecondary
                             )
-                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(
+                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
                                 PrayerName.obligatories.forEach { prayer ->
-                                    FilterChip(
+                                    GlassFilterChip(
+                                        label = prayer.title,
                                         selected = overridePrayer == prayer,
-                                        onClick = { overridePrayer = prayer },
-                                        label = { Text(prayer.title, style = MaterialTheme.typography.labelSmall) }
+                                        onClick = { overridePrayer = prayer }
                                     )
                                 }
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                TimeEntryField("Adhan", overrideAdhan, { overrideAdhan = it }, true)
-                                TimeEntryField("Iqamah", overrideIqamah, { overrideIqamah = it }, true)
+                                TimeEntryField("Adhan", overrideAdhan, { overrideAdhan = it; overrideError = null }, true, modifier = Modifier.weight(1f))
+                                TimeEntryField("Iqamah", overrideIqamah, { overrideIqamah = it; overrideError = null }, true, modifier = Modifier.weight(1f))
                             }
-                            SecondaryButton("Save today's override", onClick = {
-                                val id = savedId ?: return@SecondaryButton
-                                viewModel.saveManualOverride(
-                                    ManualOverride(
-                                        mosqueId = id,
-                                        date = LocalDate.now(),
-                                        prayer = overridePrayer,
-                                        adhan = overrideAdhan,
-                                        iqamah = overrideIqamah
-                                    )
+                            overrideError?.let {
+                                ErrorBanner(
+                                    title = "Check override time",
+                                    message = it,
+                                    onDismiss = { overrideError = null }
                                 )
-                            })
+                            }
+                            SecondaryButton(
+                                text = "Save today's override",
+                                enabled = savedId != null,
+                                onClick = {
+                                    val id = savedId ?: return@SecondaryButton
+                                    val badAdhan = !overrideAdhan.isNullOrBlank() && WallClock.parse(overrideAdhan) == null
+                                    val badIqamah = !overrideIqamah.isNullOrBlank() && WallClock.parse(overrideIqamah) == null
+                                    if (badAdhan || badIqamah) {
+                                        overrideError = "Enter valid HH:mm times or leave blank."
+                                        return@SecondaryButton
+                                    }
+                                    overrideError = null
+                                    viewModel.saveManualOverride(
+                                        ManualOverride(
+                                            mosqueId = id,
+                                            date = LocalDate.now(),
+                                            prayer = overridePrayer,
+                                            adhan = overrideAdhan,
+                                            iqamah = overrideIqamah
+                                        )
+                                    )
+                                }
+                            )
                         }
                     }
                 }
@@ -657,7 +802,7 @@ fun MosqueEditorScreen(
         }
 
         item {
-            Column(modifier = Modifier.padding(horizontal = 20.dp)) {
+            Column(modifier = Modifier.padding(horizontal = AppLayout.ScreenMargin)) {
                 InfoBanner(
                     "Fajr 05:30 → 05:20 replaces only the current and future occurrences from today and re-arms the reminders " +
                         "for the new revision. Earlier occurrences are left untouched."
@@ -679,15 +824,16 @@ fun MosqueEditorScreen(
 
     if (showIqamahWarning) {
         val warnings = validatePrayerEntries(entries, confirmIqamahBeforeAdhan = true).warnings
-        AlertDialog(
+        GlassAlertDialog(
             onDismissRequest = { showIqamahWarning = false },
-            title = { Text("Confirm unusual times") },
+            title = { Text("Confirm unusual times", color = c.textPrimary) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    warnings.forEach { Text("• $it", style = MaterialTheme.typography.bodySmall) }
+                    warnings.forEach { Text("• $it", style = MaterialTheme.typography.bodySmall, color = c.warning) }
                     Text(
                         "This is an explicit exception, not an automatic correction. If these times are intentional, save anyway.",
-                        style = MaterialTheme.typography.bodySmall
+                        style = MaterialTheme.typography.bodySmall,
+                        color = c.textSecondary
                     )
                 }
             },
@@ -717,25 +863,25 @@ fun MosqueEditorScreen(
                         )
                         selectedScheduleId = scheduleId
                     }
-                }) { Text("Save anyway") }
+                }) { Text("Save anyway", color = c.accent) }
             },
-            dismissButton = { TextButton(onClick = { showIqamahWarning = false }) { Text("Review") } }
+            dismissButton = { TextButton(onClick = { showIqamahWarning = false }) { Text("Review", color = c.textSecondary) } }
         )
     }
 
     deleteScheduleTarget?.let { schedule ->
-        AlertDialog(
+        GlassAlertDialog(
             onDismissRequest = { deleteScheduleTarget = null },
-            title = { Text("Delete this timetable?") },
-            text = { Text("The timetable entries are removed and the mosque's revision is bumped so stale alarms are cancelled.") },
+            title = { Text("Delete this timetable?", color = c.textPrimary) },
+            text = { Text("The timetable entries are removed and the mosque's revision is bumped so stale alarms are cancelled.", color = c.textSecondary) },
             confirmButton = {
                 TextButton(onClick = {
                     viewModel.deleteSchedule(schedule)
                     if (selectedScheduleId == schedule.id) startNewSchedule()
                     deleteScheduleTarget = null
-                }) { Text("Delete") }
+                }) { Text("Delete", color = c.error) }
             },
-            dismissButton = { TextButton(onClick = { deleteScheduleTarget = null }) { Text("Cancel") } }
+            dismissButton = { TextButton(onClick = { deleteScheduleTarget = null }) { Text("Cancel", color = c.textSecondary) } }
         )
     }
 
@@ -751,9 +897,9 @@ fun MosqueEditorScreen(
                     state.snapshot.overrides
                 )
             }
-            AlertDialog(
+            GlassAlertDialog(
                 onDismissRequest = { previewSchedule = null },
-                title = { Text("Today · ${schedule.label.ifBlank { schedule.kind.title }}") },
+                title = { Text("Today · ${schedule.label.ifBlank { schedule.kind.title }}", color = c.textPrimary) },
                 text = {
                     Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         PrayerName.obligatories.forEach { prayer ->
@@ -766,29 +912,116 @@ fun MosqueEditorScreen(
                         Text(
                             "Saved timetable only. Unsaved edits are not shown.",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = c.textSecondary
                         )
                     }
                 },
-                confirmButton = { TextButton(onClick = { previewSchedule = null }) { Text("Close") } }
+                confirmButton = { TextButton(onClick = { previewSchedule = null }) { Text("Close", color = c.accent) } }
             )
         }
+    }
+
+    if (showIqamahOffsetDialog) {
+        var offsetText by remember { mutableStateOf("15") }
+        val offsetParsed = offsetText.toIntOrNull()
+        val offsetInvalid = offsetParsed == null || offsetParsed !in 1..180
+        GlassAlertDialog(
+            onDismissRequest = { showIqamahOffsetDialog = false },
+            title = { Text("Apply Iqamah offset", color = c.textPrimary) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "Adds a fixed minute offset to each prayer that already has an entered Adhan. " +
+                            "Blank Adhan fields are never modified.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = c.textSecondary
+                    )
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf(10, 15, 20, 30).forEach { preset ->
+                            GlassFilterChip(
+                                label = "+$preset m",
+                                selected = offsetText == preset.toString(),
+                                onClick = { offsetText = preset.toString() }
+                            )
+                        }
+                    }
+                    NumberEntryField(
+                        label = "Offset minutes",
+                        value = offsetText,
+                        onValueChange = { offsetText = it.filter { ch -> ch.isDigit() }.take(3) },
+                        isError = offsetInvalid,
+                        supportingText = if (offsetInvalid) "Enter 1–180 minutes" else null
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !offsetInvalid,
+                    onClick = {
+                        val minutes = offsetParsed?.coerceIn(1, 180) ?: return@TextButton
+                        entries = entries.map { entry ->
+                            val parsedAdhan = WallClock.parse(entry.adhan)
+                            if (parsedAdhan != null) {
+                                entry.copy(iqamah = WallClock.format(parsedAdhan.plusMinutesSafe(minutes)))
+                            } else entry
+                        }
+                        showIqamahOffsetDialog = false
+                    }
+                ) { Text("Apply", color = c.accent) }
+            },
+            dismissButton = { TextButton(onClick = { showIqamahOffsetDialog = false }) { Text("Cancel", color = c.textSecondary) } }
+        )
+    }
+
+    if (showCopyFixedDialog) {
+        val fixedSchedule = schedules.firstOrNull { it.kind == ScheduleKind.FIXED }
+        GlassAlertDialog(
+            onDismissRequest = { showCopyFixedDialog = false },
+            title = { Text("Copy Adhan times from Fixed?", color = c.textPrimary) },
+            text = {
+                Text(
+                    "This copies entered Adhan times from your Fixed timetable layer into the current draft so you only adjust exceptions. Missing fields remain empty.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = c.textSecondary
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (fixedSchedule != null) {
+                        val fixedEntries = state.snapshot.entriesFor(fixedSchedule.id).associateBy { it.prayer }
+                        entries = PrayerName.obligatories.map { prayer ->
+                            val existingEntry = entries.firstOrNull { it.prayer == prayer }
+                                ?: ScheduleEntry(scheduleId = selectedScheduleId.orEmpty(), prayer = prayer)
+                            val fixedAdhan = fixedEntries[prayer]?.adhan
+                            if (!fixedAdhan.isNullOrBlank()) existingEntry.copy(adhan = fixedAdhan) else existingEntry
+                        }
+                    }
+                    showCopyFixedDialog = false
+                }) { Text("Copy Adhans", color = c.accent) }
+            },
+            dismissButton = { TextButton(onClick = { showCopyFixedDialog = false }) { Text("Cancel", color = c.textSecondary) } }
+        )
     }
 }
 
 @Composable
 private fun NewScheduleDialog(onDismiss: () -> Unit, onCreate: (ScheduleKind) -> Unit) {
+    val c = LocalAppColors.current
     var kind by remember { mutableStateOf(ScheduleKind.FIXED) }
-    AlertDialog(
+    GlassAlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Add a timetable layer") },
+        title = { Text("Add a timetable layer", color = c.textPrimary) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 ScheduleKind.entries.forEach { option ->
-                    FilterChip(
+                    GlassFilterChip(
+                        label = option.title,
                         selected = kind == option,
                         onClick = { kind = option },
-                        label = { Text(option.title) }
+                        modifier = Modifier.fillMaxWidth()
                     )
                 }
                 Text(
@@ -799,12 +1032,12 @@ private fun NewScheduleDialog(onDismiss: () -> Unit, onCreate: (ScheduleKind) ->
                         ScheduleKind.DATE_OVERRIDE -> "One specific date that beats every other layer."
                     },
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = c.textSecondary
                 )
             }
         },
-        confirmButton = { TextButton(onClick = { onCreate(kind) }) { Text("Continue") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+        confirmButton = { TextButton(onClick = { onCreate(kind) }) { Text("Continue", color = c.accent) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = c.textSecondary) } }
     )
 }
 

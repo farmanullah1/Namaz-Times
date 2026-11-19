@@ -11,6 +11,7 @@ import com.example.domain.model.AppSettings
 import com.example.domain.model.AsrShadowFactor
 import com.example.domain.model.CalculationPreset
 import com.example.domain.model.CalculationSettings
+import com.example.domain.model.CustomTasbihPreset
 import com.example.domain.model.HighLatitudeRuleOption
 import com.example.domain.model.HijriSettings
 import com.example.domain.model.LastLocation
@@ -20,11 +21,13 @@ import com.example.domain.model.PerPrayerAdjustments
 import com.example.domain.model.QuranResetRule
 import com.example.domain.model.QuranSettings
 import com.example.domain.model.ReminderSoundMode
+import com.example.domain.model.TasbihHapticMode
 import com.example.domain.model.WallClock
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
 import java.time.LocalTime
@@ -79,6 +82,170 @@ class SettingsRepository(private val context: Context) {
     suspend fun setOnboardingComplete() = update { it.copy(onboardingComplete = true) }
 
     suspend fun setThemeMode(mode: String) = update { it.copy(themeMode = mode) }
+
+    suspend fun setScheduledDarkHours(startMinutes: Int, endMinutes: Int) = update {
+        it.copy(
+            scheduledDarkStartMinutes = startMinutes.coerceIn(0, 1439),
+            scheduledDarkEndMinutes = endMinutes.coerceIn(0, 1439)
+        )
+    }
+
+    suspend fun setWarmNightTint(enabled: Boolean) = update { it.copy(warmNightTintEnabled = enabled) }
+
+    suspend fun setCelestialBackdrop(enabled: Boolean) = update { it.copy(celestialBackdropEnabled = enabled) }
+
+    suspend fun setUse24HourClock(enabled: Boolean) = update { it.copy(use24HourClock = enabled) }
+
+    suspend fun setOngoingCountdownEnabled(enabled: Boolean) = update { it.copy(ongoingCountdownEnabled = enabled) }
+
+    suspend fun setAnimationSetting(setting: com.example.core.design.AnimationSetting) =
+        update { it.copy(animationSetting = setting) }
+
+    suspend fun setDynamicColor(enabled: Boolean) = update { it.copy(dynamicColorEnabled = enabled) }
+
+    suspend fun setAccentPreset(preset: com.example.core.design.AccentPreset) =
+        update { it.copy(accentPreset = preset) }
+
+    suspend fun setHighContrastGlass(enabled: Boolean) =
+        update { it.copy(highContrastGlass = enabled) }
+
+    suspend fun setTextScalePreset(preset: com.example.core.design.TextScalePreset) =
+        update { it.copy(textScalePreset = preset) }
+
+    suspend fun setHapticsEnabled(enabled: Boolean) = update { it.copy(hapticsEnabled = enabled) }
+
+    suspend fun setSetupChecklistDismissed(dismissed: Boolean) =
+        update { it.copy(setupChecklistDismissed = dismissed) }
+
+    suspend fun setSkyPhaseBackdropEnabled(enabled: Boolean) =
+        update { it.copy(skyPhaseBackdropEnabled = enabled) }
+
+    suspend fun setGlassDepthPreset(preset: com.example.core.design.GlassDepthPreset) =
+        update { it.copy(glassDepthPreset = preset) }
+
+    suspend fun setGeometricAccentsEnabled(enabled: Boolean) =
+        update { it.copy(geometricAccentsEnabled = enabled) }
+
+    suspend fun setCompactPrayerRows(compact: Boolean) =
+        update { it.copy(compactPrayerRows = compact) }
+
+    suspend fun setTodayToolsExpanded(expanded: Boolean) =
+        update { it.copy(todayToolsExpanded = expanded) }
+
+    suspend fun setFastingModeEnabled(enabled: Boolean) =
+        update { it.copy(fastingModeEnabled = enabled) }
+
+    suspend fun toggleFastingDate(dateIso: String) = update { s ->
+        val updated = if (s.fastingDates.contains(dateIso)) s.fastingDates - dateIso else s.fastingDates + dateIso
+        s.copy(fastingDates = updated)
+    }
+
+    suspend fun toggleJumuahItem(dateIso: String, itemId: String) = update { s ->
+        val currentForDay = if (s.jumuahCheckedDate == dateIso) s.jumuahCheckedIds else emptySet()
+        val updated = if (currentForDay.contains(itemId)) currentForDay - itemId else currentForDay + itemId
+        s.copy(jumuahCheckedDate = dateIso, jumuahCheckedIds = updated)
+    }
+
+    suspend fun incrementAdhkar(dateIso: String, itemId: String, target: Int) = update { s ->
+        val baseMap = if (s.adhkarProgressDate == dateIso) s.adhkarCounts else emptyMap()
+        val cur = baseMap[itemId] ?: 0
+        val next = if (cur >= target) 0 else cur + 1
+        s.copy(adhkarProgressDate = dateIso, adhkarCounts = baseMap + (itemId to next))
+    }
+
+    suspend fun resetAdhkarDay(dateIso: String) = update {
+        it.copy(adhkarProgressDate = dateIso, adhkarCounts = emptyMap())
+    }
+
+    suspend fun toggleStudiedAsma(number: Int) = update { s ->
+        val updated = if (s.studiedAsmaNumbers.contains(number)) {
+            s.studiedAsmaNumbers - number
+        } else {
+            s.studiedAsmaNumbers + number
+        }
+        s.copy(studiedAsmaNumbers = updated)
+    }
+
+    suspend fun incrementTasbih(): Pair<AppSettings, Boolean> {
+        var reachedTargetNow = false
+        val updated = update { s ->
+            val target = s.tasbihTarget
+            if (target > 0 && s.tasbihCount >= target) {
+                reachedTargetNow = false
+                s.copy(tasbihCount = 1, tasbihRounds = s.tasbihRounds + 1)
+            } else {
+                val next = s.tasbihCount + 1
+                reachedTargetNow = target > 0 && next == target
+                s.copy(tasbihCount = next)
+            }
+        }
+        return updated to reachedTargetNow
+    }
+
+    suspend fun resetTasbih() = update { it.copy(tasbihCount = 0, tasbihRounds = 0) }
+
+    suspend fun restoreTasbihSnapshot(count: Int, rounds: Int) =
+        update { it.copy(tasbihCount = count.coerceAtLeast(0), tasbihRounds = rounds.coerceAtLeast(0)) }
+
+    suspend fun setTasbihTarget(target: Int) = update {
+        val clean = target.coerceIn(0, 10_000)
+        it.copy(
+            tasbihTarget = clean,
+            tasbihCount = if (clean > 0 && it.tasbihCount > clean) it.tasbihCount % clean else it.tasbihCount
+        )
+    }
+
+    suspend fun setTasbihPhraseIndex(index: Int) =
+        update { it.copy(tasbihPhraseIndex = index.coerceAtLeast(0), selectedTasbihPresetId = "", tasbihCount = 0) }
+
+    suspend fun setTasbihHapticMode(mode: TasbihHapticMode) =
+        update { it.copy(tasbihHapticMode = mode) }
+
+    suspend fun selectCustomTasbihPreset(presetId: String) = update { s ->
+        val preset = s.customTasbihPresets.firstOrNull { it.id == presetId }
+        if (preset == null) s
+        else s.copy(selectedTasbihPresetId = preset.id, tasbihTarget = preset.target, tasbihCount = 0)
+    }
+
+    suspend fun saveCustomTasbihPreset(preset: CustomTasbihPreset) = update { s ->
+        val existingIdx = s.customTasbihPresets.indexOfFirst { it.id == preset.id }
+        val updatedList = if (existingIdx >= 0) {
+            s.customTasbihPresets.toMutableList().apply { set(existingIdx, preset) }
+        } else {
+            s.customTasbihPresets + preset
+        }
+        s.copy(
+            customTasbihPresets = updatedList,
+            selectedTasbihPresetId = preset.id,
+            tasbihTarget = preset.target.coerceIn(0, 10_000),
+            tasbihCount = 0
+        )
+    }
+
+    suspend fun deleteCustomTasbihPreset(presetId: String) = update { s ->
+        val filtered = s.customTasbihPresets.filterNot { it.id == presetId }
+        val resetSelection = s.selectedTasbihPresetId == presetId
+        s.copy(
+            customTasbihPresets = filtered,
+            selectedTasbihPresetId = if (resetSelection) "" else s.selectedTasbihPresetId,
+            tasbihCount = if (resetSelection) 0 else s.tasbihCount
+        )
+    }
+
+    suspend fun toggleBookmarkedRuku(rukuKey: String) = update { s ->
+        val updated = if (s.bookmarkedRukuKeys.contains(rukuKey)) {
+            s.bookmarkedRukuKeys - rukuKey
+        } else {
+            s.bookmarkedRukuKeys + rukuKey
+        }
+        s.copy(bookmarkedRukuKeys = updated)
+    }
+
+    suspend fun saveRukuNote(rukuKey: String, note: String) = update { s ->
+        val clean = note.trim()
+        val updated = if (clean.isEmpty()) s.rukuNotes - rukuKey else s.rukuNotes + (rukuKey to clean)
+        s.copy(rukuNotes = updated)
+    }
 
     suspend fun setCalculation(calculation: CalculationSettings) = update { it.copy(calculation = calculation) }
 
@@ -208,6 +375,54 @@ class SettingsRepository(private val context: Context) {
         put("version", 1)
         put("onboardingComplete", settings.onboardingComplete)
         put("themeMode", settings.themeMode)
+        put("scheduledDarkStartMinutes", settings.scheduledDarkStartMinutes)
+        put("scheduledDarkEndMinutes", settings.scheduledDarkEndMinutes)
+        put("warmNightTintEnabled", settings.warmNightTintEnabled)
+        put("celestialBackdropEnabled", settings.celestialBackdropEnabled)
+        put("use24HourClock", settings.use24HourClock)
+        put("ongoingCountdownEnabled", settings.ongoingCountdownEnabled)
+        put("animationSetting", settings.animationSetting.name)
+        put("dynamicColorEnabled", settings.dynamicColorEnabled)
+        put("accentPreset", settings.accentPreset.key)
+        put("highContrastGlass", settings.highContrastGlass)
+        put("textScalePreset", settings.textScalePreset.key)
+        put("hapticsEnabled", settings.hapticsEnabled)
+        put("setupChecklistDismissed", settings.setupChecklistDismissed)
+        put("skyPhaseBackdropEnabled", settings.skyPhaseBackdropEnabled)
+        put("glassDepthPreset", settings.glassDepthPreset.key)
+        put("geometricAccentsEnabled", settings.geometricAccentsEnabled)
+        put("compactPrayerRows", settings.compactPrayerRows)
+        put("todayToolsExpanded", settings.todayToolsExpanded)
+        put("fastingModeEnabled", settings.fastingModeEnabled)
+        put("fastingDates", JSONArray(settings.fastingDates.toList()))
+        put("jumuahCheckedDate", settings.jumuahCheckedDate)
+        put("jumuahCheckedIds", JSONArray(settings.jumuahCheckedIds.toList()))
+        put("adhkarProgressDate", settings.adhkarProgressDate)
+        put("adhkarCounts", JSONObject().apply {
+            settings.adhkarCounts.forEach { (k, v) -> put(k, v) }
+        })
+        put("studiedAsmaNumbers", JSONArray(settings.studiedAsmaNumbers.toList()))
+        put("tasbihCount", settings.tasbihCount)
+        put("tasbihTarget", settings.tasbihTarget)
+        put("tasbihPhraseIndex", settings.tasbihPhraseIndex)
+        put("tasbihRounds", settings.tasbihRounds)
+        put("tasbihHapticMode", settings.tasbihHapticMode.key)
+        put("selectedTasbihPresetId", settings.selectedTasbihPresetId)
+        put("customTasbihPresets", JSONArray().apply {
+            settings.customTasbihPresets.forEach { preset ->
+                put(JSONObject().apply {
+                    put("id", preset.id)
+                    put("arabic", preset.arabic)
+                    put("transliteration", preset.transliteration)
+                    put("meaning", preset.meaning)
+                    put("target", preset.target)
+                })
+            }
+        })
+        put("bookmarkedRukuKeys", JSONArray(settings.bookmarkedRukuKeys.toList()))
+        put("rukuNotes", JSONObject().apply {
+            settings.rukuNotes.forEach { (k, v) -> put(k, v) }
+        })
         put("calculation", calculationToJson(settings.calculation))
         put("hijriAdjustmentDays", settings.hijriAdjustmentDays)
         put("hijriSunsetBoundary", settings.hijriSunsetBoundary)
@@ -280,6 +495,40 @@ class SettingsRepository(private val context: Context) {
             AppSettings(
                 onboardingComplete = json.optBoolean("onboardingComplete", false),
                 themeMode = json.optString("themeMode", "system"),
+                scheduledDarkStartMinutes = json.optInt("scheduledDarkStartMinutes", 20 * 60).coerceIn(0, 1439),
+                scheduledDarkEndMinutes = json.optInt("scheduledDarkEndMinutes", 6 * 60).coerceIn(0, 1439),
+                warmNightTintEnabled = json.optBoolean("warmNightTintEnabled", false),
+                celestialBackdropEnabled = json.optBoolean("celestialBackdropEnabled", true),
+                use24HourClock = json.optBoolean("use24HourClock", false),
+                ongoingCountdownEnabled = json.optBoolean("ongoingCountdownEnabled", false),
+                animationSetting = enumOr(json.optString("animationSetting"), com.example.core.design.AnimationSetting.FOLLOW_SYSTEM),
+                dynamicColorEnabled = json.optBoolean("dynamicColorEnabled", false),
+                accentPreset = com.example.core.design.AccentPreset.fromPref(json.optString("accentPreset")),
+                highContrastGlass = json.optBoolean("highContrastGlass", false),
+                textScalePreset = com.example.core.design.TextScalePreset.fromPref(json.optString("textScalePreset")),
+                hapticsEnabled = json.optBoolean("hapticsEnabled", true),
+                setupChecklistDismissed = json.optBoolean("setupChecklistDismissed", false),
+                skyPhaseBackdropEnabled = json.optBoolean("skyPhaseBackdropEnabled", true),
+                glassDepthPreset = com.example.core.design.GlassDepthPreset.fromPref(json.optString("glassDepthPreset")),
+                geometricAccentsEnabled = json.optBoolean("geometricAccentsEnabled", true),
+                compactPrayerRows = json.optBoolean("compactPrayerRows", false),
+                todayToolsExpanded = json.optBoolean("todayToolsExpanded", false),
+                fastingModeEnabled = json.optBoolean("fastingModeEnabled", false),
+                fastingDates = json.optStringSet("fastingDates"),
+                jumuahCheckedDate = json.optString("jumuahCheckedDate", ""),
+                jumuahCheckedIds = json.optStringSet("jumuahCheckedIds"),
+                adhkarProgressDate = json.optString("adhkarProgressDate", ""),
+                adhkarCounts = json.optIntMap("adhkarCounts"),
+                studiedAsmaNumbers = json.optIntSet("studiedAsmaNumbers"),
+                tasbihCount = json.optInt("tasbihCount", 0).coerceAtLeast(0),
+                tasbihTarget = json.optInt("tasbihTarget", 33).coerceIn(0, 10_000),
+                tasbihPhraseIndex = json.optInt("tasbihPhraseIndex", 0).coerceAtLeast(0),
+                tasbihRounds = json.optInt("tasbihRounds", 0).coerceAtLeast(0),
+                tasbihHapticMode = TasbihHapticMode.fromPref(json.optString("tasbihHapticMode")),
+                customTasbihPresets = parseCustomTasbihPresets(json.optJSONArray("customTasbihPresets")),
+                selectedTasbihPresetId = json.optString("selectedTasbihPresetId", ""),
+                bookmarkedRukuKeys = json.optStringSet("bookmarkedRukuKeys"),
+                rukuNotes = json.optStringMap("rukuNotes"),
                 calculation = parseCalculation(calcJson),
                 hijriAdjustmentDays = json.optInt("hijriAdjustmentDays", 0).coerceIn(-2, 2),
                 hijriSunsetBoundary = json.optBoolean("hijriSunsetBoundary", false),
@@ -407,8 +656,67 @@ class SettingsRepository(private val context: Context) {
         )
     }
 
+    private fun parseCustomTasbihPresets(array: JSONArray?): List<CustomTasbihPreset> {
+        if (array == null) return emptyList()
+        return buildList {
+            for (i in 0 until array.length()) {
+                val item = array.optJSONObject(i) ?: continue
+                val id = item.optString("id").ifBlank { continue }
+                add(
+                    CustomTasbihPreset(
+                        id = id,
+                        arabic = item.optString("arabic", ""),
+                        transliteration = item.optString("transliteration", "Custom Dhikr"),
+                        meaning = item.optString("meaning", ""),
+                        target = item.optInt("target", 33).coerceIn(0, 10_000)
+                    )
+                )
+            }
+        }
+    }
+
     private inline fun <reified T : Enum<T>> enumOr(value: String?, fallback: T): T =
         enumValues<T>().firstOrNull { it.name == value } ?: fallback
+}
+
+private fun JSONObject.optStringSet(key: String): Set<String> {
+    val arr = optJSONArray(key) ?: return emptySet()
+    return buildSet {
+        for (i in 0 until arr.length()) {
+            arr.optString(i).takeIf { it.isNotBlank() }?.let { add(it) }
+        }
+    }
+}
+
+private fun JSONObject.optIntSet(key: String): Set<Int> {
+    val arr = optJSONArray(key) ?: return emptySet()
+    return buildSet {
+        for (i in 0 until arr.length()) {
+            add(arr.optInt(i))
+        }
+    }
+}
+
+private fun JSONObject.optIntMap(key: String): Map<String, Int> {
+    val obj = optJSONObject(key) ?: return emptyMap()
+    return buildMap {
+        val keys = obj.keys()
+        while (keys.hasNext()) {
+            val k = keys.next()
+            put(k, obj.optInt(k, 0))
+        }
+    }
+}
+
+private fun JSONObject.optStringMap(key: String): Map<String, String> {
+    val obj = optJSONObject(key) ?: return emptyMap()
+    return buildMap {
+        val keys = obj.keys()
+        while (keys.hasNext()) {
+            val k = keys.next()
+            obj.optString(k).takeIf { it.isNotBlank() }?.let { put(k, it) }
+        }
+    }
 }
 
 private fun JSONObject.putNullable(key: String, value: Any?) {

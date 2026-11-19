@@ -1,50 +1,56 @@
 package com.example.navigation
 
+import androidx.annotation.StringRes
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.outlined.Explore
+import androidx.compose.material.icons.outlined.MenuBook
+import androidx.compose.material.icons.outlined.MoreHoriz
+import androidx.compose.material.icons.outlined.Place
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.ui.graphics.vector.ImageVector
+import com.example.R
 
-sealed interface AppDestination {
-    data object Today : AppDestination
-    data object Places : AppDestination
-    data object Qibla : AppDestination
-    data object Quran : AppDestination
-    data object More : AppDestination
-
-    data object MosqueList : AppDestination
-    data class MosqueEditor(val mosqueId: String?) : AppDestination
-    data object History : AppDestination
-    data object CalculationSettings : AppDestination
-    data object NotificationSettings : AppDestination
-    data object HijriSettings : AppDestination
-    data object LocationSettings : AppDestination
-    data object Backup : AppDestination
-    data object Reliability : AppDestination
-    data object About : AppDestination
-    data object Onboarding : AppDestination
-}
-
-enum class MainTab(
-    val destination: AppDestination,
-    val label: String,
-    val icon: ImageVector
+enum class AppDestination(
+    val route: String,
+    @StringRes val label: Int,
+    val icon: ImageVector,
+    val selectedIcon: ImageVector
 ) {
-    TODAY(AppDestination.Today, "Today", Icons.Default.AccessTime),
-    QIBLA(AppDestination.Qibla, "Qibla", Icons.Default.Explore),
-    QURAN(AppDestination.Quran, "Quran", Icons.Default.MenuBook),
-    PLACES(AppDestination.Places, "Places", Icons.Default.Place),
-    MORE(AppDestination.More, "More", Icons.Default.MoreHoriz)
+    TODAY("today", R.string.nav_today, Icons.Outlined.Schedule, Icons.Filled.Schedule),
+    QIBLA("qibla", R.string.nav_qibla, Icons.Outlined.Explore, Icons.Filled.Explore),
+    QURAN("quran", R.string.nav_quran, Icons.Outlined.MenuBook, Icons.Filled.MenuBook),
+    PLACES("places", R.string.nav_places, Icons.Outlined.Place, Icons.Filled.Place),
+    MORE("more", R.string.nav_more, Icons.Outlined.MoreHoriz, Icons.Filled.MoreHoriz);
+
+    companion object {
+        fun fromRoute(route: String?): AppDestination? =
+            entries.firstOrNull { it.route == route }
+    }
 }
 
-fun AppDestination.tab(): MainTab = when (this) {
-    is AppDestination.Today -> MainTab.TODAY
-    is AppDestination.Places -> MainTab.PLACES
-    is AppDestination.Qibla -> MainTab.QIBLA
-    is AppDestination.Quran -> MainTab.QURAN
-    is AppDestination.More -> MainTab.MORE
-    else -> MainTab.MORE
+object DetailRoutes {
+    const val MOSQUE_LIST = "detail/mosques"
+    const val MOSQUE_EDITOR = "detail/mosque_editor?mosqueId={mosqueId}"
+    const val HISTORY = "detail/history"
+    const val CALCULATION = "detail/calculation"
+    const val NOTIFICATION = "detail/notification"
+    const val HIJRI = "detail/hijri"
+    const val LOCATION = "detail/location"
+    const val RELIABILITY = "detail/reliability"
+    const val TASBIH = "detail/tasbih"
+    const val ADHKAR = "detail/adhkar"
+    const val NAMES_99 = "detail/names_99"
+    const val BACKUP = "detail/backup"
+    const val APPEARANCE = "detail/appearance"
+    const val ABOUT = "detail/about"
+    const val ONBOARDING = "detail/onboarding"
+
+    fun mosqueEditor(mosqueId: String? = null): String =
+        if (mosqueId.isNullOrBlank()) "detail/mosque_editor"
+        else "detail/mosque_editor?mosqueId=$mosqueId"
 }

@@ -1,6 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Namaz Times</string>
+    <string name="nav_today">Today</string>
+    <string name="nav_qibla">Qibla</string>
+    <string name="nav_quran">Quran</string>
+    <string name="nav_places">Places</string>
+    <string name="nav_more">More</string>
+    <string name="not_entered">Not entered</string>
+    <string name="iqamah_value">Iqamah %1$s</string>
+    <string name="iqamah_not_entered">Iqamah not entered</string>
+    <string name="state_prayed">Prayed</string>
+    <string name="state_not_marked">Not marked</string>
+    <string name="more_attention_needed">%1$s, attention needed</string>
     <string name="widget_next_description">Next prayer and countdown</string>
     <string name="widget_combined_description">Next prayer, Hijri date and Qibla shortcut</string>
     <string name="widget_compact_description">Next prayer name and time</string>
@@ -19,4 +30,5 @@
     <string name="notification_channel_pre">Pre-prayer reminders</string>
     <string name="notification_channel_friday">Friday &amp; Jumuah</string>
     <string name="notification_channel_reliability">Reminder reliability</string>
+    <string name="notification_channel_live_countdown">Next prayer status</string>
 </resources>

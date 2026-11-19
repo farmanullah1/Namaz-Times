@@ -36,17 +36,44 @@ import com.example.domain.model.SavedPlace
 import com.example.domain.model.ScheduleEntry
 import com.example.hijri.HijriDateProvider
 import com.example.prayer.TodayContext
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
+
+data class UiSnackbarEvent(
+    val id: Long = System.nanoTime(),
+    val message: String,
+    val isError: Boolean = false,
+    val actionLabel: String? = null,
+    val onUndo: (suspend () -> Unit)? = null
+)
+
+data class UiErrorState(
+    val id: Long = System.nanoTime(),
+    val title: String,
+    val message: String,
+    val actionLabel: String? = null,
+    val onRetry: (suspend () -> Unit)? = null
+)
+
+data class DiagnosticEvent(
+    val id: Long = System.nanoTime(),
+    val timestampMillis: Long = System.currentTimeMillis(),
+    val area: String,
+    val message: String,
+    val isError: Boolean = false
+)
 
 data class AppUiState(
     val loading: Boolean = true,
@@ -63,6 +90,9 @@ data class AppUiState(
     val nowMillis: Long = System.currentTimeMillis(),
     val countdownMillis: Long = 0,
     val message: String? = null,
+    val snackbarEvent: UiSnackbarEvent? = null,
+    val activeErrorBanner: UiErrorState? = null,
+    val diagnosticEvents: List<DiagnosticEvent> = emptyList(),
     val exactAlarmAvailable: Boolean = true,
     val notificationsAllowed: Boolean = true,
     val adhanChannelEnabled: Boolean = true,
@@ -74,6 +104,20 @@ data class AppUiState(
 ) {
     val activeMosque: MosqueProfile? get() = today?.mosque
     val activePlace: SavedPlace? get() = today?.place
+    val reliabilityIssueCount: Int
+        get() {
+            var count = 0
+            if (settings.remindersNeedRepair) count++
+            if (settings.remindersEnabled) {
+                if (!notificationsAllowed) count++
+                if (!adhanChannelEnabled) count++
+                if (!exactAlarmAvailable) count++
+                if (!batteryOptimizationIgnored) count++
+            }
+            return count
+        }
+    val destinationsNeedingAttention: Set<com.example.navigation.AppDestination>
+        get() = if (reliabilityIssueCount > 0) setOf(com.example.navigation.AppDestination.MORE) else emptySet()
 }
 
 class AppViewModel(application: Application) : AndroidViewModel(application) {
@@ -87,58 +131,168 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     private var lastReloadedDate: LocalDate? = null
 
-    init {
-        viewModelScope.launch {
-            graph.settingsRepository.settings.collect { settings ->
-                _uiState.update { it.copy(settings = settings) }
-            }
+    private val exceptionGuard = CoroutineExceptionHandler { _, throwable ->
+        if (throwable is CancellationException) return@CoroutineExceptionHandler
+        val msg = throwable.message?.takeIf { it.isNotBlank() } ?: "An unexpected error occurred."
+        recordDiagnostic(area = "Runtime", message = msg, isError = true)
+        _uiState.update {
+            it.copy(
+                busy = false,
+                loading = false,
+                activeErrorBanner = UiErrorState(
+                    title = "Something didn't complete",
+                    message = msg,
+                    actionLabel = "Retry refresh",
+                    onRetry = { refreshFromStorage() }
+                ),
+                snackbarEvent = UiSnackbarEvent(message = msg, isError = true)
+            )
         }
-        viewModelScope.launch {
+    }
+
+    init {
+        viewModelScope.launch(exceptionGuard) {
+            graph.settingsRepository.settings
+                .catch { error ->
+                    recordDiagnostic("Settings", error.message ?: "Settings stream error", isError = true)
+                }
+                .collect { settings ->
+                    _uiState.update { it.copy(settings = settings) }
+                }
+        }
+        viewModelScope.launch(exceptionGuard) {
             runCatching { graph.silenceManager.restoreIfDue() }
-            if (graph.activeSelection.expireTemporaryIfNeeded()) {
-                _uiState.update { it.copy(message = "The temporary mosque override expired.") }
-            }
+                .onFailure { recordDiagnostic("Silence", it.message ?: "Could not restore DND", isError = true) }
+            runCatching { graph.activeSelection.expireTemporaryIfNeeded() }
+                .onSuccess { expired ->
+                    if (expired) {
+                        _uiState.update { it.copy(message = "The temporary mosque override expired.") }
+                    }
+                }
             reloadAll()
         }
-        viewModelScope.launch { ticker() }
+        viewModelScope.launch(exceptionGuard) { ticker() }
     }
 
     private suspend fun ticker() {
         while (true) {
             delay(1000)
-            val state = _uiState.value
-            val next = state.today?.next?.instant?.toEpochMilli()
-            val now = System.currentTimeMillis()
-            _uiState.update {
-                it.copy(
-                    nowMillis = now,
-                    countdownMillis = next?.minus(now)?.coerceAtLeast(0) ?: 0
-                )
-            }
-            val today = state.today ?: continue
-            val localDate = Instant.ofEpochMilli(now).atZone(today.zone).toLocalDate()
-            if (localDate != lastReloadedDate || (next != null && now >= next)) {
-                reloadAll()
-            }
-            val tempExpiry = state.settings.temporaryExpiresAtMillis
-            if (tempExpiry != null && tempExpiry <= now) {
-                graph.activeSelection.expireTemporaryIfNeeded()
-                reloadAll()
+            try {
+                val state = _uiState.value
+                val next = state.today?.next?.instant?.toEpochMilli()
+                val now = System.currentTimeMillis()
+                _uiState.update {
+                    it.copy(
+                        nowMillis = now,
+                        countdownMillis = next?.minus(now)?.coerceAtLeast(0) ?: 0
+                    )
+                }
+                val today = state.today ?: continue
+                val localDate = Instant.ofEpochMilli(now).atZone(today.zone).toLocalDate()
+                if (localDate != lastReloadedDate || (next != null && now >= next)) {
+                    reloadAll()
+                }
+                val tempExpiry = state.settings.temporaryExpiresAtMillis
+                if (tempExpiry != null && tempExpiry <= now) {
+                    graph.activeSelection.expireTemporaryIfNeeded()
+                    reloadAll()
+                }
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (error: Exception) {
+                recordDiagnostic("Ticker", error.message ?: "Timer tick failed", isError = true)
             }
         }
     }
 
-    fun clearMessage() = _uiState.update { it.copy(message = null) }
+    private fun recordDiagnostic(area: String, message: String, isError: Boolean) {
+        _uiState.update { state ->
+            val updated = (listOf(DiagnosticEvent(area = area, message = message, isError = isError)) + state.diagnosticEvents).take(15)
+            state.copy(diagnosticEvents = updated)
+        }
+    }
 
-    private fun postMessage(message: String) = _uiState.update { it.copy(message = message) }
+    fun clearMessage() = _uiState.update { it.copy(message = null, snackbarEvent = null) }
+
+    fun clearErrorBanner() = _uiState.update { it.copy(activeErrorBanner = null) }
+
+    fun triggerErrorBannerRetry() {
+        val error = _uiState.value.activeErrorBanner ?: return
+        val retry = error.onRetry
+        clearErrorBanner()
+        if (retry != null) {
+            action { retry() }
+        }
+    }
+
+    fun reportError(
+        area: String,
+        message: String,
+        showBanner: Boolean = false,
+        title: String = "$area issue",
+        actionLabel: String? = null,
+        onRetry: (suspend () -> Unit)? = null
+    ) {
+        recordDiagnostic(area = area, message = message, isError = true)
+        _uiState.update { state ->
+            state.copy(
+                message = message,
+                snackbarEvent = UiSnackbarEvent(message = message, isError = true),
+                activeErrorBanner = if (showBanner) {
+                    UiErrorState(title = title, message = message, actionLabel = actionLabel, onRetry = onRetry)
+                } else {
+                    state.activeErrorBanner
+                }
+            )
+        }
+    }
+
+    fun reportInfo(message: String) {
+        postMessage(message)
+    }
+
+    fun triggerUndo(event: UiSnackbarEvent) {
+        val callback = event.onUndo ?: return
+        action { callback() }
+    }
+
+    private fun postMessage(
+        message: String,
+        isError: Boolean = false,
+        actionLabel: String? = null,
+        onUndo: (suspend () -> Unit)? = null
+    ) {
+        _uiState.update {
+            it.copy(
+                message = message,
+                snackbarEvent = UiSnackbarEvent(
+                    message = message,
+                    isError = isError,
+                    actionLabel = actionLabel,
+                    onUndo = onUndo
+                )
+            )
+        }
+    }
 
     fun reloadAll(block: suspend () -> Unit = {}) {
-        viewModelScope.launch {
+        viewModelScope.launch(exceptionGuard) {
             try {
                 withContext(Dispatchers.IO) { block() }
                 refreshFromStorage()
+                _uiState.update { it.copy(activeErrorBanner = null) }
+            } catch (cancel: CancellationException) {
+                throw cancel
             } catch (error: Exception) {
-                postMessage(error.message ?: "The app could not refresh its data.")
+                val msg = error.message?.takeIf { it.isNotBlank() } ?: "The app could not refresh its local data."
+                reportError(
+                    area = "Storage",
+                    message = msg,
+                    showBanner = true,
+                    title = "Could not refresh schedule",
+                    actionLabel = "Retry",
+                    onRetry = { refreshFromStorage() }
+                )
             }
         }
     }
@@ -229,13 +383,16 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         )
 
     private fun action(block: suspend () -> Unit) {
-        viewModelScope.launch {
+        viewModelScope.launch(exceptionGuard) {
             _uiState.update { it.copy(busy = true) }
             try {
                 block()
                 refreshFromStorage()
+            } catch (cancel: CancellationException) {
+                throw cancel
             } catch (error: Exception) {
-                postMessage(error.message ?: "That action could not be completed.")
+                val msg = error.message?.takeIf { it.isNotBlank() } ?: "That action could not be completed."
+                reportError(area = "Action", message = msg, showBanner = false)
             } finally {
                 _uiState.update { it.copy(busy = false) }
             }
@@ -244,9 +401,25 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     // ------------------------------------------------------------------ location & selection
 
-    fun refreshLocation() = action {
+    fun refreshLocation(): Unit = action {
         val update = graph.activeSelection.refreshFromLocation("Manual refresh")
-        postMessage(update.message)
+        val isProblem = !update.changed && (update.message.contains("permission", ignoreCase = true) ||
+            update.message.contains("disabled", ignoreCase = true) ||
+            update.message.contains("unavailable", ignoreCase = true) ||
+            update.message.contains("could not", ignoreCase = true))
+        if (isProblem) {
+            reportError(
+                area = "Location",
+                message = update.message,
+                showBanner = true,
+                title = "Location refresh needed attention",
+                actionLabel = "Retry GPS",
+                onRetry = { refreshLocation() }
+            )
+        } else {
+            recordDiagnostic("Location", update.message, isError = false)
+            postMessage(update.message)
+        }
         if (update.changed) {
             graph.rebuildCoordinator.rebuild("Location selection changed")
         }
@@ -318,15 +491,31 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun deletePlace(placeId: String) = action {
+        val deleted = _uiState.value.snapshot.place(placeId)
         graph.mosqueRepository.deletePlace(placeId)
         graph.rebuildCoordinator.rebuild("Saved place deleted")
-        postMessage("Place deleted.")
+        if (deleted != null) {
+            postMessage("Place deleted.", actionLabel = "Undo") {
+                graph.mosqueRepository.upsertPlace(deleted)
+                graph.rebuildCoordinator.rebuild("Saved place restored")
+            }
+        } else {
+            postMessage("Place deleted.")
+        }
     }
 
     fun saveMosque(mosque: MosqueProfile) = action {
+        val previous = _uiState.value.snapshot.mosque(mosque.id)
         graph.mosqueRepository.upsertMosque(mosque)
         graph.rebuildCoordinator.rebuild("Mosque profile saved")
-        postMessage("Mosque profile saved.")
+        if (previous != null && previous.isEnabled && !mosque.isEnabled) {
+            postMessage("${mosque.name} disabled.", actionLabel = "Undo") {
+                graph.mosqueRepository.upsertMosque(previous)
+                graph.rebuildCoordinator.rebuild("Mosque re-enabled")
+            }
+        } else {
+            postMessage("Mosque profile saved.")
+        }
     }
 
     fun deleteMosque(mosqueId: String) = action {
@@ -386,7 +575,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             tags = tags,
             note = note
         )
-        postMessage("${prayer.title} marked as prayed.")
+        val savedRecord = graph.prayerHistoryRepository.historyForDate(today.today).firstOrNull { it.prayer == prayer }
+        postMessage(
+            message = "${prayer.title} marked as prayed.",
+            actionLabel = if (savedRecord != null) "Undo" else null,
+            onUndo = savedRecord?.let { record ->
+                suspend { graph.prayerHistoryRepository.undo(record.id) }
+            }
+        )
     }
 
     fun undoPrayed(recordId: String) = action {
@@ -404,9 +600,72 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         postMessage("Qada record added.")
     }
 
+    fun bulkMarkPrayers(
+        date: LocalDate,
+        prayers: Set<PrayerName>,
+        context: String = "Mosque",
+        note: String = ""
+    ) = action {
+        if (prayers.isEmpty()) return@action
+        val today = _uiState.value.today
+        val zone = today?.zone ?: java.time.ZoneId.systemDefault()
+        val existingPrayers = graph.prayerHistoryRepository.historyForDate(date)
+            .map { it.prayer }
+            .toSet()
+        val toAdd = PrayerName.obligatories.filter { it in prayers && it !in existingPrayers }
+        if (toAdd.isEmpty()) {
+            postMessage("Selected prayers were already marked for $date.")
+            return@action
+        }
+        val completionInstant = if (date == (today?.today ?: LocalDate.now(zone))) {
+            Instant.now()
+        } else {
+            date.atTime(LocalTime.now(zone)).atZone(zone).toInstant()
+        }
+        val cleanContext = context.trim().ifBlank { "Mosque" }
+        val cleanNote = note.trim()
+        toAdd.forEach { prayer ->
+            val occurrence = if (date == today?.today) {
+                today.occurrences.firstOrNull {
+                    it.prayer == prayer && it.eventType == PrayerEventType.ADHAN
+                }
+            } else {
+                null
+            }
+            graph.prayerHistoryRepository.markPrayed(
+                prayer = prayer,
+                trackingDate = date,
+                occurrence = occurrence,
+                mosqueId = today?.mosque?.id,
+                placeId = today?.place?.id,
+                context = cleanContext,
+                tags = "",
+                note = cleanNote,
+                completedAt = completionInstant
+            )
+        }
+        postMessage("Marked ${toAdd.size} prayer(s) for $date.")
+    }
+
     fun deleteQada(id: String) = action {
         graph.prayerHistoryRepository.deleteQada(id)
         postMessage("Qada record removed.")
+    }
+
+    fun adjustQadaRemaining(prayer: PrayerName, delta: Int) = action {
+        if (delta > 0) {
+            val anchorDate = _uiState.value.today?.today ?: LocalDate.now()
+            graph.prayerHistoryRepository.addQada(prayer, anchorDate, "Quick log")
+            postMessage("Added 1 ${prayer.title} Qada.")
+        } else if (delta < 0) {
+            val existing = _uiState.value.qada.firstOrNull { it.prayer == prayer }
+            if (existing != null) {
+                graph.prayerHistoryRepository.deleteQada(existing.id)
+                postMessage("Removed 1 ${prayer.title} Qada.")
+            } else {
+                postMessage("No ${prayer.title} Qada entries to reduce.")
+            }
+        }
     }
 
     fun setQadaEnabled(enabled: Boolean) = action {
@@ -464,7 +723,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             note = "Quick log (+$count)"
         )
         result.fold(
-            onSuccess = { postMessage("Added $count Ruku${if (count > 1) "s" else ""} for today.") },
+            onSuccess = {
+                postMessage(
+                    message = "Added $count Ruku${if (count > 1) "s" else ""} for today.",
+                    actionLabel = "Undo",
+                    onUndo = { graph.quranRepository.undoLast() }
+                )
+            },
             onFailure = { postMessage(it.message ?: "Could not log Rukus.") }
         )
     }
@@ -540,6 +805,191 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setThemeMode(mode: String) = action {
         graph.settingsRepository.setThemeMode(mode)
+        refreshWidgetsSafely()
+    }
+
+    fun cycleThemeMode() = action {
+        val current = com.example.core.design.ThemeMode.fromPref(_uiState.value.settings.themeMode)
+        val next = current.nextQuickToggle()
+        graph.settingsRepository.setThemeMode(next.prefValue)
+        refreshWidgetsSafely()
+        postMessage("Theme: ${next.label}")
+    }
+
+    fun setScheduledDarkHours(startMinutes: Int, endMinutes: Int) = action {
+        graph.settingsRepository.setScheduledDarkHours(startMinutes, endMinutes)
+        refreshWidgetsSafely()
+        postMessage("Scheduled dark hours updated.")
+    }
+
+    fun setWarmNightTint(enabled: Boolean) = action {
+        graph.settingsRepository.setWarmNightTint(enabled)
+        refreshWidgetsSafely()
+    }
+
+    fun setCelestialBackdrop(enabled: Boolean) = action {
+        graph.settingsRepository.setCelestialBackdrop(enabled)
+    }
+
+    fun setUse24HourClock(enabled: Boolean) = action {
+        val updated = graph.settingsRepository.setUse24HourClock(enabled)
+        val snapshot = graph.mosqueRepository.snapshot()
+        val today = graph.prayerScheduleService.buildToday(updated, snapshot, Instant.now())
+        runCatching { com.example.core.notifications.OngoingCountdownNotifier(getApplication()).sync(today, updated) }
+        refreshWidgetsSafely()
+        postMessage(if (enabled) "Switched to 24-hour clock format." else "Switched to 12-hour clock format.")
+    }
+
+    fun setOngoingCountdownEnabled(enabled: Boolean) = action {
+        val updated = graph.settingsRepository.setOngoingCountdownEnabled(enabled)
+        val snapshot = graph.mosqueRepository.snapshot()
+        val today = graph.prayerScheduleService.buildToday(updated, snapshot, Instant.now())
+        runCatching { com.example.core.notifications.OngoingCountdownNotifier(getApplication()).sync(today, updated) }
+        postMessage(
+            if (enabled) "Next-prayer status countdown enabled."
+            else "Next-prayer status countdown turned off."
+        )
+    }
+
+    fun setAnimationSetting(setting: com.example.core.design.AnimationSetting) = action {
+        graph.settingsRepository.setAnimationSetting(setting)
+    }
+
+    fun setDynamicColor(enabled: Boolean) = action {
+        graph.settingsRepository.setDynamicColor(enabled)
+        refreshWidgetsSafely()
+    }
+
+    fun setAccentPreset(preset: com.example.core.design.AccentPreset) = action {
+        graph.settingsRepository.setAccentPreset(preset)
+        refreshWidgetsSafely()
+    }
+
+    fun setHighContrastGlass(enabled: Boolean) = action {
+        graph.settingsRepository.setHighContrastGlass(enabled)
+        refreshWidgetsSafely()
+    }
+
+    fun setTextScalePreset(preset: com.example.core.design.TextScalePreset) = action {
+        graph.settingsRepository.setTextScalePreset(preset)
+    }
+
+    fun setHapticsEnabled(enabled: Boolean) = action {
+        graph.settingsRepository.setHapticsEnabled(enabled)
+    }
+
+    fun setSetupChecklistDismissed(dismissed: Boolean) = action {
+        graph.settingsRepository.setSetupChecklistDismissed(dismissed)
+    }
+
+    fun setSkyPhaseBackdropEnabled(enabled: Boolean) = action {
+        graph.settingsRepository.setSkyPhaseBackdropEnabled(enabled)
+    }
+
+    fun setGlassDepthPreset(preset: com.example.core.design.GlassDepthPreset) = action {
+        graph.settingsRepository.setGlassDepthPreset(preset)
+    }
+
+    fun setGeometricAccentsEnabled(enabled: Boolean) = action {
+        graph.settingsRepository.setGeometricAccentsEnabled(enabled)
+    }
+
+    fun setCompactPrayerRows(compact: Boolean) = action {
+        graph.settingsRepository.setCompactPrayerRows(compact)
+    }
+
+    fun setTodayToolsExpanded(expanded: Boolean) = action {
+        graph.settingsRepository.setTodayToolsExpanded(expanded)
+    }
+
+    fun setFastingModeEnabled(enabled: Boolean) = action {
+        graph.settingsRepository.setFastingModeEnabled(enabled)
+    }
+
+    fun toggleFastingDate(dateIso: String) = action {
+        val updated = graph.settingsRepository.toggleFastingDate(dateIso)
+        postMessage(
+            if (updated.fastingDates.contains(dateIso)) "Fast logged for $dateIso."
+            else "Fast log removed."
+        )
+    }
+
+    fun toggleJumuahItem(dateIso: String, itemId: String) = action {
+        graph.settingsRepository.toggleJumuahItem(dateIso, itemId)
+    }
+
+    fun incrementAdhkar(dateIso: String, itemId: String, target: Int) = action {
+        graph.settingsRepository.incrementAdhkar(dateIso, itemId, target)
+    }
+
+    fun resetAdhkarDay(dateIso: String) = action {
+        graph.settingsRepository.resetAdhkarDay(dateIso)
+        postMessage("Today's Adhkar counters reset.")
+    }
+
+    fun toggleStudiedAsma(number: Int) = action {
+        graph.settingsRepository.toggleStudiedAsma(number)
+    }
+
+    private suspend fun refreshWidgetsSafely() {
+        runCatching { com.example.widgets.WidgetUpdateCoordinator(getApplication()).refreshAll() }
+        runCatching { com.example.core.notifications.NextPrayerTileService.requestUpdate(getApplication()) }
+    }
+
+    fun incrementTasbih() = action {
+        graph.settingsRepository.incrementTasbih()
+    }
+
+    fun resetTasbih() = action {
+        val prevCount = _uiState.value.settings.tasbihCount
+        val prevRounds = _uiState.value.settings.tasbihRounds
+        graph.settingsRepository.resetTasbih()
+        if (prevCount > 0 || prevRounds > 0) {
+            postMessage(
+                message = "Tasbih counter reset",
+                actionLabel = "Undo",
+                onUndo = { graph.settingsRepository.restoreTasbihSnapshot(prevCount, prevRounds) }
+            )
+        }
+    }
+
+    fun setTasbihTarget(target: Int) = action {
+        graph.settingsRepository.setTasbihTarget(target)
+    }
+
+    fun setTasbihPhraseIndex(index: Int) = action {
+        graph.settingsRepository.setTasbihPhraseIndex(index)
+    }
+
+    fun setTasbihHapticMode(mode: com.example.domain.model.TasbihHapticMode) = action {
+        graph.settingsRepository.setTasbihHapticMode(mode)
+    }
+
+    fun selectCustomTasbihPreset(presetId: String) = action {
+        graph.settingsRepository.selectCustomTasbihPreset(presetId)
+    }
+
+    fun saveCustomTasbihPreset(preset: com.example.domain.model.CustomTasbihPreset) = action {
+        graph.settingsRepository.saveCustomTasbihPreset(preset)
+        postMessage("Custom dhikr preset saved.")
+    }
+
+    fun deleteCustomTasbihPreset(presetId: String) = action {
+        graph.settingsRepository.deleteCustomTasbihPreset(presetId)
+        postMessage("Custom dhikr preset deleted.")
+    }
+
+    fun toggleBookmarkedRuku(rukuKey: String) = action {
+        val updated = graph.settingsRepository.toggleBookmarkedRuku(rukuKey)
+        postMessage(
+            if (updated.bookmarkedRukuKeys.contains(rukuKey)) "Ruku bookmarked."
+            else "Bookmark removed."
+        )
+    }
+
+    fun saveRukuNote(rukuKey: String, note: String) = action {
+        graph.settingsRepository.saveRukuNote(rukuKey, note)
+        postMessage(if (note.isBlank()) "Reflection note removed." else "Reflection note saved.")
     }
 
     fun setRemindersEnabled(enabled: Boolean) = action {
@@ -577,21 +1027,23 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val settings = _uiState.value.settings
         when (settings.reminderSoundMode) {
             ReminderSoundMode.CUSTOM_AUDIO -> {
-                val played = audioPlayer.playCustomAudio(settings.customAdhanUri)
-                if (!played) postMessage("Imported audio could not be played. Choose a file again.")
+                val played = runCatching { audioPlayer.playCustomAudio(settings.customAdhanUri) }.getOrDefault(false)
+                if (!played) reportError("Audio", "Imported Adhan audio could not be played. Choose the audio file again.")
                 else postMessage("Playing your imported Adhan audio.")
             }
             ReminderSoundMode.SILENT -> postMessage("Reminder sound is set to silent.")
             ReminderSoundMode.VIBRATE -> postMessage("Reminder sound is set to vibration only.")
             else -> {
-                audioPlayer.playShortTone()
-                postMessage("Played the system reminder tone.")
+                runCatching { audioPlayer.playShortTone() }
+                    .onSuccess { postMessage("Played the system reminder tone.") }
+                    .onFailure { reportError("Audio", "Could not play system notification tone.") }
             }
         }
     }
 
     fun setPrayerSilence(enabled: Boolean, minutes: Int) = action {
         graph.settingsRepository.setSilenceSettings(enabled, minutes)
+        refreshWidgetsSafely()
         if (enabled && !graph.silenceManager.hasPolicyAccess()) {
             postMessage("Do Not Disturb access is needed before automatic silence can work.")
         } else {
@@ -601,6 +1053,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun restoreSilenceNow() = action {
         val restored = graph.silenceManager.restoreNow()
+        refreshWidgetsSafely()
         postMessage(if (restored) "Do Not Disturb state restored." else "There is no app-managed silence to restore.")
     }
 
@@ -623,7 +1076,22 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun rebuildReminders() = action {
         val outcome = graph.rebuildCoordinator.rebuild("Manual reminder repair")
-        postMessage(outcome.message)
+        recordDiagnostic("Reminders", outcome.message, isError = !outcome.succeeded)
+        postMessage(outcome.message, isError = !outcome.succeeded)
+    }
+
+    fun runDiagnosticsSelfCheck() = action {
+        refreshFromStorage()
+        val s = _uiState.value
+        val issues = s.reliabilityIssueCount
+        if (issues == 0 && s.settings.lastRebuildSucceeded) {
+            recordDiagnostic("Self-Check", "All channels, storage, and schedules healthy.", isError = false)
+            postMessage("Diagnostics self-check passed with no issues.")
+        } else {
+            val summary = "$issues reminder or permission check(s) need attention."
+            recordDiagnostic("Self-Check", summary, isError = true)
+            postMessage(summary, isError = true)
+        }
     }
 
     fun refreshPermissions() = action {
@@ -639,7 +1107,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun previewBackup(raw: String): BackupPreview = graph.backupRepository.preview(raw)
 
     fun importBackup(raw: String, replace: Boolean, onDone: (Result<BackupPreview>) -> Unit) {
-        viewModelScope.launch {
+        viewModelScope.launch(exceptionGuard) {
             _uiState.update { it.copy(busy = true) }
             val result = withContext(Dispatchers.IO) {
                 graph.backupRepository.import(raw, replace)
@@ -648,9 +1116,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 onSuccess = { preview ->
                     graph.rebuildCoordinator.rebuild("Backup imported")
                     refreshFromStorage()
+                    recordDiagnostic("Backup", "Imported ${preview.totalRecords} record(s).", isError = false)
                     postMessage("Imported ${preview.totalRecords} record(s).")
                 },
-                onFailure = { postMessage(it.message ?: "The backup could not be imported.") }
+                onFailure = {
+                    val msg = it.message ?: "The backup could not be imported."
+                    reportError("Backup", msg)
+                }
             )
             _uiState.update { it.copy(busy = false) }
             onDone(result)
@@ -672,9 +1144,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         result.fold(
             onSuccess = {
                 graph.rebuildCoordinator.rebuild("Mosque profile imported")
+                recordDiagnostic("Mosque Import", "Imported mosque timetable profile.", isError = false)
                 postMessage("Mosque profile imported as a new profile.")
             },
-            onFailure = { postMessage(it.message ?: "The mosque profile could not be imported.") }
+            onFailure = { reportError("Mosque Import", it.message ?: "The mosque profile could not be imported.") }
         )
     }
 
@@ -738,4 +1211,27 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun textOrNull(value: String?): String? =
         value?.trim()?.takeIf { it.isNotEmpty() }
+}
+
+/**
+ * Counts consecutive days with at least one explicitly logged prayer, starting from [anchorDate]
+ * (or yesterday if nothing has been logged yet today). Never assumes or invents unmarked days.
+ */
+fun computePrayerLoggingStreak(
+    history: List<PrayerHistoryRecord>,
+    anchorDate: LocalDate = LocalDate.now()
+): Int {
+    if (history.isEmpty()) return 0
+    val loggedDates = history.mapTo(HashSet()) { it.trackingDate }
+    var cursor = when {
+        anchorDate in loggedDates -> anchorDate
+        anchorDate.minusDays(1) in loggedDates -> anchorDate.minusDays(1)
+        else -> return 0
+    }
+    var streak = 0
+    while (cursor in loggedDates) {
+        streak++
+        cursor = cursor.minusDays(1)
+    }
+    return streak
 }

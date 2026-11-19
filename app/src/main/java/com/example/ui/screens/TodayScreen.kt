@@ -1,76 +1,156 @@
 package com.example.ui.screens
 
+import android.content.Intent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.NotificationsActive
-import androidx.compose.material.icons.filled.RadioButtonUnchecked
-import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.MenuBook
-import com.example.ui.components.FiqhGuideDialog
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilterChip
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.TouchApp
+import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material.icons.outlined.Brightness5
+import androidx.compose.material.icons.outlined.BrightnessAuto
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Contrast
+import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.GpsFixed
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.KeyboardArrowUp
+import androidx.compose.material.icons.outlined.LightMode
+import androidx.compose.material.icons.outlined.MenuBook
+import androidx.compose.material.icons.outlined.Mosque
+import androidx.compose.material.icons.outlined.NightsStay
+import androidx.compose.material.icons.outlined.NotificationsOff
+import androidx.compose.material.icons.outlined.RadioButtonUnchecked
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.StarOutline
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.WarningAmber
+import androidx.compose.material.icons.outlined.WbSunny
+import androidx.compose.material.icons.outlined.WbTwilight
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.core.design.AppColors
-import com.example.core.design.FrostedCard
-import com.example.core.design.InfoBanner
+import com.example.core.design.AmiriFontFamily
+import com.example.core.design.AppLayout
+import com.example.core.design.BreathingIcon
+import com.example.core.design.ErrorBanner
+import com.example.core.design.GeometricStarOrnament
+import com.example.core.design.GlassAlertDialog
+import com.example.core.design.GlassCard
+import com.example.core.design.GlassChip
+import com.example.core.design.GlassFilterChip
+import com.example.core.design.GlassOutlinedTextField
+import com.example.core.design.JetBrainsMonoFamily
 import com.example.core.design.LabeledValue
+import com.example.core.design.LocalAppColors
+import com.example.core.design.LocalCompactPrayerRows
+import com.example.core.design.LocalGeometricAccents
+import com.example.core.design.LocalMotion
+import com.example.core.design.LocalUse24HourClock
+import com.example.core.design.Motion
 import com.example.core.design.Pill
-import com.example.core.design.PrayerProgressRing
-import com.example.core.design.PrimaryButton
-import com.example.core.design.SecondaryButton
+import com.example.core.design.PrimaryGlassButton
+import com.example.core.design.QuickActionGrid
+import com.example.core.design.RollingCountdown
+import com.example.core.design.SecondaryGlassButton
 import com.example.core.design.SectionTitle
 import com.example.core.design.SimpleProgressBar
-import com.example.core.design.SourceBadge
+import com.example.core.design.SourceChip
+import com.example.core.design.SourceKind
+import com.example.core.design.StatusBanner
+import com.example.core.design.TabHeader
+import com.example.core.design.ThemeMode
 import com.example.core.time.formatClock
 import com.example.core.time.formatDuration
 import com.example.data.local.PrayerHistoryRecord
 import com.example.domain.model.AppSettings
 import com.example.domain.model.LocationMode
-import com.example.domain.model.PrayerEventType
+import com.example.domain.model.MosqueProfile
 import com.example.domain.model.PrayerName
 import com.example.domain.model.ResolvedPrayerTime
+import com.example.domain.model.TimeSource
+import com.example.navigation.LocalContentPadding
 import com.example.navigation.PermissionActions
 import com.example.prayer.TodayContext
 import com.example.ui.AppUiState
 import com.example.ui.AppViewModel
+import com.example.ui.computePrayerLoggingStreak
+import com.example.ui.components.FiqhGuideDialog
 import com.example.ui.components.SoundSelectorSheet
+import com.example.ui.today.FastingCompanionCard
+import com.example.ui.today.JumuahChecklistCard
+import com.example.ui.today.MultiMosqueComparisonStrip
+import com.example.ui.today.PrayerRow
+import com.example.ui.today.PrayerRowState
+import com.example.ui.today.PrayerRowUi
+import com.example.ui.today.ShareTimetableSheet
+import com.example.ui.today.SunnahWindowsCard
+import com.example.ui.today.TimetableCardSharer
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -79,104 +159,185 @@ fun TodayScreen(
     state: AppUiState,
     viewModel: AppViewModel,
     permissions: PermissionActions,
+    widthSizeClass: WindowWidthSizeClass = WindowWidthSizeClass.Compact,
     onOpenPlaces: () -> Unit,
     onOpenMosques: () -> Unit,
     onOpenQibla: () -> Unit,
-    onOpenQuran: () -> Unit
+    onOpenQuran: () -> Unit,
+    onOpenReliability: () -> Unit = {},
+    onOpenNotificationSettings: () -> Unit = {},
+    onOpenHijri: () -> Unit = {},
+    onOpenTasbih: () -> Unit = {},
+    onOpenAdhkar: () -> Unit = {},
+    onOpenNames99: () -> Unit = {}
 ) {
+    val context = LocalContext.current
+    val c = LocalAppColors.current
     val today = state.today
     val completed = remember(state.history) { state.history.associateBy { it.prayer } }
     var showMarkDialog by remember { mutableStateOf(false) }
     var showSoundSheet by remember { mutableStateOf(false) }
     var showFiqhGuide by remember { mutableStateOf(false) }
+    var showQuickSwitch by remember { mutableStateOf(false) }
+    var showShareSheet by remember { mutableStateOf(false) }
     var detailPrayer by remember { mutableStateOf<PrayerName?>(null) }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        item {
-            TodayHeader(
-                state = state,
-                today = today,
-                onOpenPlaces = onOpenPlaces,
-                onOpenFiqhGuide = { showFiqhGuide = true }
-            )
-        }
-        item {
-            val nextPrayer = today?.next?.prayer
-            NextPrayerCard(
-                state = state,
-                today = today,
-                isCompleted = nextPrayer != null && completed[nextPrayer] != null,
-                onQuickMark = {
-                    nextPrayer?.let { viewModel.markPrayed(it, "Mosque", "", "") }
-                },
-                onOpenSoundSheet = { showSoundSheet = true },
-                onOpenMosques = onOpenMosques,
-                onOpenQibla = onOpenQibla
-            )
-        }
-        item { ReminderWarnings(state, viewModel, permissions, onOpenMosques) }
-
-        item { SectionTitle("Today's prayer timeline") }
-        items(PrayerName.obligatories) { prayer ->
-            PrayerTimelineRow(
+    val zone = today?.zone ?: ZoneId.systemDefault()
+    val use24Hour = LocalUse24HourClock.current
+    val dateIso = (today?.today ?: LocalDate.now()).toString()
+    val prayerRows = remember(today, completed, state.nowMillis, use24Hour) {
+        val nextPrayer = today?.next?.prayer
+        val isFriday = (today?.today ?: LocalDate.now()).dayOfWeek == DayOfWeek.FRIDAY
+        PrayerName.obligatories.map { prayer ->
+            val resolved = today?.resolved?.get(prayer)
+            val record = completed[prayer]
+            val adhanMillis = resolved?.adhan?.toEpochMilli()
+            val rowState = when {
+                record != null -> PrayerRowState.MARKED
+                nextPrayer == prayer -> PrayerRowState.CURRENT
+                adhanMillis != null && adhanMillis < state.nowMillis -> PrayerRowState.PASSED
+                else -> PrayerRowState.UPCOMING
+            }
+            PrayerRowUi(
                 prayer = prayer,
-                resolved = today?.resolved?.get(prayer),
-                record = completed[prayer],
-                zone = today?.zone ?: java.time.ZoneId.systemDefault(),
-                onClick = { detailPrayer = prayer },
-                onQuickMark = {
-                    if (completed[prayer] != null) {
-                        viewModel.undoPrayed(completed[prayer]!!.id)
-                    } else {
-                        viewModel.markPrayed(prayer, "Mosque", "", "")
-                    }
-                }
+                name = prayer.title,
+                arabicName = prayer.arabicTitle,
+                icon = iconForPrayer(prayer),
+                adhanFormatted = resolved?.adhan?.let { formatClock(it, zone, use24Hour) },
+                iqamahFormatted = resolved?.iqamah?.let { formatClock(it, zone, use24Hour) },
+                state = rowState,
+                sourceLabel = resolved?.adhanSource?.label,
+                isFridayJumuah = isFriday && prayer == PrayerName.DHUHR
             )
         }
-        if (today?.sunrise != null) {
-            item {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        "Sunrise (informational only)",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        formatClock(today.sunrise, today.zone),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        }
+    }
 
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                PrimaryButton("Mark a prayer as prayed", onClick = { showMarkDialog = true })
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SecondaryButton(
-                        "Qibla",
-                        onClick = onOpenQibla,
-                        modifier = Modifier.weight(1f)
-                    )
-                    SecondaryButton(
-                        "Quran",
-                        onClick = onOpenQuran,
-                        modifier = Modifier.weight(1f)
+    val bannerModel = remember(state, today) {
+        buildPriorityBanner(
+            state = state,
+            today = today,
+            onEnableReminders = {
+                viewModel.setRemindersEnabled(true)
+                permissions.requestNotifications()
+            },
+            onOpenNotificationSettings = permissions.openAppNotificationSettings,
+            onOpenExactAlarmSettings = permissions.openExactAlarmSettings,
+            onRepairReminders = { viewModel.rebuildReminders() },
+            onOpenMosques = onOpenMosques
+        )
+    }
+
+    TodayContent(
+        state = state,
+        today = today,
+        prayerRows = prayerRows,
+        markedPrayers = completed.keys,
+        banner = bannerModel,
+        widthSizeClass = widthSizeClass,
+        onOpenPlaces = onOpenPlaces,
+        onOpenQuickSwitch = { showQuickSwitch = true },
+        onOpenMosques = onOpenMosques,
+        onOpenQibla = onOpenQibla,
+        onOpenQuran = onOpenQuran,
+        onOpenMarkDialog = { showMarkDialog = true },
+        onQuickAddRuku = { viewModel.quickAddRukus(1) },
+        onOpenSoundSheet = { showSoundSheet = true },
+        onOpenFiqhGuide = { showFiqhGuide = true },
+        onOpenReliability = onOpenReliability,
+        onDismissChecklist = { viewModel.setSetupChecklistDismissed(true) },
+        onChecklistNotifications = onOpenNotificationSettings,
+        onPrayerRowClick = { row -> detailPrayer = row.prayer },
+        onTogglePrayed = { prayer, mark ->
+            if (mark) {
+                viewModel.markPrayed(prayer, "Mosque", "", "")
+            } else {
+                completed[prayer]?.let { viewModel.undoPrayed(it.id) }
+            }
+        },
+        onCycleTheme = { viewModel.cycleThemeMode() },
+        onOpenHijri = onOpenHijri,
+        onOpenTasbih = onOpenTasbih,
+        onShareTimetable = { showShareSheet = true },
+        onOpenAdhkar = onOpenAdhkar,
+        onOpenNames99 = onOpenNames99,
+        onToggleFastingMode = { viewModel.setFastingModeEnabled(!state.settings.fastingModeEnabled) },
+        onToggleFastedToday = { viewModel.toggleFastingDate(dateIso) },
+        onToggleJumuahItem = { itemId -> viewModel.toggleJumuahItem(dateIso, itemId) },
+        onToggleCompactRows = { viewModel.setCompactPrayerRows(!state.settings.compactPrayerRows) },
+        onSelectComparisonMosque = { mosque ->
+            val linkedPlace = state.snapshot.places.firstOrNull { it.mosqueProfileId == mosque.id }
+            viewModel.selectManual(mosque.id, linkedPlace?.id)
+        },
+        onToggleToolsDrawer = { viewModel.setTodayToolsExpanded(!state.settings.todayToolsExpanded) },
+        onRetryErrorBanner = { viewModel.triggerErrorBannerRetry() },
+        onDismissErrorBanner = { viewModel.clearErrorBanner() }
+    )
+
+    if (showShareSheet) {
+        ShareTimetableSheet(
+            onDismiss = { showShareSheet = false },
+            onShareImage = {
+                showShareSheet = false
+                TimetableCardSharer.shareAsImageCard(
+                    context = context,
+                    colors = c,
+                    today = today,
+                    prayerRows = prayerRows,
+                    hijriFormatted = state.hijri?.formatted
+                ).onFailure { err ->
+                    viewModel.reportError(
+                        area = "Share",
+                        message = err.message ?: "Could not render timetable card for sharing."
                     )
                 }
-                SecondaryButton("Switch place or mosque", onClick = onOpenPlaces)
+            },
+            onShareText = {
+                showShareSheet = false
+                val text = buildShareTimetableText(today, prayerRows, state.hijri?.formatted)
+                val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TEXT, text)
+                }
+                runCatching {
+                    context.startActivity(Intent.createChooser(sendIntent, "Share prayer schedule"))
+                }.onFailure { err ->
+                    viewModel.reportError(
+                        area = "Share",
+                        message = err.message ?: "No app available to share this prayer schedule."
+                    )
+                }
             }
-        }
+        )
+    }
+
+    if (showQuickSwitch) {
+        SmartQuickSwitchSheet(
+            state = state,
+            mosques = state.snapshot.mosques.filter { it.isEnabled && !it.isArchived },
+            onSelectMosque = { mosque ->
+                val linkedPlace = state.snapshot.places.firstOrNull { it.mosqueProfileId == mosque.id }
+                viewModel.selectManual(mosque.id, linkedPlace?.id)
+                showQuickSwitch = false
+            },
+            onSelectTemporary = { mosque, hours ->
+                val linkedPlace = state.snapshot.places.firstOrNull { it.mosqueProfileId == mosque.id }
+                viewModel.selectTemporary(mosque.id, linkedPlace?.id, hours)
+                showQuickSwitch = false
+            },
+            onReturnToAutomatic = {
+                viewModel.returnToAutomatic()
+                showQuickSwitch = false
+            },
+            onUseCalculated = {
+                viewModel.useCalculatedForCurrentLocation()
+                showQuickSwitch = false
+            },
+            onManagePlaces = {
+                showQuickSwitch = false
+                onOpenPlaces()
+            },
+            onDismiss = { showQuickSwitch = false }
+        )
     }
 
     if (showMarkDialog) {
@@ -196,14 +357,17 @@ fun TodayScreen(
             prayer = prayer,
             resolved = resolved,
             record = completed[prayer],
-            zone = today?.zone ?: java.time.ZoneId.systemDefault(),
+            zone = zone,
             mosqueName = today?.mosque?.name,
             onDismiss = { detailPrayer = null },
             onMarkPrayed = {
                 viewModel.markPrayed(prayer, "Mosque", "", "")
                 detailPrayer = null
             },
-            onUndo = { record -> record?.let { viewModel.undoPrayed(it.id) }; detailPrayer = null }
+            onUndo = { record ->
+                record?.let { viewModel.undoPrayed(it.id) }
+                detailPrayer = null
+            }
         )
     }
 
@@ -222,135 +386,700 @@ fun TodayScreen(
     }
 }
 
+private data class PriorityBanner(
+    val message: String,
+    val actionLabel: String,
+    val icon: ImageVector,
+    val extraIssueCount: Int,
+    val onAction: () -> Unit
+)
+
 @Composable
-private fun TodayHeader(
+fun TodayContent(
     state: AppUiState,
     today: TodayContext?,
+    prayerRows: List<PrayerRowUi>,
+    markedPrayers: Set<PrayerName>,
+    widthSizeClass: WindowWidthSizeClass = WindowWidthSizeClass.Compact,
+    onOpenPlaces: () -> Unit = {},
+    onOpenQuickSwitch: () -> Unit = {},
+    onOpenMosques: () -> Unit = {},
+    onOpenQibla: () -> Unit = {},
+    onOpenQuran: () -> Unit = {},
+    onOpenMarkDialog: () -> Unit = {},
+    onQuickAddRuku: () -> Unit = {},
+    onOpenSoundSheet: () -> Unit = {},
+    onOpenFiqhGuide: () -> Unit = {},
+    onOpenReliability: () -> Unit = {},
+    onDismissChecklist: () -> Unit = {},
+    onChecklistNotifications: () -> Unit = {},
+    onPrayerRowClick: (PrayerRowUi) -> Unit = {},
+    onTogglePrayed: (PrayerName, Boolean) -> Unit = { _, _ -> },
+    onCycleTheme: () -> Unit = {},
+    onOpenHijri: () -> Unit = {},
+    onOpenTasbih: () -> Unit = {},
+    onShareTimetable: () -> Unit = {},
+    onOpenAdhkar: () -> Unit = {},
+    onOpenNames99: () -> Unit = {},
+    onToggleFastingMode: () -> Unit = {},
+    onToggleFastedToday: () -> Unit = {},
+    onToggleJumuahItem: (String) -> Unit = {},
+    onToggleCompactRows: () -> Unit = {},
+    onSelectComparisonMosque: (MosqueProfile) -> Unit = {},
+    onToggleToolsDrawer: () -> Unit = {},
+    onRetryErrorBanner: () -> Unit = {},
+    onDismissErrorBanner: () -> Unit = {}
+) = TodayContent(
+    state = state,
+    today = today,
+    prayerRows = prayerRows,
+    markedPrayers = markedPrayers,
+    banner = null,
+    widthSizeClass = widthSizeClass,
+    onOpenPlaces = onOpenPlaces,
+    onOpenQuickSwitch = onOpenQuickSwitch,
+    onOpenMosques = onOpenMosques,
+    onOpenQibla = onOpenQibla,
+    onOpenQuran = onOpenQuran,
+    onOpenMarkDialog = onOpenMarkDialog,
+    onQuickAddRuku = onQuickAddRuku,
+    onOpenSoundSheet = onOpenSoundSheet,
+    onOpenFiqhGuide = onOpenFiqhGuide,
+    onOpenReliability = onOpenReliability,
+    onDismissChecklist = onDismissChecklist,
+    onChecklistNotifications = onChecklistNotifications,
+    onPrayerRowClick = onPrayerRowClick,
+    onTogglePrayed = onTogglePrayed,
+    onCycleTheme = onCycleTheme,
+    onOpenHijri = onOpenHijri,
+    onOpenTasbih = onOpenTasbih,
+    onShareTimetable = onShareTimetable,
+    onOpenAdhkar = onOpenAdhkar,
+    onOpenNames99 = onOpenNames99,
+    onToggleFastingMode = onToggleFastingMode,
+    onToggleFastedToday = onToggleFastedToday,
+    onToggleJumuahItem = onToggleJumuahItem,
+    onToggleCompactRows = onToggleCompactRows,
+    onSelectComparisonMosque = onSelectComparisonMosque,
+    onToggleToolsDrawer = onToggleToolsDrawer,
+    onRetryErrorBanner = onRetryErrorBanner,
+    onDismissErrorBanner = onDismissErrorBanner
+)
+
+@Composable
+private fun TodayContent(
+    state: AppUiState,
+    today: TodayContext?,
+    prayerRows: List<PrayerRowUi>,
+    markedPrayers: Set<PrayerName>,
+    banner: PriorityBanner?,
+    widthSizeClass: WindowWidthSizeClass,
     onOpenPlaces: () -> Unit,
-    onOpenFiqhGuide: () -> Unit
+    onOpenQuickSwitch: () -> Unit,
+    onOpenMosques: () -> Unit,
+    onOpenQibla: () -> Unit,
+    onOpenQuran: () -> Unit,
+    onOpenMarkDialog: () -> Unit,
+    onQuickAddRuku: () -> Unit,
+    onOpenSoundSheet: () -> Unit,
+    onOpenFiqhGuide: () -> Unit,
+    onOpenReliability: () -> Unit,
+    onDismissChecklist: () -> Unit,
+    onChecklistNotifications: () -> Unit,
+    onPrayerRowClick: (PrayerRowUi) -> Unit,
+    onTogglePrayed: (PrayerName, Boolean) -> Unit,
+    onCycleTheme: () -> Unit,
+    onOpenHijri: () -> Unit,
+    onOpenTasbih: () -> Unit,
+    onShareTimetable: () -> Unit,
+    onOpenAdhkar: () -> Unit,
+    onOpenNames99: () -> Unit,
+    onToggleFastingMode: () -> Unit,
+    onToggleFastedToday: () -> Unit,
+    onToggleJumuahItem: (String) -> Unit,
+    onToggleCompactRows: () -> Unit,
+    onSelectComparisonMosque: (MosqueProfile) -> Unit,
+    onToggleToolsDrawer: () -> Unit,
+    onRetryErrorBanner: () -> Unit,
+    onDismissErrorBanner: () -> Unit
 ) {
+    val outerBottom = LocalContentPadding.current.calculateBottomPadding()
+    val topStatus = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val isCompact = widthSizeClass == WindowWidthSizeClass.Compact
+
     val date = today?.today ?: LocalDate.now()
-    val dateLabel = date.format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", Locale.getDefault()))
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+    val dateIso = date.toString()
+    val isFriday = date.dayOfWeek == DayOfWeek.FRIDAY
+    val isRamadan = state.hijri?.month == 9
+    val isMonThu = date.dayOfWeek == DayOfWeek.MONDAY || date.dayOfWeek == DayOfWeek.THURSDAY
+    val isWhiteDays = state.hijri?.day in 13..15
+    val fastingReason = when {
+        isRamadan -> "Ramadan Mubarak · الشهر المبارك"
+        isWhiteDays -> "Ayyam al-Beed (White Days)"
+        isMonThu -> "Sunnah Fast · ${date.dayOfWeek.name.lowercase().replaceFirstChar { it.uppercase() }}"
+        else -> "Suhoor & Iftar tracker"
+    }
+    val showFastingBanner = state.settings.fastingModeEnabled || isRamadan || isMonThu || isWhiteDays
+    val enabledMosques = remember(state.snapshot.mosques) {
+        state.snapshot.mosques.filter { it.isEnabled && !it.isArchived }
+    }
+    val jumuahCheckedForDate = remember(state.settings.jumuahCheckedDate, state.settings.jumuahCheckedIds, dateIso) {
+        if (state.settings.jumuahCheckedDate == dateIso) state.settings.jumuahCheckedIds else emptySet()
+    }
+    val toolsExpanded = state.settings.todayToolsExpanded
+
+    if (isCompact) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("today_list"),
+            contentPadding = PaddingValues(
+                start = AppLayout.ScreenMargin,
+                end = AppLayout.ScreenMargin,
+                top = topStatus + AppLayout.TopHeaderGap,
+                bottom = outerBottom + AppLayout.BottomClearance
+            ),
+            verticalArrangement = Arrangement.spacedBy(AppLayout.CardGap)
         ) {
-            Column {
-                Text(
-                    "Today",
-                    style = MaterialTheme.typography.displaySmall,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Text(
-                    dateLabel,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+            item {
+                TodayHeader(
+                    state = state,
+                    today = today,
+                    onOpenQuickSwitch = onOpenQuickSwitch,
+                    onOpenSoundSheet = onOpenSoundSheet,
+                    onOpenFiqhGuide = onOpenFiqhGuide,
+                    onCycleTheme = onCycleTheme,
+                    onOpenHijri = onOpenHijri,
+                    onShareTimetable = onShareTimetable,
+                    onToggleFastingMode = onToggleFastingMode
                 )
             }
-            Pill(modeLabel(state.settings))
+            state.activeErrorBanner?.let { err ->
+                item {
+                    ErrorBanner(
+                        title = err.title,
+                        message = err.message,
+                        actionLabel = err.actionLabel,
+                        onAction = err.onRetry?.let { { onRetryErrorBanner() } },
+                        onDismiss = onDismissErrorBanner
+                    )
+                }
+            }
+            if (banner != null) {
+                item {
+                    StatusBanner(
+                        message = banner.message,
+                        actionLabel = banner.actionLabel,
+                        onAction = banner.onAction,
+                        icon = banner.icon,
+                        secondaryNote = if (banner.extraIssueCount > 0) "+ ${banner.extraIssueCount} more · Reliability" else null,
+                        onSecondaryClick = if (banner.extraIssueCount > 0) onOpenReliability else null
+                    )
+                }
+            }
+            item {
+                NextPrayerHero(
+                    state = state,
+                    today = today,
+                    onOpenMosques = onOpenMosques
+                )
+            }
+            item {
+                SetupChecklistCard(
+                    state = state,
+                    onOpenMosques = onOpenMosques,
+                    onOpenPlaces = onOpenPlaces,
+                    onOpenNotifications = onChecklistNotifications,
+                    onDismiss = onDismissChecklist
+                )
+            }
+            item {
+                PrayerTimelineCard(
+                    today = today,
+                    prayerRows = prayerRows,
+                    markedPrayers = markedPrayers,
+                    hapticsEnabled = state.settings.hapticsEnabled,
+                    onPrayerRowClick = onPrayerRowClick,
+                    onTogglePrayed = onTogglePrayed,
+                    onToggleCompactRows = onToggleCompactRows
+                )
+            }
+            if (showFastingBanner) {
+                item {
+                    FastingCompanionCard(
+                        today = today,
+                        state = state,
+                        reasonLabel = fastingReason,
+                        onToggleFastedToday = onToggleFastedToday,
+                        onHideFastingMode = if (state.settings.fastingModeEnabled) onToggleFastingMode else null
+                    )
+                }
+            }
+            if (isFriday) {
+                item {
+                    JumuahChecklistCard(
+                        dateIso = dateIso,
+                        checkedIds = jumuahCheckedForDate,
+                        onToggleItem = onToggleJumuahItem
+                    )
+                }
+            }
+            item {
+                DailyToolsDrawerCard(
+                    expanded = toolsExpanded,
+                    onToggle = onToggleToolsDrawer,
+                    markedCount = markedPrayers.size
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(AppLayout.CardGap)) {
+                        QuickActionGrid(
+                            actions = listOf(
+                                Triple(Icons.Filled.CheckCircle, "Mark prayed", onOpenMarkDialog),
+                                Triple(Icons.Filled.Explore, "Qibla", onOpenQibla),
+                                Triple(Icons.AutoMirrored.Filled.MenuBook, "Add Ruku", onQuickAddRuku),
+                                Triple(Icons.Filled.TouchApp, "Tasbih", onOpenTasbih)
+                            )
+                        )
+                        DevotionalQuickRow(
+                            onOpenAdhkar = onOpenAdhkar,
+                            onOpenNames99 = onOpenNames99
+                        )
+                        DailyPrayerRhythmCard(
+                            today = today,
+                            markedPrayers = markedPrayers,
+                            nowMillis = state.nowMillis,
+                            streakDays = computePrayerLoggingStreak(state.recentHistory, date)
+                        )
+                        if (enabledMosques.size >= 2) {
+                            MultiMosqueComparisonStrip(
+                                mosques = enabledMosques,
+                                activeMosqueId = today?.mosque?.id,
+                                nextPrayer = today?.next?.prayer,
+                                entries = state.snapshot.entries,
+                                schedules = state.snapshot.schedules,
+                                onSelectMosque = onSelectComparisonMosque
+                            )
+                        }
+                        SunnahWindowsCard(
+                            today = today,
+                            nowMillis = state.nowMillis
+                        )
+                    }
+                }
+            }
         }
+    } else {
         Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(
+                    start = AppLayout.ScreenMargin,
+                    end = AppLayout.ScreenMargin,
+                    top = topStatus + AppLayout.TopHeaderGap
+                ),
+            horizontalArrangement = Arrangement.spacedBy(AppLayout.ScreenMargin)
         ) {
-            Text(
-                state.hijri?.formatted ?: "Hijri date unavailable",
-                style = MaterialTheme.typography.bodyMedium
-            )
-            if (state.hijri?.isAdjusted == true) {
-                Pill("Adjusted")
-            }
-            if (state.hijri?.usedSunsetBoundary == true) {
-                Pill("After Maghrib")
-            }
-        }
-        val isMondayOrThursday = date.dayOfWeek == DayOfWeek.MONDAY || date.dayOfWeek == DayOfWeek.THURSDAY
-        val isAyyamAlBeed = state.hijri?.day in 13..15
-        if (isMondayOrThursday || isAyyamAlBeed) {
-            val fastLabel = if (isAyyamAlBeed) "🌙 Sunnah Fast: Ayyam al-Beed (White Days)"
-                else "🌙 Sunnah Fast: ${date.dayOfWeek.name.lowercase().replaceFirstChar { it.uppercase() }}"
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = AppColors.Gold.copy(alpha = 0.15f),
-                border = androidx.compose.foundation.BorderStroke(1.dp, AppColors.Gold.copy(alpha = 0.35f))
+            Column(
+                modifier = Modifier
+                    .weight(0.46f)
+                    .fillMaxHeight()
+                    .verticalScroll(rememberScrollState())
+                    .padding(bottom = outerBottom + AppLayout.BottomClearance),
+                verticalArrangement = Arrangement.spacedBy(AppLayout.CardGap)
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                TodayHeader(
+                    state = state,
+                    today = today,
+                    onOpenQuickSwitch = onOpenQuickSwitch,
+                    onOpenSoundSheet = onOpenSoundSheet,
+                    onOpenFiqhGuide = onOpenFiqhGuide,
+                    onCycleTheme = onCycleTheme,
+                    onOpenHijri = onOpenHijri,
+                    onShareTimetable = onShareTimetable,
+                    onToggleFastingMode = onToggleFastingMode
+                )
+                state.activeErrorBanner?.let { err ->
+                    ErrorBanner(
+                        title = err.title,
+                        message = err.message,
+                        actionLabel = err.actionLabel,
+                        onAction = err.onRetry?.let { { onRetryErrorBanner() } },
+                        onDismiss = onDismissErrorBanner
+                    )
+                }
+                NextPrayerHero(
+                    state = state,
+                    today = today,
+                    onOpenMosques = onOpenMosques
+                )
+                if (banner != null) {
+                    StatusBanner(
+                        message = banner.message,
+                        actionLabel = banner.actionLabel,
+                        onAction = banner.onAction,
+                        icon = banner.icon,
+                        secondaryNote = if (banner.extraIssueCount > 0) "+ ${banner.extraIssueCount} more · Reliability" else null,
+                        onSecondaryClick = if (banner.extraIssueCount > 0) onOpenReliability else null
+                    )
+                }
+                DailyToolsDrawerCard(
+                    expanded = toolsExpanded,
+                    onToggle = onToggleToolsDrawer,
+                    markedCount = markedPrayers.size
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(AppLayout.CardGap)) {
+                        QuickActionGrid(
+                            actions = listOf(
+                                Triple(Icons.Filled.CheckCircle, "Mark prayed", onOpenMarkDialog),
+                                Triple(Icons.Filled.Explore, "Qibla", onOpenQibla),
+                                Triple(Icons.AutoMirrored.Filled.MenuBook, "Add Ruku", onQuickAddRuku),
+                                Triple(Icons.Filled.TouchApp, "Tasbih", onOpenTasbih)
+                            )
+                        )
+                        DevotionalQuickRow(
+                            onOpenAdhkar = onOpenAdhkar,
+                            onOpenNames99 = onOpenNames99
+                        )
+                    }
+                }
+            }
+            Column(
+                modifier = Modifier
+                    .weight(0.54f)
+                    .fillMaxHeight()
+                    .verticalScroll(rememberScrollState())
+                    .padding(bottom = outerBottom + AppLayout.BottomClearance),
+                verticalArrangement = Arrangement.spacedBy(AppLayout.CardGap)
+            ) {
+                SetupChecklistCard(
+                    state = state,
+                    onOpenMosques = onOpenMosques,
+                    onOpenPlaces = onOpenPlaces,
+                    onOpenNotifications = onChecklistNotifications,
+                    onDismiss = onDismissChecklist
+                )
+                PrayerTimelineCard(
+                    today = today,
+                    prayerRows = prayerRows,
+                    markedPrayers = markedPrayers,
+                    hapticsEnabled = state.settings.hapticsEnabled,
+                    onPrayerRowClick = onPrayerRowClick,
+                    onTogglePrayed = onTogglePrayed,
+                    onToggleCompactRows = onToggleCompactRows
+                )
+                if (showFastingBanner) {
+                    FastingCompanionCard(
+                        today = today,
+                        state = state,
+                        reasonLabel = fastingReason,
+                        onToggleFastedToday = onToggleFastedToday,
+                        onHideFastingMode = if (state.settings.fastingModeEnabled) onToggleFastingMode else null
+                    )
+                }
+                if (isFriday) {
+                    JumuahChecklistCard(
+                        dateIso = dateIso,
+                        checkedIds = jumuahCheckedForDate,
+                        onToggleItem = onToggleJumuahItem
+                    )
+                }
+                if (toolsExpanded) {
+                    DailyPrayerRhythmCard(
+                        today = today,
+                        markedPrayers = markedPrayers,
+                        nowMillis = state.nowMillis,
+                        streakDays = computePrayerLoggingStreak(state.recentHistory, date)
+                    )
+                    if (enabledMosques.size >= 2) {
+                        MultiMosqueComparisonStrip(
+                            mosques = enabledMosques,
+                            activeMosqueId = today?.mosque?.id,
+                            nextPrayer = today?.next?.prayer,
+                            entries = state.snapshot.entries,
+                            schedules = state.snapshot.schedules,
+                            onSelectMosque = onSelectComparisonMosque
+                        )
+                    }
+                    SunnahWindowsCard(
+                        today = today,
+                        nowMillis = state.nowMillis
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DailyToolsDrawerCard(
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    markedCount: Int,
+    content: @Composable () -> Unit
+) {
+    val c = LocalAppColors.current
+    Column(verticalArrangement = Arrangement.spacedBy(AppLayout.CardGap)) {
+        GlassCard(
+            onClick = onToggle,
+            contentPadding = 14.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("today_tools_drawer_toggle")
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(c.accentSoft),
+                    contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Default.AutoAwesome,
+                        imageVector = Icons.Outlined.Tune,
                         contentDescription = null,
-                        tint = AppColors.Gold,
-                        modifier = Modifier.size(16.dp)
+                        tint = c.accent,
+                        modifier = Modifier.size(20.dp)
                     )
-                    Spacer(Modifier.width(6.dp))
+                }
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        fastLabel,
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold, color = AppColors.Gold)
+                        text = if (expanded) "Hide daily tools & worship" else "Daily tools & worship",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = c.textPrimary
                     )
+                    Text(
+                        text = "Rhythm ($markedCount/5) · Adhkar · 99 Names · Sunnah windows",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = c.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Icon(
+                    imageVector = if (expanded) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown,
+                    contentDescription = if (expanded) "Collapse daily tools" else "Expand daily tools",
+                    tint = c.accent
+                )
+            }
+        }
+        AnimatedVisibility(visible = expanded) {
+            content()
+        }
+    }
+}
+
+@Composable
+private fun DevotionalQuickRow(
+    onOpenAdhkar: () -> Unit,
+    onOpenNames99: () -> Unit
+) {
+    val c = LocalAppColors.current
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = c.glassSurfaceStrong,
+            border = BorderStroke(1.dp, c.glassBorder),
+            onClick = onOpenAdhkar,
+            modifier = Modifier
+                .weight(1f)
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("quick_open_adhkar")
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
+            ) {
+                Icon(Icons.Outlined.WbTwilight, contentDescription = null, tint = c.accent, modifier = Modifier.size(18.dp))
+                Column {
+                    Text("Daily Adhkar", style = MaterialTheme.typography.labelLarge, color = c.textPrimary)
+                    Text("الأذكار", style = MaterialTheme.typography.labelSmall.copy(fontFamily = AmiriFontFamily), color = c.accent)
                 }
             }
         }
         Surface(
             shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f),
-            onClick = onOpenPlaces
+            color = c.glassSurfaceStrong,
+            border = BorderStroke(1.dp, c.glassBorder),
+            onClick = onOpenNames99,
+            modifier = Modifier
+                .weight(1f)
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("quick_open_names99")
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        today?.mosque?.name ?: "Calculated times — no mosque selected",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Text(
-                            today?.place?.displayName ?: (if (today?.travelMode == true) "Travel mode" else "Automatic place switching"),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        if (state.settings.locationMode == LocationMode.AUTOMATIC) {
-                            Pill("Auto Geofenced", color = AppColors.Emerald)
+                Icon(Icons.Outlined.StarOutline, contentDescription = null, tint = c.accent, modifier = Modifier.size(18.dp))
+                Column {
+                    Text("99 Names", style = MaterialTheme.typography.labelLarge, color = c.textPrimary)
+                    Text("الأسماء الحسنى", style = MaterialTheme.typography.labelSmall.copy(fontFamily = AmiriFontFamily), color = c.accent)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TodayHeader(
+    state: AppUiState,
+    today: TodayContext?,
+    onOpenQuickSwitch: () -> Unit,
+    onOpenSoundSheet: () -> Unit,
+    onOpenFiqhGuide: () -> Unit,
+    onCycleTheme: () -> Unit,
+    onOpenHijri: () -> Unit,
+    onShareTimetable: () -> Unit,
+    onToggleFastingMode: () -> Unit
+) {
+    val c = LocalAppColors.current
+    val showGeo = LocalGeometricAccents.current
+    val date = today?.today ?: LocalDate.now()
+    val dateLabel = date.format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", Locale.getDefault()))
+    val themeMode = ThemeMode.fromPref(state.settings.themeMode)
+    val themeIcon = when (themeMode) {
+        ThemeMode.LIGHT -> Icons.Outlined.LightMode
+        ThemeMode.DARK -> Icons.Outlined.DarkMode
+        ThemeMode.AMOLED -> Icons.Outlined.Contrast
+        ThemeMode.SCHEDULED -> Icons.Outlined.Schedule
+        ThemeMode.AUTO_SOLAR, ThemeMode.SYSTEM -> Icons.Outlined.BrightnessAuto
+    }
+
+    Box(modifier = Modifier.fillMaxWidth()) {
+        if (showGeo) {
+            GeometricStarOrnament(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .size(64.dp),
+                alpha = if (c.isDark) 0.14f else 0.18f
+            )
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            TabHeader(
+                title = "Today",
+                arabicTitle = "اليوم",
+                subtitle = dateLabel,
+                trailing = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(
+                            onClick = onCycleTheme,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("today_theme_toggle")
+                        ) {
+                            Icon(
+                                imageVector = themeIcon,
+                                contentDescription = "Switch theme (${themeMode.label})",
+                                tint = c.accent
+                            )
+                        }
+                        IconButton(
+                            onClick = onOpenSoundSheet,
+                            modifier = Modifier.size(48.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.VolumeUp,
+                                contentDescription = "Adhan & reminder sound",
+                                tint = c.accent
+                            )
+                        }
+                        IconButton(
+                            onClick = onOpenFiqhGuide,
+                            modifier = Modifier.size(48.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.MenuBook,
+                                contentDescription = "Ahl al-Hadith Fiqh guide",
+                                tint = c.accent
+                            )
                         }
                     }
                 }
-                Text("Change", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-            }
-        }
+            )
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End
-        ) {
-            Surface(
-                shape = RoundedCornerShape(999.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                onClick = onOpenFiqhGuide
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.horizontalScroll(rememberScrollState())
+            ) {
+                GlassChip(
+                    label = state.hijri?.formatted ?: "Hijri calendar",
+                    icon = Icons.Outlined.CalendarMonth,
+                    onClick = onOpenHijri
+                )
+                if (state.hijri?.isAdjusted == true) {
+                    GlassChip("Adjusted")
+                }
+                if (state.hijri?.usedSunsetBoundary == true) {
+                    GlassChip("After Maghrib")
+                }
+                GlassChip(
+                    label = "Fasting",
+                    icon = Icons.Filled.AutoAwesome,
+                    selected = state.settings.fastingModeEnabled,
+                    onClick = onToggleFastingMode
+                )
+                GlassChip(modeLabel(state.settings), selected = state.settings.locationMode == LocationMode.AUTOMATIC)
+            }
+
+            val sourceKind = when {
+                today?.travelMode == true -> SourceKind.TRAVEL
+                today?.mosque != null -> SourceKind.MOSQUE
+                state.settings.locationMode == LocationMode.MANUAL -> SourceKind.MANUAL
+                else -> SourceKind.CALCULATED
+            }
+            val sourceChipLabel = when {
+                today?.mosque != null -> today.place?.displayName?.let { "${today.mosque.name} · $it" } ?: today.mosque.name
+                today?.travelMode == true -> "Travel · Estimated"
+                else -> "Calculated times"
+            }
+
+            GlassCard(
+                onClick = onOpenQuickSwitch,
+                contentPadding = 12.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("today_mosque_card")
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.MenuBook,
-                        contentDescription = null,
-                        tint = AppColors.Gold,
-                        modifier = Modifier.size(14.dp)
+                    SourceChip(
+                        kind = sourceKind,
+                        label = sourceChipLabel,
+                        icon = if (today?.mosque != null) Icons.Outlined.Mosque else Icons.Filled.LocationOn,
+                        modifier = Modifier.weight(1f)
                     )
-                    Spacer(Modifier.width(4.dp))
+                    IconButton(
+                        onClick = onShareTimetable,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("today_share_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Share,
+                            contentDescription = "Share today's timetable",
+                            tint = c.textSecondary
+                        )
+                    }
                     Text(
-                        "Ahl al-Hadith Fiqh Guide",
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = AppColors.Gold
+                        "Switch",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = c.accent,
+                        modifier = Modifier.padding(end = 6.dp)
                     )
                 }
             }
@@ -369,43 +1098,153 @@ fun modeLabel(settings: AppSettings): String {
 }
 
 @Composable
-private fun NextPrayerCard(
+private fun NextPrayerHero(
     state: AppUiState,
     today: TodayContext?,
-    isCompleted: Boolean,
-    onQuickMark: () -> Unit,
-    onOpenSoundSheet: () -> Unit,
-    onOpenMosques: () -> Unit,
-    onOpenQibla: () -> Unit
+    onOpenMosques: () -> Unit
 ) {
+    val c = LocalAppColors.current
+    val motion = LocalMotion.current
     val next = today?.next
-    FrostedCard {
+
+    GlassCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("next_prayer_hero"),
+        strong = true
+    ) {
         if (today == null || next == null) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("No upcoming prayer", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 Text(
-                    "Add a mosque timetable or allow a location so times can be resolved. Nothing is invented.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    "No upcoming prayer",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = c.textPrimary
                 )
-                SecondaryButton("Set up a mosque", onClick = onOpenMosques)
+                Text(
+                    "Add a mosque timetable or allow location so times can be resolved. Nothing is invented.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = c.textSecondary
+                )
+                SecondaryGlassButton("Set up a mosque", onClick = onOpenMosques, modifier = Modifier.fillMaxWidth())
             }
-            return@FrostedCard
+            return@GlassCard
         }
 
         val currentPrayer = today.currentPrayer
-        val start = currentPrayer?.let { today.resolved[it]?.adhan?.toEpochMilli() } ?: (next.instant.toEpochMilli() - 3 * 3600 * 1000L)
+        val start = currentPrayer?.let { today.resolved[it]?.adhan?.toEpochMilli() }
+            ?: (next.instant.toEpochMilli() - 3 * 3600 * 1000L)
         val end = next.instant.toEpochMilli()
         val total = (end - start).coerceAtLeast(1L)
         val elapsed = (state.nowMillis - start).coerceIn(0L, total)
-        val fraction = (elapsed.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+        val fractionTarget = (elapsed.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+        val fraction by animateFloatAsState(
+            targetValue = fractionTarget,
+            animationSpec = tween(motion.ms(Motion.ELEMENT)),
+            label = "nextPrayerElapsed"
+        )
+
+        val countdownStr = formatDuration(state.countdownMillis)
+        val sourceKind = when (next.source) {
+            TimeSource.MOSQUE_TIMETABLE, TimeSource.MANUAL_OVERRIDE -> SourceKind.MOSQUE
+            TimeSource.TRAVEL_CALCULATED -> SourceKind.TRAVEL
+            TimeSource.CALCULATED -> SourceKind.CALCULATED
+        }
 
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Location and source status header
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (next.isTomorrow) "TOMORROW" else "NEXT PRAYER",
+                    style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.2.sp),
+                    color = c.textSecondary
+                )
+                SourceChip(
+                    kind = sourceKind,
+                    label = next.mosqueName ?: next.source.label,
+                    icon = if (next.mosqueName != null) Icons.Outlined.Mosque else Icons.Filled.LocationOn
+                )
+            }
+
+            BreathingIcon(icon = iconForPrayer(next.prayer), size = 44.dp)
+
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = next.prayer.title,
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = c.textPrimary,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = next.prayer.arabicTitle,
+                    style = MaterialTheme.typography.titleMedium.copy(fontFamily = AmiriFontFamily),
+                    color = c.textSecondary
+                )
+            }
+
+            RollingCountdown(
+                text = countdownStr,
+                spokenDescription = "${next.prayer.title} in $countdownStr"
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly
+            ) {
+                val use24Hour = LocalUse24HourClock.current
+                LabeledValue("Adhan", formatClock(next.instant, today.zone, use24Hour))
+                LabeledValue(
+                    label = "Iqamah",
+                    value = next.iqamah?.let { formatClock(it, today.zone, use24Hour) } ?: "Not entered",
+                    valueColor = if (next.iqamah == null) c.textSecondary else c.accent
+                )
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(6.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(c.glassBorder)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(fraction)
+                        .height(6.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(c.accent)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DailyPrayerRhythmCard(
+    today: TodayContext?,
+    markedPrayers: Set<PrayerName>,
+    nowMillis: Long,
+    streakDays: Int = 0
+) {
+    val c = LocalAppColors.current
+    val markedCount = markedPrayers.size.coerceIn(0, 5)
+    val fajrMillis = today?.resolved?.get(PrayerName.FAJR)?.adhan?.toEpochMilli()
+    val ishaMillis = today?.resolved?.get(PrayerName.ISHA)?.adhan?.toEpochMilli()
+    val solarFraction = if (fajrMillis != null && ishaMillis != null && ishaMillis > fajrMillis) {
+        ((nowMillis - fajrMillis).toFloat() / (ishaMillis - fajrMillis).toFloat()).coerceIn(0f, 1f)
+    } else {
+        null
+    }
+
+    GlassCard(modifier = Modifier.fillMaxWidth(), contentPadding = 14.dp) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -413,271 +1252,472 @@ private fun NextPrayerCard(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.LocationOn,
-                        contentDescription = null,
-                        tint = AppColors.Gold,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(Modifier.width(6.dp))
                     Text(
-                        text = next.mosqueName ?: "Calculated times",
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                        maxLines = 1
+                        "Daily prayer rhythm",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = c.textPrimary
                     )
-                }
-                SourceBadge(next.source)
-            }
-
-            // Animated Circular Progress Ring with live countdown
-            PrayerProgressRing(
-                progress = fraction,
-                countdownText = formatDuration(state.countdownMillis),
-                prayerTitle = next.prayer.title,
-                prayerArabicTitle = next.prayer.arabicTitle,
-                timeUntilLabel = if (next.isTomorrow) "Tomorrow" else "Next Prayer"
-            )
-
-            // Adhan and Iqamah times with gold highlight
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly
-            ) {
-                LabeledValue("Adhan", formatClock(next.instant, today.zone))
-                LabeledValue(
-                    "Iqamah",
-                    next.iqamah?.let { formatClock(it, today.zone) } ?: "Not entered",
-                    valueColor = if (next.iqamah == null) AppColors.Warning else AppColors.Gold
-                )
-            }
-
-            // One-tap Quick Mark button
-            if (isCompleted) {
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier.padding(vertical = 10.dp, horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.CheckCircle,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = "${next.prayer.title} marked as prayed",
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
+                    if (streakDays > 0) {
+                        Pill(
+                            text = "${streakDays}d streak",
+                            color = c.accent,
+                            background = c.accentSoft
                         )
                     }
                 }
-            } else {
-                PrimaryButton(
-                    text = "Mark ${next.prayer.title} as Prayed",
-                    onClick = onQuickMark,
-                    modifier = Modifier.fillMaxWidth()
+                Text(
+                    "$markedCount of 5 marked",
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontFamily = JetBrainsMonoFamily,
+                        fontFeatureSettings = "tnum"
+                    ),
+                    color = if (markedCount == 5) c.success else c.accent
                 )
             }
 
-            // Quick Actions: Sound, Qibla, Timetable
+            SimpleProgressBar(progress = markedCount / 5f)
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                SecondaryButton(
-                    text = "Adhan Audio",
-                    onClick = onOpenSoundSheet,
-                    modifier = Modifier.weight(1f)
-                )
-                SecondaryButton(
-                    text = "Qibla",
-                    onClick = onOpenQibla,
-                    modifier = Modifier.weight(1f)
-                )
-                SecondaryButton(
-                    text = "Timetable",
-                    onClick = onOpenMosques,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun ReminderWarnings(
-    state: AppUiState,
-    viewModel: AppViewModel,
-    permissions: PermissionActions,
-    onOpenMosques: () -> Unit
-) {
-    val today = state.today
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (!state.settings.remindersEnabled) {
-            RecommendationCard(
-                title = "Reminders are off",
-                body = "Adhan and Iqamah notifications will not appear. Times and history still work.",
-                actionLabel = "Enable reminders",
-                onAction = {
-                    viewModel.setRemindersEnabled(true)
-                    permissions.requestNotifications()
+                PrayerName.obligatories.forEach { prayer ->
+                    val done = prayer in markedPrayers
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (done) c.accentSoft else c.glassSurfaceStrong,
+                        border = BorderStroke(1.dp, if (done) c.accent else c.glassBorder),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(
+                            text = prayer.title.take(3),
+                            modifier = Modifier.padding(vertical = 6.dp),
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = if (done) FontWeight.Bold else FontWeight.Medium
+                            ),
+                            color = if (done) c.accent else c.textSecondary,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            maxLines = 1
+                        )
+                    }
                 }
-            )
-        } else {
-            if (!state.notificationsAllowed) {
-                RecommendationCard(
-                    title = "Notifications are blocked",
-                    body = "Android is blocking Namaz Times notifications. Reminders cannot be shown.",
-                    actionLabel = "Open settings",
-                    onAction = permissions.openAppNotificationSettings
-                )
-            } else if (!state.adhanChannelEnabled) {
-                RecommendationCard(
-                    title = "Prayer channel disabled",
-                    body = "The Prayer Adhan notification channel is turned off in Android settings.",
-                    actionLabel = "Open settings",
-                    onAction = permissions.openAppNotificationSettings
-                )
             }
-            if (!state.exactAlarmAvailable) {
-                RecommendationCard(
-                    title = "Exact alarms unavailable",
-                    body = "Reminders still work but Android may delay them. Grant exact-alarm access for time-critical alerts.",
-                    actionLabel = "Allow exact alarms",
-                    onAction = permissions.openExactAlarmSettings
-                )
-            }
-            if (state.settings.remindersNeedRepair) {
-                RecommendationCard(
-                    title = "Reminders need repair",
-                    body = "The timetable was saved, but some alarms could not be armed. Retry the rebuild.",
-                    actionLabel = "Retry",
-                    onAction = { viewModel.rebuildReminders() }
-                )
-            }
-        }
 
-        if (today == null || today.mosque == null) {
-            RecommendationCard(
-                title = "Calculated times",
-                body = "No mosque timetable is active. Times are calculated from your settings and location.",
-                actionLabel = "Choose a mosque",
-                onAction = onOpenMosques
-            )
-        } else if (!today.travelMode && today.timetable?.hasAnyTime == false) {
-            RecommendationCard(
-                title = "No mosque times entered",
-                body = "${today.mosque.name} has no entered Adhan or Iqamah times. Calculated times are shown as the fallback.",
-                actionLabel = "Enter timetable",
-                onAction = onOpenMosques
-            )
+            if (solarFraction != null) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("Fajr · Dawn", style = MaterialTheme.typography.labelSmall, color = c.textSecondary)
+                        Text("Dhuhr · Noon", style = MaterialTheme.typography.labelSmall, color = c.textSecondary)
+                        Text("Isha · Night", style = MaterialTheme.typography.labelSmall, color = c.textSecondary)
+                    }
+                    SimpleProgressBar(progress = solarFraction)
+                }
+            }
         }
     }
 }
 
-@Composable
-private fun RecommendationCard(
-    title: String,
-    body: String,
-    actionLabel: String,
-    onAction: () -> Unit
-) {
-    FrostedCard {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            Text(
-                body,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            TextButton(onClick = onAction) { Text(actionLabel) }
+private fun buildShareTimetableText(
+    today: TodayContext?,
+    prayerRows: List<PrayerRowUi>,
+    hijriFormatted: String?
+): String {
+    val header = today?.mosque?.name ?: "Calculated Prayer Schedule"
+    val dateLine = (today?.today ?: LocalDate.now())
+        .format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", Locale.getDefault()))
+    return buildString {
+        appendLine("Namaz Times · $header")
+        append(dateLine)
+        if (!hijriFormatted.isNullOrBlank()) append(" ($hijriFormatted)")
+        appendLine()
+        appendLine()
+        prayerRows.forEach { row ->
+            val adhan = row.adhanFormatted ?: "Not entered"
+            val iqamah = row.iqamahFormatted?.let { "Iqamah $it" } ?: "Iqamah Not entered"
+            appendLine("${row.name}: $adhan · $iqamah")
         }
-    }
+    }.trim()
 }
 
 @Composable
-private fun PrayerTimelineRow(
-    prayer: PrayerName,
-    resolved: ResolvedPrayerTime?,
-    record: PrayerHistoryRecord?,
-    zone: java.time.ZoneId,
-    onClick: () -> Unit,
-    onQuickMark: () -> Unit
+private fun PrayerTimelineCard(
+    today: TodayContext?,
+    prayerRows: List<PrayerRowUi>,
+    markedPrayers: Set<PrayerName>,
+    hapticsEnabled: Boolean,
+    onPrayerRowClick: (PrayerRowUi) -> Unit,
+    onTogglePrayed: (PrayerName, Boolean) -> Unit,
+    onToggleCompactRows: () -> Unit
 ) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.6f),
-        onClick = onClick
+    val c = LocalAppColors.current
+    val compact = LocalCompactPrayerRows.current
+    GlassCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("prayer_timeline_card"),
+        contentPadding = 14.dp
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(prayer.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        prayer.arabicTitle,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Spacer(Modifier.height(2.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(
-                        resolved?.adhan?.let { formatClock(it, zone) } ?: "Not entered",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium
-                    )
-                    Text(
-                        resolved?.iqamah?.let { "Iqamah " + formatClock(it, zone) } ?: "Iqamah not entered",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                resolved?.adhanSource?.let {
-                    Text(
-                        it.label,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-            IconButton(
-                onClick = onQuickMark,
-                modifier = Modifier.size(48.dp)
-            ) {
-                if (record != null) {
-                    Icon(
-                        Icons.Default.CheckCircle,
-                        contentDescription = "Marked - tap to undo",
-                        tint = AppColors.Gold,
-                        modifier = Modifier.size(26.dp)
-                    )
-                } else {
-                    Icon(
-                        Icons.Default.RadioButtonUnchecked,
-                        contentDescription = "Tap to mark as prayed",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                        modifier = Modifier.size(24.dp)
+            SectionTitle("Today's prayer timeline", modifier = Modifier.padding(top = 0.dp))
+            GlassChip(
+                label = if (compact) "Compact" else "Detailed",
+                selected = compact,
+                onClick = onToggleCompactRows,
+                modifier = Modifier.testTag("prayer_rows_density_chip")
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 6.dp)) {
+            prayerRows.forEachIndexed { index, row ->
+                PrayerRow(
+                    row = row,
+                    isMarked = row.prayer in markedPrayers,
+                    hapticsEnabled = hapticsEnabled,
+                    compact = compact,
+                    onRowClick = { onPrayerRowClick(row) },
+                    onTogglePrayed = { mark -> onTogglePrayed(row.prayer, mark) }
+                )
+                if (index < prayerRows.lastIndex) {
+                    HorizontalDivider(
+                        color = c.glassBorder.copy(alpha = 0.35f),
+                        modifier = Modifier.padding(horizontal = 12.dp)
                     )
                 }
             }
         }
+        if (today?.sunrise != null) {
+            val use24Hour = LocalUse24HourClock.current
+            Spacer(Modifier.height(10.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "Sunrise (informational)",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = c.textSecondary
+                )
+                Text(
+                    formatClock(today.sunrise, today.zone, use24Hour),
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontFamily = JetBrainsMonoFamily,
+                        fontFeatureSettings = "tnum"
+                    ),
+                    color = c.textSecondary
+                )
+            }
+        }
     }
+}
+
+@Composable
+private fun SetupChecklistCard(
+    state: AppUiState,
+    onOpenMosques: () -> Unit,
+    onOpenPlaces: () -> Unit,
+    onOpenNotifications: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val c = LocalAppColors.current
+    val hasMosque = state.snapshot.mosques.any { it.isEnabled && !it.isArchived }
+    val remindersReady = state.settings.remindersEnabled && state.notificationsAllowed
+    val locationReady = state.locationPermissionGranted || state.snapshot.places.isNotEmpty()
+    val allDone = hasMosque && remindersReady && locationReady
+
+    AnimatedVisibility(visible = !state.settings.setupChecklistDismissed && !allDone) {
+        GlassCard(modifier = Modifier.fillMaxWidth(), contentPadding = 16.dp) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    "Finish setup",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = c.textPrimary
+                )
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Close,
+                        contentDescription = "Dismiss setup checklist",
+                        tint = c.textSecondary
+                    )
+                }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                ChecklistActionRow("Add mosque & timetable", hasMosque, onOpenMosques)
+                ChecklistActionRow("Allow Adhan reminders", remindersReady, onOpenNotifications)
+                ChecklistActionRow("Save a place or allow location", locationReady, onOpenPlaces)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChecklistActionRow(
+    title: String,
+    done: Boolean,
+    onClick: () -> Unit
+) {
+    val c = LocalAppColors.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 48.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (done) c.success.copy(alpha = 0.12f) else c.glassSurfaceStrong)
+            .clickable(enabled = !done, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Icon(
+            imageVector = if (done) Icons.Outlined.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
+            contentDescription = null,
+            tint = if (done) c.success else c.accent,
+            modifier = Modifier.size(20.dp)
+        )
+        Text(
+            text = title,
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (done) c.textSecondary else c.textPrimary,
+            modifier = Modifier.weight(1f)
+        )
+        if (!done) {
+            Text("Set up", style = MaterialTheme.typography.labelMedium, color = c.accent)
+        }
+    }
+}
+
+private fun buildPriorityBanner(
+    state: AppUiState,
+    today: TodayContext?,
+    onEnableReminders: () -> Unit,
+    onOpenNotificationSettings: () -> Unit,
+    onOpenExactAlarmSettings: () -> Unit,
+    onRepairReminders: () -> Unit,
+    onOpenMosques: () -> Unit
+): PriorityBanner? {
+    val candidates = mutableListOf<PriorityBanner>()
+    if (!state.settings.remindersEnabled) {
+        candidates += PriorityBanner(
+            message = "Prayer reminders are turned off. Prayer times and tracking still work.",
+            actionLabel = "Turn on reminders",
+            icon = Icons.Outlined.NotificationsOff,
+            extraIssueCount = 0,
+            onAction = onEnableReminders
+        )
+    } else {
+        if (!state.notificationsAllowed) {
+            candidates += PriorityBanner(
+                message = "Notifications are blocked by Android, so Adhan alerts cannot appear.",
+                actionLabel = "Open notification settings",
+                icon = Icons.Outlined.NotificationsOff,
+                extraIssueCount = 0,
+                onAction = onOpenNotificationSettings
+            )
+        } else if (!state.adhanChannelEnabled) {
+            candidates += PriorityBanner(
+                message = "The Prayer Adhan notification channel is turned off.",
+                actionLabel = "Open channel settings",
+                icon = Icons.Outlined.NotificationsOff,
+                extraIssueCount = 0,
+                onAction = onOpenNotificationSettings
+            )
+        }
+        if (!state.exactAlarmAvailable) {
+            candidates += PriorityBanner(
+                message = "Exact alarms are restricted; Android may delay Adhan notifications.",
+                actionLabel = "Allow exact alarms",
+                icon = Icons.Outlined.WarningAmber,
+                extraIssueCount = 0,
+                onAction = onOpenExactAlarmSettings
+            )
+        }
+        if (state.settings.remindersNeedRepair) {
+            candidates += PriorityBanner(
+                message = "Some alarms could not be armed after your last timetable update.",
+                actionLabel = "Repair reminders",
+                icon = Icons.Outlined.WarningAmber,
+                extraIssueCount = 0,
+                onAction = onRepairReminders
+            )
+        }
+    }
+    if (today == null || today.mosque == null) {
+        candidates += PriorityBanner(
+            message = "No mosque timetable is active. Showing calculated fallback times.",
+            actionLabel = "Choose or add a mosque",
+            icon = Icons.Outlined.Mosque,
+            extraIssueCount = 0,
+            onAction = onOpenMosques
+        )
+    } else if (!today.travelMode && today.timetable?.hasAnyTime == false) {
+        candidates += PriorityBanner(
+            message = "${today.mosque.name} has no entered times yet. Calculated estimates are shown.",
+            actionLabel = "Enter timetable",
+            icon = Icons.Outlined.Mosque,
+            extraIssueCount = 0,
+            onAction = onOpenMosques
+        )
+    }
+
+    val top = candidates.firstOrNull() ?: return null
+    val extra = (state.reliabilityIssueCount - 1).coerceAtLeast(0).coerceAtLeast(candidates.size - 1)
+    return top.copy(extraIssueCount = extra)
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SmartQuickSwitchSheet(
+    state: AppUiState,
+    mosques: List<MosqueProfile>,
+    onSelectMosque: (MosqueProfile) -> Unit,
+    onSelectTemporary: (MosqueProfile, Int) -> Unit,
+    onReturnToAutomatic: () -> Unit,
+    onUseCalculated: () -> Unit,
+    onManagePlaces: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val c = LocalAppColors.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var tempHours by remember { mutableIntStateOf(2) }
+    val activeMosqueId = state.today?.mosque?.id
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = c.glassSurfaceStrong,
+        contentColor = c.textPrimary
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = AppLayout.ScreenMargin, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                "Switch mosque or mode",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = c.textPrimary
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SecondaryGlassButton(
+                    text = "Automatic",
+                    icon = Icons.Outlined.GpsFixed,
+                    onClick = onReturnToAutomatic,
+                    modifier = Modifier.weight(1f)
+                )
+                SecondaryGlassButton(
+                    text = "Travel / Calculated",
+                    icon = Icons.Filled.LocationOn,
+                    onClick = onUseCalculated,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            if (mosques.isNotEmpty()) {
+                Text(
+                    "Temporary override duration",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = c.textSecondary
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(1, 2, 4, 8).forEach { hrs ->
+                        GlassChip(
+                            label = "${hrs}h",
+                            selected = tempHours == hrs,
+                            onClick = { tempHours = hrs }
+                        )
+                    }
+                }
+                HorizontalDivider(color = c.glassBorder)
+                mosques.forEach { mosque ->
+                    val selected = mosque.id == activeMosqueId
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = if (selected) c.accentSoft else c.glassSurface,
+                        border = BorderStroke(1.dp, if (selected) c.accent else c.glassBorder),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    mosque.name,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = c.textPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                if (mosque.addressLabel.isNotBlank()) {
+                                    Text(
+                                        mosque.addressLabel,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = c.textSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                            TextButton(onClick = { onSelectTemporary(mosque, tempHours) }) {
+                                Text("${tempHours}h temp", color = c.textSecondary)
+                            }
+                            TextButton(onClick = { onSelectMosque(mosque) }) {
+                                Text(if (selected) "Active" else "Select", color = c.accent)
+                            }
+                        }
+                    }
+                }
+            } else {
+                Text(
+                    "No mosque profiles saved yet. Add a mosque in Places to assign its timetable.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = c.textSecondary
+                )
+            }
+
+            PrimaryGlassButton(
+                text = "Manage places & mosques",
+                onClick = onManagePlaces,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(10.dp))
+        }
+    }
+}
+
+private fun iconForPrayer(prayer: PrayerName): ImageVector = when (prayer) {
+    PrayerName.FAJR -> Icons.Outlined.WbTwilight
+    PrayerName.DHUHR -> Icons.Outlined.WbSunny
+    PrayerName.ASR -> Icons.Outlined.Brightness5
+    PrayerName.MAGHRIB -> Icons.Outlined.NightsStay
+    PrayerName.ISHA -> Icons.Outlined.DarkMode
 }
 
 @Composable
@@ -685,25 +1725,34 @@ private fun PrayerDetailDialog(
     prayer: PrayerName,
     resolved: ResolvedPrayerTime?,
     record: PrayerHistoryRecord?,
-    zone: java.time.ZoneId,
+    zone: ZoneId,
     mosqueName: String?,
     onDismiss: () -> Unit,
     onMarkPrayed: () -> Unit,
     onUndo: (PrayerHistoryRecord?) -> Unit
 ) {
-    AlertDialog(
+    val c = LocalAppColors.current
+    val use24Hour = LocalUse24HourClock.current
+    GlassAlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("${prayer.title} · ${prayer.arabicTitle}") },
+        title = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(prayer.title, color = c.textPrimary)
+                Text(
+                    prayer.arabicTitle,
+                    style = MaterialTheme.typography.titleLarge.copy(fontFamily = AmiriFontFamily),
+                    color = c.accent
+                )
+            }
+        },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                LabeledValue(
-                    "Adhan",
-                    resolved?.adhan?.let { formatClock(it, zone) } ?: "Not entered"
-                )
-                LabeledValue(
-                    "Iqamah",
-                    resolved?.iqamah?.let { formatClock(it, zone) } ?: "Iqamah not entered"
-                )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                LabeledValue("Adhan", resolved?.adhan?.let { formatClock(it, zone, use24Hour) } ?: "Not entered")
+                LabeledValue("Iqamah", resolved?.iqamah?.let { formatClock(it, zone, use24Hour) } ?: "Iqamah not entered")
                 LabeledValue("Source", resolved?.adhanSource?.label ?: "Not available")
                 LabeledValue("Mosque", mosqueName ?: "Calculated fallback")
                 if (resolved?.note?.isNotBlank() == true) {
@@ -712,7 +1761,7 @@ private fun PrayerDetailDialog(
                 if (record != null) {
                     LabeledValue(
                         "Marked",
-                        formatClock(record.completedAt.atZone(zone).toLocalTime()) +
+                        formatClock(record.completedAt.atZone(zone).toLocalTime(), use24Hour) +
                             " · ${record.context.ifBlank { "No context" }}"
                     )
                     if (record.note.isNotBlank()) LabeledValue("Record note", record.note)
@@ -720,18 +1769,18 @@ private fun PrayerDetailDialog(
                 Text(
                     "Prayer completion is only recorded when you mark it. The app never infers it.",
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = c.textSecondary
                 )
             }
         },
         confirmButton = {
             if (record == null) {
-                TextButton(onClick = onMarkPrayed) { Text("Mark as prayed") }
+                TextButton(onClick = onMarkPrayed) { Text("Mark as prayed", color = c.accent) }
             } else {
-                TextButton(onClick = { onUndo(record) }) { Text("Undo") }
+                TextButton(onClick = { onUndo(record) }) { Text("Undo", color = c.accent) }
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Close") } }
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Close", color = c.textSecondary) } }
     )
 }
 
@@ -741,67 +1790,73 @@ private fun MarkPrayedDialog(
     onDismiss: () -> Unit,
     onSave: (PrayerName, String, String, String) -> Unit
 ) {
+    val c = LocalAppColors.current
     var prayer by remember { mutableStateOf(defaultPrayer) }
     var context by remember { mutableStateOf("Mosque") }
     var tags by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
     val contexts = listOf("Mosque", "Congregation", "Alone", "Travelling", "Other")
 
-    AlertDialog(
+    GlassAlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Mark a prayer as prayed") },
+        title = { Text("Mark a prayer as prayed", color = c.textPrimary) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text("Prayer", style = MaterialTheme.typography.labelMedium)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Prayer", style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
                     PrayerName.obligatories.forEach { option ->
-                        FilterChip(
+                        GlassFilterChip(
+                            label = option.title,
                             selected = prayer == option,
-                            onClick = { prayer = option },
-                            label = { Text(option.title, fontSize = 11.sp) }
+                            onClick = { prayer = option }
                         )
                     }
                 }
-                Text("How did you pray?", style = MaterialTheme.typography.labelMedium)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    contexts.take(3).forEach { option ->
-                        FilterChip(
+                Text("How did you pray?", style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    contexts.forEach { option ->
+                        GlassFilterChip(
+                            label = option,
                             selected = context == option,
-                            onClick = { context = option },
-                            label = { Text(option, fontSize = 11.sp) }
+                            onClick = { context = option }
                         )
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    contexts.drop(3).forEach { option ->
-                        FilterChip(
-                            selected = context == option,
-                            onClick = { context = option },
-                            label = { Text(option, fontSize = 11.sp) }
-                        )
-                    }
-                }
-                OutlinedTextField(
+                GlassOutlinedTextField(
                     value = tags,
                     onValueChange = { tags = it },
                     label = { Text("Tags (optional)") },
                     placeholder = { Text("Home, Work, Travel") },
-                    singleLine = true
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
                 )
-                OutlinedTextField(
+                GlassOutlinedTextField(
                     value = note,
                     onValueChange = { note = it },
                     label = { Text("Note (optional)") },
-                    minLines = 2
+                    minLines = 2,
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
         },
         confirmButton = {
-            TextButton(onClick = { onSave(prayer, context, tags, note) }) { Text("Save") }
+            TextButton(onClick = { onSave(prayer, context, tags, note) }) {
+                Text("Save", color = c.accent)
+            }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel", color = c.textSecondary)
+            }
+        }
     )
 }

@@ -13,7 +13,8 @@ enum class PrayerChannel(val id: String, val titleRes: Int, val importance: Int)
     IQAMAH("prayer_iqamah", R.string.notification_channel_iqamah, NotificationManager.IMPORTANCE_HIGH),
     PRE_REMINDER("prayer_pre_reminder", R.string.notification_channel_pre, NotificationManager.IMPORTANCE_DEFAULT),
     FRIDAY("prayer_friday", R.string.notification_channel_friday, NotificationManager.IMPORTANCE_HIGH),
-    RELIABILITY("prayer_reliability", R.string.notification_channel_reliability, NotificationManager.IMPORTANCE_LOW)
+    RELIABILITY("prayer_reliability", R.string.notification_channel_reliability, NotificationManager.IMPORTANCE_LOW),
+    LIVE_COUNTDOWN("prayer_live_countdown", R.string.notification_channel_live_countdown, NotificationManager.IMPORTANCE_LOW)
 }
 
 object NotificationChannels {
@@ -35,10 +36,11 @@ object NotificationChannels {
                         PrayerChannel.PRE_REMINDER -> "Advance reminders before Adhan or Iqamah."
                         PrayerChannel.FRIDAY -> "Khutbah and Jumuah reminders."
                         PrayerChannel.RELIABILITY -> "Warnings when reminders need repair or permissions change."
+                        PrayerChannel.LIVE_COUNTDOWN -> "Optional sticky countdown to the next prayer in your status shade."
                     }
-                    enableVibration(channel != PrayerChannel.RELIABILITY)
-                    enableLights(true)
-                    if (channel == PrayerChannel.RELIABILITY) {
+                    enableVibration(channel != PrayerChannel.RELIABILITY && channel != PrayerChannel.LIVE_COUNTDOWN)
+                    enableLights(channel != PrayerChannel.LIVE_COUNTDOWN)
+                    if (channel == PrayerChannel.RELIABILITY || channel == PrayerChannel.LIVE_COUNTDOWN) {
                         setSound(
                             null,
                             AudioAttributes.Builder()

@@ -33,6 +33,9 @@ fun DualProgressRing(
     modifier: Modifier = Modifier,
     sizeDp: Dp = 230.dp
 ) {
+    val c = LocalAppColors.current
+    val motion = LocalMotion.current
+
     val dailyProgress = if (todayTarget > 0) {
         (todayCompleted.toFloat() / todayTarget.toFloat()).coerceIn(0f, 1f)
     } else {
@@ -44,19 +47,19 @@ fun DualProgressRing(
 
     val animatedDailyProgress by animateFloatAsState(
         targetValue = dailyProgress,
-        animationSpec = tween(durationMillis = 800, easing = FastOutSlowInEasing),
+        animationSpec = tween(durationMillis = motion.ms(700), easing = FastOutSlowInEasing),
         label = "dailyProgressAnim"
     )
     val animatedKhatamProgress by animateFloatAsState(
         targetValue = khatamProgress,
-        animationSpec = tween(durationMillis = 1000, easing = FastOutSlowInEasing),
+        animationSpec = tween(durationMillis = motion.ms(900), easing = FastOutSlowInEasing),
         label = "khatamProgressAnim"
     )
 
-    val goldColor = AppColors.Gold
-    val emeraldColor = AppColors.Emerald
-    val trackGold = goldColor.copy(alpha = 0.18f)
-    val trackEmerald = emeraldColor.copy(alpha = 0.18f)
+    val outerColor = c.accent
+    val innerColor = c.success
+    val trackOuter = c.accentSoft
+    val trackInner = c.success.copy(alpha = 0.20f)
 
     Box(
         modifier = modifier.size(sizeDp),
@@ -65,15 +68,13 @@ fun DualProgressRing(
         Canvas(modifier = Modifier.size(sizeDp)) {
             val center = Offset(size.width / 2f, size.height / 2f)
 
-            // Outer ring: Total Khatam (Gold)
             val outerStroke = 11.dp.toPx()
             val outerRadius = size.minDimension / 2f - outerStroke / 2f - 4.dp.toPx()
             val outerTopLeft = Offset(center.x - outerRadius, center.y - outerRadius)
             val outerArcSize = Size(outerRadius * 2, outerRadius * 2)
 
-            // Outer track
             drawArc(
-                color = trackGold,
+                color = trackOuter,
                 startAngle = -90f,
                 sweepAngle = 360f,
                 useCenter = false,
@@ -81,10 +82,9 @@ fun DualProgressRing(
                 size = outerArcSize,
                 style = Stroke(width = outerStroke, cap = StrokeCap.Round)
             )
-            // Outer progress
             if (animatedKhatamProgress > 0f) {
                 drawArc(
-                    color = goldColor,
+                    color = outerColor,
                     startAngle = -90f,
                     sweepAngle = animatedKhatamProgress * 360f,
                     useCenter = false,
@@ -94,15 +94,13 @@ fun DualProgressRing(
                 )
             }
 
-            // Inner ring: Today's Target (Emerald)
             val innerStroke = 9.dp.toPx()
             val innerRadius = outerRadius - outerStroke - 6.dp.toPx()
             val innerTopLeft = Offset(center.x - innerRadius, center.y - innerRadius)
             val innerArcSize = Size(innerRadius * 2, innerRadius * 2)
 
-            // Inner track
             drawArc(
-                color = trackEmerald,
+                color = trackInner,
                 startAngle = -90f,
                 sweepAngle = 360f,
                 useCenter = false,
@@ -110,10 +108,9 @@ fun DualProgressRing(
                 size = innerArcSize,
                 style = Stroke(width = innerStroke, cap = StrokeCap.Round)
             )
-            // Inner progress
             if (animatedDailyProgress > 0f) {
                 drawArc(
-                    color = emeraldColor,
+                    color = innerColor,
                     startAngle = -90f,
                     sweepAngle = animatedDailyProgress * 360f,
                     useCenter = false,
@@ -124,12 +121,11 @@ fun DualProgressRing(
             }
         }
 
-        // Center textual readout
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 "القرآن الكريم",
                 style = MaterialTheme.typography.labelSmall.copy(
-                    color = goldColor,
+                    color = c.accent,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 1.sp
                 )
@@ -139,21 +135,23 @@ fun DualProgressRing(
                 "$todayCompleted",
                 style = MaterialTheme.typography.displayMedium.copy(
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
+                    fontFeatureSettings = "tnum",
+                    color = c.textPrimary
                 )
             )
             Text(
                 "/ $todayTarget Ruku today",
                 style = MaterialTheme.typography.labelMedium.copy(
                     fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    fontFeatureSettings = "tnum",
+                    color = c.textSecondary
                 )
             )
             Spacer(Modifier.height(4.dp))
             Pill(
                 text = "${(khatamProgress * 100).toInt()}% Khatam",
-                color = goldColor,
-                background = goldColor.copy(alpha = 0.15f)
+                color = c.textPrimary,
+                background = c.accentSoft
             )
         }
     }

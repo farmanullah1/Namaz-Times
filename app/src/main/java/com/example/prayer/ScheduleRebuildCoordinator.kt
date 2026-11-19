@@ -188,6 +188,8 @@ class ScheduleRebuildCoordinator(
         )
 
         runCatching { WidgetUpdateCoordinator(context).refreshAll() }
+        runCatching { com.example.core.notifications.OngoingCountdownNotifier(context).sync(today, settings) }
+        runCatching { com.example.core.notifications.NextPrayerTileService.requestUpdate(context) }
 
         val zoneLabel = zone.id
         val message = when {

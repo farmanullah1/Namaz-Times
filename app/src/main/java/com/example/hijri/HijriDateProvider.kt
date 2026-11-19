@@ -4,6 +4,27 @@ import com.example.domain.model.HijriInfo
 import com.example.domain.model.HijriSettings
 import java.time.LocalDate
 import java.time.chrono.HijrahDate
+import java.time.temporal.ChronoField
+import java.time.temporal.ChronoUnit
+
+data class HijriCalendarDay(
+    val hijriDay: Int,
+    val hijriMonth: Int,
+    val hijriYear: Int,
+    val gregorianDate: LocalDate,
+    val isToday: Boolean,
+    val isFriday: Boolean,
+    val isWhiteDay: Boolean
+)
+
+data class HijriMonthGrid(
+    val monthNumber: Int,
+    val year: Int,
+    val monthName: String,
+    val monthNameArabic: String,
+    val leadingEmptyCells: Int,
+    val days: List<HijriCalendarDay>
+)
 
 /**
  * Hijri date source: java.time's Hijrah chronology (Umm al-Qura data on Android).
@@ -20,9 +41,9 @@ class HijriDateProvider {
         val adjustedDate = boundaryDate.plusDays(settings.adjustmentDays.toLong())
         val hijri = HijrahDate.from(adjustedDate)
 
-        val day = hijri.get(java.time.temporal.ChronoField.DAY_OF_MONTH)
-        val month = hijri.get(java.time.temporal.ChronoField.MONTH_OF_YEAR)
-        val year = hijri.get(java.time.temporal.ChronoField.YEAR)
+        val day = hijri.get(ChronoField.DAY_OF_MONTH)
+        val month = hijri.get(ChronoField.MONTH_OF_YEAR)
+        val year = hijri.get(ChronoField.YEAR)
 
         val monthName = monthNames.getOrElse(month - 1) { "Month $month" }
         val monthArabic = monthNamesArabic.getOrElse(month - 1) { "" }
@@ -36,10 +57,59 @@ class HijriDateProvider {
             formatted = "$day $monthName $year AH",
             formattedArabic = "${toArabicDigits(day)} $monthArabic ${toArabicDigits(year)} هـ",
             adjustmentDays = settings.adjustmentDays,
-            sourceLabel = "Umm al-Qura Hijri chronology (calculated)",
+            sourceLabel = "Umm al-Qura Hijri chronology (estimated)",
             originalGregorianDate = date,
             displayedGregorianDate = adjustedDate,
             usedSunsetBoundary = settings.sunsetBoundary && maghribPassed
+        )
+    }
+
+    /**
+     * Generates a complete Hijri month calendar grid (29 or 30 days) aligned to its Gregorian dates
+     * and Mon–Sun columns, shifting by [monthOffset] from the active Hijri month.
+     */
+    fun monthGrid(
+        monthOffset: Int,
+        today: LocalDate,
+        settings: HijriSettings,
+        maghribPassed: Boolean
+    ): HijriMonthGrid {
+        val boundaryToday = if (settings.sunsetBoundary && maghribPassed) today.plusDays(1) else today
+        val effectiveToday = boundaryToday.plusDays(settings.adjustmentDays.toLong())
+        val currentHijri = HijrahDate.from(effectiveToday)
+        val targetStart = currentHijri
+            .with(ChronoField.DAY_OF_MONTH, 1)
+            .plus(monthOffset.toLong(), ChronoUnit.MONTHS)
+
+        val monthNumber = targetStart.get(ChronoField.MONTH_OF_YEAR)
+        val year = targetStart.get(ChronoField.YEAR)
+        val length = targetStart.lengthOfMonth()
+
+        val firstGregorian = LocalDate.from(targetStart).minusDays(settings.adjustmentDays.toLong())
+        // 0 = Monday .. 6 = Sunday
+        val leadingEmptyCells = (firstGregorian.dayOfWeek.value - 1).coerceIn(0, 6)
+
+        val days = (1..length).map { day ->
+            val hijriDay = targetStart.with(ChronoField.DAY_OF_MONTH, day.toLong())
+            val gDate = LocalDate.from(hijriDay).minusDays(settings.adjustmentDays.toLong())
+            HijriCalendarDay(
+                hijriDay = day,
+                hijriMonth = monthNumber,
+                hijriYear = year,
+                gregorianDate = gDate,
+                isToday = monthOffset == 0 && day == currentHijri.get(ChronoField.DAY_OF_MONTH),
+                isFriday = gDate.dayOfWeek == java.time.DayOfWeek.FRIDAY,
+                isWhiteDay = day in 13..15
+            )
+        }
+
+        return HijriMonthGrid(
+            monthNumber = monthNumber,
+            year = year,
+            monthName = monthNames.getOrElse(monthNumber - 1) { "Month $monthNumber" },
+            monthNameArabic = monthNamesArabic.getOrElse(monthNumber - 1) { "" },
+            leadingEmptyCells = leadingEmptyCells,
+            days = days
         )
     }
 

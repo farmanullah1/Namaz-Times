@@ -53,4 +53,36 @@ class QuranStructureDataTest {
         val yearPace = QuranStructureData.calculateRequiredPace(558, today, today.plusDays(365))
         assertEquals(2, yearPace)
     }
+
+    @Test
+    fun testComputeJuzProgressAndFindFirstUnreadRuku() {
+        val emptyTarget = QuranStructureData.findFirstUnreadRuku(emptySet())
+        assertEquals("Al-Fatihah", emptyTarget?.surah?.nameEnglish)
+        assertEquals(1, emptyTarget?.rukuInSurah)
+        assertEquals(1, emptyTarget?.globalRukuIndex)
+
+        val firstRead = setOf("Al-Fatihah:1")
+        val secondTarget = QuranStructureData.findFirstUnreadRuku(firstRead)
+        assertEquals("Al-Baqarah", secondTarget?.surah?.nameEnglish)
+        assertEquals(1, secondTarget?.rukuInSurah)
+        assertEquals(2, secondTarget?.globalRukuIndex)
+
+        val juzProgress = QuranStructureData.computeJuzProgress(firstRead)
+        assertEquals(30, juzProgress.size)
+        assertEquals(558, juzProgress.sumOf { it.totalRukus })
+        assertTrue(juzProgress.all { it.totalRukus > 0 })
+        assertEquals(1, juzProgress.first().completedRukus)
+        assertTrue(juzProgress.first().totalRukus > 1)
+        assertTrue(juzProgress.first().fraction > 0f)
+        assertTrue(QuranStructureData.surahsForJuz(2).any { it.nameEnglish == "Al-Baqarah" })
+        assertTrue(QuranStructureData.surahsForJuz(5).any { it.nameEnglish == "An-Nisa" })
+        assertEquals(2, QuranStructureData.juzForGlobalRuku(18))
+
+        val allKeys = QuranStructureData.surahs.flatMap { surah ->
+            (1..surah.rukusCount).map { r -> "${surah.nameEnglish}:$r" }
+        }.toSet()
+        assertEquals(558, allKeys.size)
+        assertEquals(null, QuranStructureData.findFirstUnreadRuku(allKeys))
+        assertTrue(QuranStructureData.computeJuzProgress(allKeys).all { it.isComplete })
+    }
 }

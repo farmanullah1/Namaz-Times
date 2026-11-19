@@ -17,7 +17,9 @@ data class JuzInfo(
     val nameArabic: String,
     val startSurah: Int,
     val startRuku: Int,
-    val totalRukus: Int
+    val totalRukus: Int,
+    val startGlobalRuku: Int = 1,
+    val endGlobalRuku: Int = 1
 )
 
 object QuranStructureData {
@@ -161,11 +163,40 @@ object QuranStructureData {
         }
     }
 
-    val juzList: List<JuzInfo> = (1..30).map { juzNum ->
-        val surahsInJuz = surahs.filter { it.juzNumber == juzNum }
-        val startSurah = surahsInJuz.firstOrNull()?.number ?: 1
-        val startRuku = surahsInJuz.firstOrNull()?.startGlobalRuku ?: 1
-        val totalRukus = surahsInJuz.sumOf { it.rukusCount }
+    private val canonicalJuzStarts: List<Pair<Int, Int>> = listOf(
+        1 to 1,    // Juz 1: Al-Fatihah 1
+        2 to 17,   // Juz 2: Al-Baqarah 17
+        2 to 33,   // Juz 3: Al-Baqarah 33
+        3 to 10,   // Juz 4: Ali 'Imran 10
+        4 to 4,    // Juz 5: An-Nisa 4
+        4 to 21,   // Juz 6: An-Nisa 21
+        5 to 12,   // Juz 7: Al-Ma'idah 12
+        6 to 14,   // Juz 8: Al-An'am 14
+        7 to 11,   // Juz 9: Al-A'raf 11
+        8 to 6,    // Juz 10: Al-Anfal 6
+        9 to 12,   // Juz 11: At-Tawbah 12
+        11 to 2,   // Juz 12: Hud 2
+        12 to 8,   // Juz 13: Yusuf 8
+        15 to 1,   // Juz 14: Al-Hijr 1
+        17 to 1,   // Juz 15: Al-Isra 1
+        18 to 11,  // Juz 16: Al-Kahf 11
+        21 to 1,   // Juz 17: Al-Anbiya 1
+        23 to 1,   // Juz 18: Al-Mu'minun 1
+        25 to 3,   // Juz 19: Al-Furqan 3
+        27 to 5,   // Juz 20: An-Naml 5
+        29 to 5,   // Juz 21: Al-'Ankabut 5
+        33 to 4,   // Juz 22: Al-Ahzab 4
+        36 to 2,   // Juz 23: Ya-Sin 2
+        39 to 4,   // Juz 24: Az-Zumar 4
+        41 to 6,   // Juz 25: Fussilat 6
+        46 to 1,   // Juz 26: Al-Ahqaf 1
+        51 to 2,   // Juz 27: Adh-Dhariyat 2
+        58 to 1,   // Juz 28: Al-Mujadila 1
+        67 to 1,   // Juz 29: Al-Mulk 1
+        78 to 1    // Juz 30: An-Naba 1
+    )
+
+    val juzList: List<JuzInfo> = run {
         val arabicNames = listOf(
             "الم", "سيقول", "تلك الرسل", "لن تنالوا", "والمحصنات", "لا يحب الله",
             "وإذا سمعوا", "ولو أننا", "قال الملأ", "واعلموا", "يعتذرون", "وما من دابة",
@@ -173,13 +204,46 @@ object QuranStructureData {
             "وقال الذين", "أمن خلق", "اتل ما أوحي", "ومن يقنت", "وما لي", "فمن أظلم",
             "إليه يرد", "حم", "قال فما خطبكم", "قد سمع الله", "تبارك الذي", "عم يتساءلون"
         )
-        JuzInfo(
-            number = juzNum,
-            nameArabic = arabicNames.getOrElse(juzNum - 1) { "الجزء $juzNum" },
-            startSurah = startSurah,
-            startRuku = startRuku,
-            totalRukus = totalRukus
-        )
+        val startGlobals = canonicalJuzStarts.map { (surahNum, rukuInSurah) ->
+            val surah = surahs[surahNum - 1]
+            surah.startGlobalRuku + rukuInSurah - 1
+        }
+        (0 until 30).map { idx ->
+            val juzNum = idx + 1
+            val (startSurah, startRuku) = canonicalJuzStarts[idx]
+            val startGlobal = startGlobals[idx]
+            val endGlobal = if (idx < 29) startGlobals[idx + 1] - 1 else TOTAL_RUKUS
+            val totalRukus = (endGlobal - startGlobal + 1).coerceAtLeast(1)
+            JuzInfo(
+                number = juzNum,
+                nameArabic = arabicNames.getOrElse(idx) { "الجزء $juzNum" },
+                startSurah = startSurah,
+                startRuku = startRuku,
+                totalRukus = totalRukus,
+                startGlobalRuku = startGlobal,
+                endGlobalRuku = endGlobal
+            )
+        }
+    }
+
+    /**
+     * Returns all Surahs that contain at least one Ruku belonging to [juzNumber].
+     */
+    fun surahsForJuz(juzNumber: Int): List<SurahInfo> {
+        val juz = juzList.getOrNull(juzNumber - 1) ?: return emptyList()
+        return surahs.filter { surah ->
+            val surahStart = surah.startGlobalRuku
+            val surahEnd = surah.startGlobalRuku + surah.rukusCount - 1
+            surahEnd >= juz.startGlobalRuku && surahStart <= juz.endGlobalRuku
+        }
+    }
+
+    /**
+     * Maps a global ruku index (1..558) to its canonical Juz (1..30).
+     */
+    fun juzForGlobalRuku(globalIndex: Int): Int {
+        val bounded = globalIndex.coerceIn(1, TOTAL_RUKUS)
+        return juzList.firstOrNull { bounded in it.startGlobalRuku..it.endGlobalRuku }?.number ?: 1
     }
 
     /**
@@ -202,5 +266,48 @@ object QuranStructureData {
     ): Int {
         val daysUntil = ChronoUnit.DAYS.between(fromDate, targetDate).coerceAtLeast(1)
         return kotlin.math.ceil(remainingRukus.toDouble() / daysUntil.toDouble()).toInt().coerceAtLeast(1)
+    }
+
+    data class JuzProgress(
+        val juz: JuzInfo,
+        val completedRukus: Int,
+        val totalRukus: Int
+    ) {
+        val fraction: Float
+            get() = if (totalRukus <= 0) 0f else (completedRukus.toFloat() / totalRukus.toFloat()).coerceIn(0f, 1f)
+        val isComplete: Boolean
+            get() = totalRukus > 0 && completedRukus >= totalRukus
+    }
+
+    data class UnreadRukuTarget(
+        val surah: SurahInfo,
+        val rukuInSurah: Int,
+        val globalRukuIndex: Int
+    )
+
+    fun computeJuzProgress(markedKeys: Set<String>): List<JuzProgress> = juzList.map { juz ->
+        var done = 0
+        for (globalIdx in juz.startGlobalRuku..juz.endGlobalRuku) {
+            val (surah, rukuInSurah) = findSurahForGlobalRuku(globalIdx)
+            if (markedKeys.contains("${surah.nameEnglish}:$rukuInSurah")) {
+                done++
+            }
+        }
+        JuzProgress(juz = juz, completedRukus = done, totalRukus = juz.totalRukus)
+    }
+
+    fun findFirstUnreadRuku(markedKeys: Set<String>): UnreadRukuTarget? {
+        for (surah in surahs) {
+            for (r in 1..surah.rukusCount) {
+                if (!markedKeys.contains("${surah.nameEnglish}:$r")) {
+                    return UnreadRukuTarget(
+                        surah = surah,
+                        rukuInSurah = r,
+                        globalRukuIndex = surah.startGlobalRuku + r - 1
+                    )
+                }
+            }
+        }
+        return null
     }
 }
