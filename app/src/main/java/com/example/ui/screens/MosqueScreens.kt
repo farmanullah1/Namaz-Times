@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -17,14 +18,17 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,8 +38,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.BorderStroke
 import com.example.core.design.AmiriFontFamily
 import com.example.core.design.AppLayout
 import com.example.core.design.EmptyState
@@ -45,6 +51,7 @@ import com.example.core.design.GlassAlertDialog
 import com.example.core.design.GlassFilterChip
 import com.example.core.design.GlassOutlinedTextField
 import com.example.core.design.InfoBanner
+import com.example.core.design.JetBrainsMonoFamily
 import com.example.core.design.LabeledValue
 import com.example.core.design.LocalAppColors
 import com.example.core.design.NumberEntryField
@@ -65,6 +72,7 @@ import com.example.domain.model.ScheduleKind
 import com.example.domain.model.WallClock
 import com.example.domain.model.plusMinutesSafe
 import com.example.navigation.LocalContentPadding
+import com.example.prayer.MosqueCsvParser
 import com.example.prayer.MosqueScheduleResolver
 import com.example.prayer.validatePrayerEntries
 import com.example.ui.AppUiState
@@ -79,7 +87,8 @@ fun MosqueListScreen(
     state: AppUiState,
     viewModel: AppViewModel,
     onBack: () -> Unit,
-    onEdit: (String?) -> Unit
+    onEdit: (String?) -> Unit,
+    widthSizeClass: WindowWidthSizeClass = WindowWidthSizeClass.Compact
 ) {
     val c = LocalAppColors.current
     val context = LocalContext.current
@@ -109,6 +118,57 @@ fun MosqueListScreen(
         }.onFailure { message = "The selected file could not be read." }
     }
 
+    val isCompact = widthSizeClass == WindowWidthSizeClass.Compact
+
+    val controlsBlock: @Composable () -> Unit = {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            PrimaryButton("Add mosque profile", onClick = { onEdit(null) })
+            SecondaryButton("Import mosque profile", onClick = { importLauncher.launch(arrayOf("application/json", "text/plain")) })
+            GlassOutlinedTextField(
+                value = search,
+                onValueChange = { search = it },
+                label = { Text("Search mosque profiles") },
+                placeholder = { Text("Name, address or note") },
+                trailingIcon = if (search.isNotEmpty()) {
+                    {
+                        IconButton(onClick = { search = "" }) {
+                            Icon(Icons.Outlined.Close, contentDescription = "Clear search", tint = c.textSecondary)
+                        }
+                    }
+                } else null,
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            if (search.isNotBlank()) {
+                Text(
+                    "${visibleMosques.size} of ${state.snapshot.mosques.size} profiles match.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = c.textSecondary
+                )
+            }
+            InfoBanner(
+                "The app never invents mosque times. Any prayer field you leave empty stays missing and is labelled " +
+                    "«Not entered», even when calculated times are available as a fallback."
+            )
+        }
+    }
+
+    val exportInfoBlock: @Composable () -> Unit = {
+        Column(verticalArrangement = Arrangement.spacedBy(AppLayout.CardGap)) {
+            message?.let { msg ->
+                ErrorBanner(
+                    title = "Mosque action error",
+                    message = msg,
+                    onDismiss = { message = null }
+                )
+            }
+            InfoBanner(
+                "Export writes this profile's timetables as JSON text that you can save or send. " +
+                    "Imported profiles always arrive as a new mosque, never overwriting an existing one."
+            )
+        }
+    }
+
     Column(modifier = Modifier.fillMaxSize()) {
         ScreenHeader(
             title = "Mosque profiles",
@@ -116,93 +176,125 @@ fun MosqueListScreen(
             onBack = onBack
         )
         val bottomPad = LocalContentPadding.current.calculateBottomPadding()
-        LazyColumn(
-            contentPadding = PaddingValues(
-                start = AppLayout.ScreenMargin,
-                end = AppLayout.ScreenMargin,
-                bottom = bottomPad + AppLayout.BottomClearance
-            ),
-            verticalArrangement = Arrangement.spacedBy(AppLayout.CardGap)
-        ) {
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    PrimaryButton("Add mosque profile", onClick = { onEdit(null) })
-                    SecondaryButton("Import mosque profile", onClick = { importLauncher.launch(arrayOf("application/json", "text/plain")) })
-                    GlassOutlinedTextField(
-                        value = search,
-                        onValueChange = { search = it },
-                        label = { Text("Search mosque profiles") },
-                        placeholder = { Text("Name, address or note") },
-                        trailingIcon = if (search.isNotEmpty()) {
-                            {
-                                IconButton(onClick = { search = "" }) {
-                                    Icon(Icons.Outlined.Close, contentDescription = "Clear search", tint = c.textSecondary)
-                                }
-                            }
-                        } else null,
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    if (search.isNotBlank()) {
-                        Text(
-                            "${visibleMosques.size} of ${state.snapshot.mosques.size} profiles match.",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = c.textSecondary
+        if (isCompact) {
+            LazyColumn(
+                contentPadding = PaddingValues(
+                    start = AppLayout.ScreenMargin,
+                    end = AppLayout.ScreenMargin,
+                    bottom = bottomPad + AppLayout.BottomClearance
+                ),
+                verticalArrangement = Arrangement.spacedBy(AppLayout.CardGap)
+            ) {
+                item { controlsBlock() }
+                if (state.snapshot.mosques.isEmpty()) {
+                    item {
+                        EmptyState(
+                            title = "No mosques yet",
+                            body = "Add your mosque once, then enter its Adhan and Iqamah times. You can link saved places to it.",
+                            actionLabel = "Add mosque",
+                            onAction = { onEdit(null) }
                         )
                     }
-                    InfoBanner(
-                        "The app never invents mosque times. Any prayer field you leave empty stays missing and is labelled " +
-                            "«Not entered», even when calculated times are available as a fallback."
-                    )
+                } else if (visibleMosques.isEmpty()) {
+                    item {
+                        EmptyState(
+                            title = "No matching mosques",
+                            body = "No profile name, address or note matches this search.",
+                            actionLabel = "Clear search",
+                            onAction = { search = "" }
+                        )
+                    }
+                } else {
+                    items(visibleMosques, key = { it.id }) { mosque ->
+                        val schedules = state.snapshot.schedulesFor(mosque.id)
+                        MosqueProfileCard(
+                            mosque = mosque,
+                            scheduleSummary = if (schedules.isEmpty()) "None entered" else schedules.joinToString(", ") { it.kind.title },
+                            linkedPlacesCount = state.snapshot.places.count { it.mosqueProfileId == mosque.id },
+                            onEdit = { onEdit(mosque.id) },
+                            onUse = { viewModel.selectManual(mosque.id, null) },
+                            onExport = {
+                                scope.launch {
+                                    val json = viewModel.exportMosqueJson(mosque.id)
+                                    if (json == null) {
+                                        message = "That mosque could not be exported."
+                                    } else {
+                                        val intent = Intent(Intent.ACTION_SEND)
+                                            .setType("text/plain")
+                                            .putExtra(Intent.EXTRA_SUBJECT, "${mosque.name} timetable")
+                                            .putExtra(Intent.EXTRA_TEXT, json)
+                                        runCatching {
+                                            context.startActivity(Intent.createChooser(intent, "Export mosque profile"))
+                                        }.onFailure { err ->
+                                            viewModel.reportError(
+                                                area = "Export",
+                                                message = err.message ?: "No app available to share this mosque profile."
+                                            )
+                                        }
+                                    }
+                                }
+                            },
+                            onDelete = { deleteTarget = mosque },
+                            onToggleEnabled = { enabled -> viewModel.saveMosque(mosque.copy(isEnabled = enabled)) },
+                            onToggleArchived = { archived -> viewModel.saveMosque(mosque.copy(isArchived = archived)) }
+                        )
+                    }
                 }
+                item { exportInfoBlock() }
             }
-
-            if (state.snapshot.mosques.isEmpty()) {
-                item {
-                    EmptyState(
-                        title = "No mosques yet",
-                        body = "Add your mosque once, then enter its Adhan and Iqamah times. You can link saved places to it.",
-                        actionLabel = "Add mosque",
-                        onAction = { onEdit(null) }
-                    )
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = AppLayout.ScreenMargin),
+                horizontalArrangement = Arrangement.spacedBy(AppLayout.ScreenMargin)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .weight(0.40f)
+                        .fillMaxHeight()
+                        .verticalScroll(rememberScrollState())
+                        .padding(bottom = bottomPad + AppLayout.BottomClearance),
+                    verticalArrangement = Arrangement.spacedBy(AppLayout.CardGap)
+                ) {
+                    controlsBlock()
+                    exportInfoBlock()
                 }
-            } else if (visibleMosques.isEmpty()) {
-                item {
-                    EmptyState(
-                        title = "No matching mosques",
-                        body = "No profile name, address or note matches this search.",
-                        actionLabel = "Clear search",
-                        onAction = { search = "" }
-                    )
-                }
-            } else {
-                items(visibleMosques, key = { it.id }) { mosque ->
-                    val schedules = state.snapshot.schedulesFor(mosque.id)
-                    FrostedCard {
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(mosque.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = c.textPrimary)
-                                Spacer(Modifier.width(8.dp))
-                                if (!mosque.isEnabled) Pill("Disabled")
-                                if (mosque.isArchived) Pill("Archived")
-                                Spacer(Modifier.weight(1f))
-                                Text("v${mosque.scheduleRevision}", style = MaterialTheme.typography.labelSmall, color = c.textSecondary)
-                            }
-                            if (mosque.addressLabel.isNotBlank()) {
-                                Text(mosque.addressLabel, style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
-                            }
-                            LabeledValue(
-                                "Timetables",
-                                if (schedules.isEmpty()) "None entered" else schedules.joinToString(", ") { it.kind.title }
+                LazyColumn(
+                    modifier = Modifier
+                        .weight(0.60f)
+                        .fillMaxHeight(),
+                    contentPadding = PaddingValues(bottom = bottomPad + AppLayout.BottomClearance),
+                    verticalArrangement = Arrangement.spacedBy(AppLayout.CardGap)
+                ) {
+                    if (state.snapshot.mosques.isEmpty()) {
+                        item {
+                            EmptyState(
+                                title = "No mosques yet",
+                                body = "Add your mosque once, then enter its Adhan and Iqamah times. You can link saved places to it.",
+                                actionLabel = "Add mosque",
+                                onAction = { onEdit(null) }
                             )
-                            LabeledValue(
-                                "Linked places",
-                                "${state.snapshot.places.count { it.mosqueProfileId == mosque.id }}"
+                        }
+                    } else if (visibleMosques.isEmpty()) {
+                        item {
+                            EmptyState(
+                                title = "No matching mosques",
+                                body = "No profile name, address or note matches this search.",
+                                actionLabel = "Clear search",
+                                onAction = { search = "" }
                             )
-                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                TextButton(onClick = { onEdit(mosque.id) }) { Text("Timetable", color = c.accent) }
-                                TextButton(onClick = { viewModel.selectManual(mosque.id, null) }) { Text("Use", color = c.accent) }
-                                TextButton(onClick = {
+                        }
+                    } else {
+                        items(visibleMosques, key = { it.id }) { mosque ->
+                            val schedules = state.snapshot.schedulesFor(mosque.id)
+                            MosqueProfileCard(
+                                mosque = mosque,
+                                scheduleSummary = if (schedules.isEmpty()) "None entered" else schedules.joinToString(", ") { it.kind.title },
+                                linkedPlacesCount = state.snapshot.places.count { it.mosqueProfileId == mosque.id },
+                                onEdit = { onEdit(mosque.id) },
+                                onUse = { viewModel.selectManual(mosque.id, null) },
+                                onExport = {
                                     scope.launch {
                                         val json = viewModel.exportMosqueJson(mosque.id)
                                         if (json == null) {
@@ -222,44 +314,14 @@ fun MosqueListScreen(
                                             }
                                         }
                                     }
-                                }) { Text("Export", color = c.accent) }
-                                TextButton(onClick = { deleteTarget = mosque }) { Text("Delete", color = c.error) }
-                            }
-                            SettingSwitchRow(
-                                title = "Enabled",
-                                subtitle = "Disabled mosques stop sending reminders but keep their timetable.",
-                                checked = mosque.isEnabled,
-                                onCheckedChange = { enabled ->
-                                    viewModel.saveMosque(mosque.copy(isEnabled = enabled))
-                                }
-                            )
-                            SettingSwitchRow(
-                                title = "Archived",
-                                subtitle = "Archived mosques are hidden from selection but kept for history.",
-                                checked = mosque.isArchived,
-                                onCheckedChange = { archived ->
-                                    viewModel.saveMosque(mosque.copy(isArchived = archived))
-                                }
+                                },
+                                onDelete = { deleteTarget = mosque },
+                                onToggleEnabled = { enabled -> viewModel.saveMosque(mosque.copy(isEnabled = enabled)) },
+                                onToggleArchived = { archived -> viewModel.saveMosque(mosque.copy(isArchived = archived)) }
                             )
                         }
                     }
                 }
-            }
-
-            message?.let { msg ->
-                item {
-                    ErrorBanner(
-                        title = "Mosque action error",
-                        message = msg,
-                        onDismiss = { message = null }
-                    )
-                }
-            }
-            item {
-                InfoBanner(
-                    "Export writes this profile's timetables as JSON text that you can save or send. " +
-                        "Imported profiles always arrive as a new mosque, never overwriting an existing one."
-                )
             }
         }
     }
@@ -281,11 +343,62 @@ fun MosqueListScreen(
 }
 
 @Composable
+private fun MosqueProfileCard(
+    mosque: MosqueProfile,
+    scheduleSummary: String,
+    linkedPlacesCount: Int,
+    onEdit: () -> Unit,
+    onUse: () -> Unit,
+    onExport: () -> Unit,
+    onDelete: () -> Unit,
+    onToggleEnabled: (Boolean) -> Unit,
+    onToggleArchived: (Boolean) -> Unit
+) {
+    val c = LocalAppColors.current
+    FrostedCard {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(mosque.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = c.textPrimary)
+                Spacer(Modifier.width(8.dp))
+                if (!mosque.isEnabled) Pill("Disabled")
+                if (mosque.isArchived) Pill("Archived")
+                Spacer(Modifier.weight(1f))
+                Text("v${mosque.scheduleRevision}", style = MaterialTheme.typography.labelSmall, color = c.textSecondary)
+            }
+            if (mosque.addressLabel.isNotBlank()) {
+                Text(mosque.addressLabel, style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+            }
+            LabeledValue("Timetables", scheduleSummary)
+            LabeledValue("Linked places", "$linkedPlacesCount")
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                TextButton(onClick = onEdit) { Text("Timetable", color = c.accent) }
+                TextButton(onClick = onUse) { Text("Use", color = c.accent) }
+                TextButton(onClick = onExport) { Text("Export", color = c.accent) }
+                TextButton(onClick = onDelete) { Text("Delete", color = c.error) }
+            }
+            SettingSwitchRow(
+                title = "Enabled",
+                subtitle = "Disabled mosques stop sending reminders but keep their timetable.",
+                checked = mosque.isEnabled,
+                onCheckedChange = onToggleEnabled
+            )
+            SettingSwitchRow(
+                title = "Archived",
+                subtitle = "Archived mosques are hidden from selection but kept for history.",
+                checked = mosque.isArchived,
+                onCheckedChange = onToggleArchived
+            )
+        }
+    }
+}
+
+@Composable
 fun MosqueEditorScreen(
     state: AppUiState,
     viewModel: AppViewModel,
     mosqueId: String?,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    widthSizeClass: WindowWidthSizeClass = WindowWidthSizeClass.Compact
 ) {
     val c = LocalAppColors.current
     val existing = state.snapshot.mosque(mosqueId)
@@ -318,6 +431,7 @@ fun MosqueEditorScreen(
     var previewSchedule by remember { mutableStateOf<MosqueSchedule?>(null) }
     var showIqamahOffsetDialog by remember { mutableStateOf(false) }
     var showCopyFixedDialog by remember { mutableStateOf(false) }
+    var showCsvImportDialog by remember { mutableStateOf(false) }
 
     fun loadSchedule(schedule: MosqueSchedule) {
         selectedScheduleId = schedule.id
@@ -342,21 +456,9 @@ fun MosqueEditorScreen(
     }
 
     val bottomPad = LocalContentPadding.current.calculateBottomPadding()
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = bottomPad + AppLayout.BottomClearance),
-        verticalArrangement = Arrangement.spacedBy(AppLayout.CardGap)
-    ) {
-        item {
-            ScreenHeader(
-                title = if (existing == null && savedId == null) "New mosque" else (name.ifBlank { "Mosque" }),
-                subtitle = "Profile, timetables and today's overrides",
-                onBack = onBack
-            )
-        }
+    val isCompact = widthSizeClass == WindowWidthSizeClass.Compact
 
-        item {
-            Column(modifier = Modifier.padding(horizontal = AppLayout.ScreenMargin)) {
+    val profileCardBlock: @Composable () -> Unit = {
                 FrostedCard {
                     val parsedLat = latitude.trim().takeIf { it.isNotEmpty() }?.toDoubleOrNull()
                     val parsedLon = longitude.trim().takeIf { it.isNotEmpty() }?.toDoubleOrNull()
@@ -466,57 +568,65 @@ fun MosqueEditorScreen(
                         })
                     }
                 }
-            }
-        }
+    }
 
-        item {
-            Column(modifier = Modifier.padding(horizontal = AppLayout.ScreenMargin)) {
-                SectionTitle("Timetables")
-                if (savedId == null) {
-                    InfoBanner("Save the mosque profile first, then enter its Adhan and Iqamah times.")
-                } else {
-                    FrostedCard {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (schedules.isEmpty()) {
-                                Text(
-                                    "No timetable yet. Fields you leave blank stay missing.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = c.textSecondary
-                                )
-                            }
-                            schedules.forEach { schedule ->
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    SecondaryButton(
-                                        text = "${schedule.label.ifBlank { schedule.kind.title }}${if (schedule.id == selectedScheduleId) " · editing" else ""}",
-                                        onClick = { loadSchedule(schedule) },
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    Spacer(Modifier.width(8.dp))
-                                    TextButton(onClick = { previewSchedule = schedule }) { Text("Preview", color = c.accent) }
-                                }
-                            }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                TextButton(onClick = { showNewScheduleDialog = true; startNewSchedule() }) { Text("New timetable", color = c.accent) }
-                                if (selectedScheduleId != null) {
-                                    TextButton(onClick = {
-                                        schedules.firstOrNull { it.id == selectedScheduleId }?.let { deleteScheduleTarget = it }
-                                    }) { Text("Delete timetable", color = c.error) }
-                                }
-                            }
-                            InfoBanner(
-                                "Precedence on any date: one-date override → date range → weekly → fixed daily. " +
-                                    "Adhan and Iqamah resolve independently; a blank field falls through without being invented."
+    val timetablesOverviewBlock: @Composable () -> Unit = {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SectionTitle("Timetables", modifier = Modifier.padding(top = 0.dp))
+            if (savedId == null) {
+                InfoBanner("Save the mosque profile first, then enter its Adhan and Iqamah times.")
+            } else {
+                FrostedCard {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (schedules.isEmpty()) {
+                            Text(
+                                "No timetable yet. Fields you leave blank stay missing.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = c.textSecondary
                             )
                         }
+                        schedules.forEach { schedule ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                SecondaryButton(
+                                    text = "${schedule.label.ifBlank { schedule.kind.title }}${if (schedule.id == selectedScheduleId) " · editing" else ""}",
+                                    onClick = { loadSchedule(schedule) },
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                TextButton(onClick = { previewSchedule = schedule }) { Text("Preview", color = c.accent) }
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            TextButton(onClick = { showNewScheduleDialog = true; startNewSchedule() }) {
+                                Text("New timetable", color = c.accent)
+                            }
+                            TextButton(
+                                onClick = { showCsvImportDialog = true },
+                                modifier = Modifier.testTag("mosque_import_csv_button")
+                            ) {
+                                Text("Import CSV / Table", color = c.accent)
+                            }
+                            if (selectedScheduleId != null) {
+                                TextButton(onClick = {
+                                    schedules.firstOrNull { it.id == selectedScheduleId }?.let { deleteScheduleTarget = it }
+                                }) { Text("Delete timetable", color = c.error) }
+                            }
+                        }
+                        InfoBanner(
+                            "Precedence on any date: one-date override → date range → weekly → fixed daily. " +
+                                "Adhan and Iqamah resolve independently; a blank field falls through without being invented."
+                        )
                     }
                 }
             }
         }
+    }
 
-        if (savedId != null) {
-            item {
-                Column(modifier = Modifier.padding(horizontal = AppLayout.ScreenMargin)) {
-                    FrostedCard {
+    val scheduleEditorCardBlock: @Composable () -> Unit = {
+        FrostedCard {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text(
                                 if (selectedScheduleId == null) "New timetable entries" else "Edit timetable",
@@ -732,83 +842,167 @@ fun MosqueEditorScreen(
                             })
                         }
                     }
-                }
-            }
+    }
 
-            item {
-                Column(modifier = Modifier.padding(horizontal = AppLayout.ScreenMargin)) {
-                    SectionTitle("Today's manual override")
-                    FrostedCard {
-                        var overridePrayer by remember { mutableStateOf(PrayerName.FAJR) }
-                        var overrideAdhan by remember { mutableStateOf<String?>(null) }
-                        var overrideIqamah by remember { mutableStateOf<String?>(null) }
-                        var overrideError by remember { mutableStateOf<String?>(null) }
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(
-                                "A one-date override wins over every timetable layer for that prayer. Clearing both fields removes it.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = c.textSecondary
-                            )
-                            Row(
-                                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                PrayerName.obligatories.forEach { prayer ->
-                                    GlassFilterChip(
-                                        label = prayer.title,
-                                        selected = overridePrayer == prayer,
-                                        onClick = { overridePrayer = prayer }
-                                    )
-                                }
-                            }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                TimeEntryField("Adhan", overrideAdhan, { overrideAdhan = it; overrideError = null }, true, modifier = Modifier.weight(1f))
-                                TimeEntryField("Iqamah", overrideIqamah, { overrideIqamah = it; overrideError = null }, true, modifier = Modifier.weight(1f))
-                            }
-                            overrideError?.let {
-                                ErrorBanner(
-                                    title = "Check override time",
-                                    message = it,
-                                    onDismiss = { overrideError = null }
-                                )
-                            }
-                            SecondaryButton(
-                                text = "Save today's override",
-                                enabled = savedId != null,
-                                onClick = {
-                                    val id = savedId ?: return@SecondaryButton
-                                    val badAdhan = !overrideAdhan.isNullOrBlank() && WallClock.parse(overrideAdhan) == null
-                                    val badIqamah = !overrideIqamah.isNullOrBlank() && WallClock.parse(overrideIqamah) == null
-                                    if (badAdhan || badIqamah) {
-                                        overrideError = "Enter valid HH:mm times or leave blank."
-                                        return@SecondaryButton
-                                    }
-                                    overrideError = null
-                                    viewModel.saveManualOverride(
-                                        ManualOverride(
-                                            mosqueId = id,
-                                            date = LocalDate.now(),
-                                            prayer = overridePrayer,
-                                            adhan = overrideAdhan,
-                                            iqamah = overrideIqamah
-                                        )
-                                    )
-                                }
+    val manualOverrideBlock: @Composable () -> Unit = {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SectionTitle("Today's manual override", modifier = Modifier.padding(top = 0.dp))
+            FrostedCard {
+                var overridePrayer by remember { mutableStateOf(PrayerName.FAJR) }
+                var overrideAdhan by remember { mutableStateOf<String?>(null) }
+                var overrideIqamah by remember { mutableStateOf<String?>(null) }
+                var overrideError by remember { mutableStateOf<String?>(null) }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "A one-date override wins over every timetable layer for that prayer. Clearing both fields removes it.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = c.textSecondary
+                    )
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        PrayerName.obligatories.forEach { prayer ->
+                            GlassFilterChip(
+                                label = prayer.title,
+                                selected = overridePrayer == prayer,
+                                onClick = { overridePrayer = prayer }
                             )
                         }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TimeEntryField("Adhan", overrideAdhan, { overrideAdhan = it; overrideError = null }, true, modifier = Modifier.weight(1f))
+                        TimeEntryField("Iqamah", overrideIqamah, { overrideIqamah = it; overrideError = null }, true, modifier = Modifier.weight(1f))
+                    }
+                    overrideError?.let {
+                        ErrorBanner(
+                            title = "Check override time",
+                            message = it,
+                            onDismiss = { overrideError = null }
+                        )
+                    }
+                    SecondaryButton(
+                        text = "Save today's override",
+                        enabled = savedId != null,
+                        onClick = {
+                            val id = savedId ?: return@SecondaryButton
+                            val badAdhan = !overrideAdhan.isNullOrBlank() && WallClock.parse(overrideAdhan) == null
+                            val badIqamah = !overrideIqamah.isNullOrBlank() && WallClock.parse(overrideIqamah) == null
+                            if (badAdhan || badIqamah) {
+                                overrideError = "Enter valid HH:mm times or leave blank."
+                                return@SecondaryButton
+                            }
+                            overrideError = null
+                            viewModel.saveManualOverride(
+                                ManualOverride(
+                                    mosqueId = id,
+                                    date = LocalDate.now(),
+                                    prayer = overridePrayer,
+                                    adhan = overrideAdhan,
+                                    iqamah = overrideIqamah
+                                )
+                            )
+                        }
+                    )
+                }
+            }
+        }
+    }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        ScreenHeader(
+            title = if (existing == null && savedId == null) "New mosque" else (name.ifBlank { "Mosque" }),
+            subtitle = "Profile, timetables and today's overrides",
+            onBack = onBack
+        )
+        if (isCompact) {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    start = AppLayout.ScreenMargin,
+                    end = AppLayout.ScreenMargin,
+                    bottom = bottomPad + AppLayout.BottomClearance
+                ),
+                verticalArrangement = Arrangement.spacedBy(AppLayout.CardGap)
+            ) {
+                item { profileCardBlock() }
+                item { timetablesOverviewBlock() }
+                if (savedId != null) {
+                    item { scheduleEditorCardBlock() }
+                    item { manualOverrideBlock() }
+                }
+                item {
+                    InfoBanner(
+                        "Fajr 05:30 → 05:20 replaces only the current and future occurrences from today and re-arms the reminders " +
+                            "for the new revision. Earlier occurrences are left untouched."
+                    )
+                }
+            }
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = AppLayout.ScreenMargin),
+                horizontalArrangement = Arrangement.spacedBy(AppLayout.ScreenMargin)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .weight(0.42f)
+                        .fillMaxHeight()
+                        .verticalScroll(rememberScrollState())
+                        .padding(bottom = bottomPad + AppLayout.BottomClearance),
+                    verticalArrangement = Arrangement.spacedBy(AppLayout.CardGap)
+                ) {
+                    profileCardBlock()
+                    timetablesOverviewBlock()
+                    InfoBanner(
+                        "Fajr 05:30 → 05:20 replaces only the current and future occurrences from today and re-arms the reminders " +
+                            "for the new revision. Earlier occurrences are left untouched."
+                    )
+                }
+                LazyColumn(
+                    modifier = Modifier
+                        .weight(0.58f)
+                        .fillMaxHeight(),
+                    contentPadding = PaddingValues(bottom = bottomPad + AppLayout.BottomClearance),
+                    verticalArrangement = Arrangement.spacedBy(AppLayout.CardGap)
+                ) {
+                    if (savedId == null) {
+                        item {
+                            FrostedCard {
+                                EmptyState(
+                                    title = "Timetable editor ready",
+                                    body = "Save the mosque profile on the left first, then enter or CSV-import its Adhan and Iqamah timetable here."
+                                )
+                            }
+                        }
+                    } else {
+                        item { scheduleEditorCardBlock() }
+                        item { manualOverrideBlock() }
                     }
                 }
             }
         }
+    }
 
-        item {
-            Column(modifier = Modifier.padding(horizontal = AppLayout.ScreenMargin)) {
-                InfoBanner(
-                    "Fajr 05:30 → 05:20 replaces only the current and future occurrences from today and re-arms the reminders " +
-                        "for the new revision. Earlier occurrences are left untouched."
+    if (showCsvImportDialog && savedId != null) {
+        val currentMosqueId = savedId!!
+        val selectedSchedule = schedules.firstOrNull { it.id == selectedScheduleId }
+            ?: schedules.firstOrNull { it.kind == ScheduleKind.FIXED }
+        MosqueCsvImportDialog(
+            mosqueId = currentMosqueId,
+            targetSchedule = selectedSchedule,
+            onDismiss = { showCsvImportDialog = false },
+            onImport = { preview ->
+                viewModel.importMosqueCsv(
+                    mosqueId = currentMosqueId,
+                    targetSchedule = selectedSchedule,
+                    preview = preview,
+                    confirmIqamahBeforeAdhan = true
                 )
+                showCsvImportDialog = false
             }
-        }
+        )
     }
 
     if (showNewScheduleDialog) {
@@ -1058,3 +1252,152 @@ private fun dayName(isoDay: Int): String = when (isoDay) {
     6 -> "Sat"
     else -> "Sun"
 }
+
+@Composable
+private fun MosqueCsvImportDialog(
+    mosqueId: String,
+    targetSchedule: MosqueSchedule?,
+    onDismiss: () -> Unit,
+    onImport: (com.example.prayer.CsvImportPreview) -> Unit
+) {
+    val c = LocalAppColors.current
+    val context = LocalContext.current
+    var rawText by remember { mutableStateOf("") }
+    var fileError by remember { mutableStateOf<String?>(null) }
+
+    val fileLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        runCatching {
+            context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+        }.onSuccess { content ->
+            if (content.isNullOrBlank()) {
+                fileError = "The selected CSV file was empty."
+            } else {
+                rawText = content
+                fileError = null
+            }
+        }.onFailure {
+            fileError = "Could not read the selected file."
+        }
+    }
+
+    val scheduleId = remember(targetSchedule?.id) { targetSchedule?.id ?: UUID.randomUUID().toString() }
+    val preview = remember(rawText, mosqueId, scheduleId) {
+        if (rawText.isBlank()) null
+        else MosqueCsvParser.parse(rawText = rawText, mosqueId = mosqueId, scheduleId = scheduleId)
+    }
+
+    GlassAlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Import CSV / TSV timetable", color = c.textPrimary) },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    "Paste or pick a CSV/TSV spreadsheet. Supports daily rows (Prayer,Adhan,Iqamah) or dated rows (Date,Fajr,Dhuhr,Asr,Maghrib,Isha). Blank cells remain «Not entered».",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = c.textSecondary
+                )
+                SecondaryButton(
+                    text = "Pick .csv / .tsv / .txt file",
+                    onClick = {
+                        fileLauncher.launch(
+                            arrayOf(
+                                "text/csv",
+                                "text/comma-separated-values",
+                                "text/tab-separated-values",
+                                "text/plain"
+                            )
+                        )
+                    }
+                )
+                GlassOutlinedTextField(
+                    value = rawText,
+                    onValueChange = { rawText = it; fileError = null },
+                    label = { Text("CSV / TSV contents") },
+                    placeholder = { Text("Prayer,Adhan,Iqamah\nFajr,05:15,05:45\n...") },
+                    minLines = 5,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("csv_import_input")
+                )
+                fileError?.let { msg ->
+                    ErrorBanner(
+                        title = "File read error",
+                        message = msg,
+                        onDismiss = { fileError = null }
+                    )
+                }
+                if (preview != null) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (preview.isEmpty) c.error.copy(alpha = 0.08f) else c.glassSurfaceStrong,
+                        border = BorderStroke(1.dp, if (preview.isEmpty) c.error else c.glassBorder),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                preview.summary,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (preview.isEmpty) c.error else c.textPrimary
+                            )
+                            preview.entries.filter { it.adhan != null || it.iqamah != null }.forEach { entry ->
+                                Text(
+                                    "${entry.prayer.title}: Adhan ${entry.adhan ?: "Not entered"} · Iqamah ${entry.iqamah ?: "Not entered"}",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontFamily = JetBrainsMonoFamily,
+                                        fontFeatureSettings = "tnum"
+                                    ),
+                                    color = c.textSecondary
+                                )
+                            }
+                            preview.overrides.take(5).forEach { ov ->
+                                Text(
+                                    "${ov.date} · ${ov.prayer.title}: ${ov.adhan ?: "—"} / ${ov.iqamah ?: "—"}",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontFamily = JetBrainsMonoFamily,
+                                        fontFeatureSettings = "tnum"
+                                    ),
+                                    color = c.textSecondary
+                                )
+                            }
+                            if (preview.overrides.size > 5) {
+                                Text(
+                                    "+${preview.overrides.size - 5} more dated entries",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = c.textSecondary
+                                )
+                            }
+                            preview.skippedLines.take(3).forEach { warn ->
+                                Text(
+                                    "• $warn",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = c.warning
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = preview != null && !preview.isEmpty,
+                onClick = { if (preview != null && !preview.isEmpty) onImport(preview) },
+                modifier = Modifier.testTag("csv_import_confirm_button")
+            ) {
+                Text("Import", color = if (preview != null && !preview.isEmpty) c.accent else c.textSecondary)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel", color = c.textSecondary) }
+        }
+    )
+}
+

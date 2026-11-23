@@ -39,6 +39,8 @@ import com.example.prayer.TodayContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -50,6 +52,11 @@ import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
+
+data class ClockTick(
+    val nowMillis: Long = System.currentTimeMillis(),
+    val countdownMillis: Long = 0L
+)
 
 data class UiSnackbarEvent(
     val id: Long = System.nanoTime(),
@@ -100,7 +107,9 @@ data class AppUiState(
     val backgroundLocationGranted: Boolean = false,
     val locationServicesEnabled: Boolean = false,
     val batteryOptimizationIgnored: Boolean = true,
-    val busy: Boolean = false
+    val busy: Boolean = false,
+    val isAudioPreviewPlaying: Boolean = false,
+    val audioPreviewLabel: String? = null
 ) {
     val activeMosque: MosqueProfile? get() = today?.mosque
     val activePlace: SavedPlace? get() = today?.place
@@ -128,6 +137,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _uiState = MutableStateFlow(AppUiState())
     val uiState: StateFlow<AppUiState> = _uiState.asStateFlow()
+
+    private val _clockTick = MutableStateFlow(ClockTick())
+    val clockTick: StateFlow<ClockTick> = _clockTick.asStateFlow()
 
     private var lastReloadedDate: LocalDate? = null
 
@@ -170,8 +182,37 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
             reloadAll()
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    val s = graph.settingsRepository.current()
+                    val backedUpAt = graph.autoBackupManager.maybeRunPeriodicBackup(
+                        backupRepository = graph.backupRepository,
+                        enabled = s.autoBackupEnabled,
+                        intervalDays = s.autoBackupIntervalDays,
+                        lastBackupMillis = s.lastAutoBackupMillis
+                    )
+                    if (backedUpAt != null) {
+                        graph.settingsRepository.recordAutoBackup(backedUpAt)
+                    }
+                }
+            }
         }
         viewModelScope.launch(exceptionGuard) { ticker() }
+        viewModelScope.launch(exceptionGuard) {
+            audioPlayer.isPlaying.collect { playing ->
+                _uiState.update {
+                    it.copy(
+                        isAudioPreviewPlaying = playing,
+                        audioPreviewLabel = if (playing) it.audioPreviewLabel else null
+                    )
+                }
+            }
+        }
+    }
+
+    override fun onCleared() {
+        audioPlayer.stop()
+        super.onCleared()
     }
 
     private suspend fun ticker() {
@@ -181,12 +222,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 val state = _uiState.value
                 val next = state.today?.next?.instant?.toEpochMilli()
                 val now = System.currentTimeMillis()
-                _uiState.update {
-                    it.copy(
-                        nowMillis = now,
-                        countdownMillis = next?.minus(now)?.coerceAtLeast(0) ?: 0
-                    )
-                }
+                val tick = ClockTick(
+                    nowMillis = now,
+                    countdownMillis = next?.minus(now)?.coerceAtLeast(0) ?: 0
+                )
+                _clockTick.value = tick
                 val today = state.today ?: continue
                 val localDate = Instant.ofEpochMilli(now).atZone(today.zone).toLocalDate()
                 if (localDate != lastReloadedDate || (next != null && now >= next)) {
@@ -297,22 +337,29 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    suspend fun refreshFromStorage() {
+    suspend fun refreshFromStorage() = coroutineScope {
         val context = getApplication<Application>()
-        val settings = graph.settingsRepository.current()
-        val snapshot = graph.mosqueRepository.snapshot()
+        val settingsDeferred = async(Dispatchers.IO) { graph.settingsRepository.current() }
+        val snapshotDeferred = async(Dispatchers.IO) { graph.mosqueRepository.snapshot() }
+        val settings = settingsDeferred.await()
+        val snapshot = snapshotDeferred.await()
         val now = Instant.now()
         val today = graph.prayerScheduleService.buildToday(settings, snapshot, now)
         lastReloadedDate = today.today
 
-        val history = graph.prayerHistoryRepository.historyForDate(today.today)
-        val recent = graph.prayerHistoryRepository.historyBetween(today.today.minusDays(29), today.today)
-        val qada = graph.prayerHistoryRepository.qadaRecords()
+        val historyDeferred = async(Dispatchers.IO) { graph.prayerHistoryRepository.historyForDate(today.today) }
+        val recentDeferred = async(Dispatchers.IO) {
+            graph.prayerHistoryRepository.historyBetween(today.today.minusDays(29), today.today)
+        }
+        val qadaDeferred = async(Dispatchers.IO) { graph.prayerHistoryRepository.qadaRecords() }
+        val firstSessionDeferred = async(Dispatchers.IO) { graph.quranRepository.firstSessionDate() }
+        val goalsDeferred = async(Dispatchers.IO) { graph.quranRepository.goalHistory() }
 
+        val firstSessionDate = firstSessionDeferred.await()
         var quranSettings = settings.quran.copy(
-            startedOn = settings.quran.startedOn ?: graph.quranRepository.firstSessionDate() ?: today.today
+            startedOn = settings.quran.startedOn ?: firstSessionDate ?: today.today
         )
-        val goals = graph.quranRepository.goalHistory()
+        val goals = goalsDeferred.await()
         if (goals.isEmpty() && quranSettings.startedOn != null) {
             graph.quranRepository.setDailyGoal(quranSettings.dailyGoal, quranSettings.startedOn!!)
         }
@@ -321,9 +368,16 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         val quranKey = quranDateKey(quranSettings, today, now)
-        val quranSnapshot = graph.quranRepository.snapshot(quranKey, quranSettings)
-        val sessions = graph.quranRepository.sessionsForDate(quranKey)
-        val markedRukus = graph.quranRepository.markedRukuKeys()
+        val quranSnapshotDeferred = async(Dispatchers.IO) { graph.quranRepository.snapshot(quranKey, quranSettings) }
+        val sessionsDeferred = async(Dispatchers.IO) { graph.quranRepository.sessionsForDate(quranKey) }
+        val markedRukusDeferred = async(Dispatchers.IO) { graph.quranRepository.markedRukuKeys() }
+
+        val history = historyDeferred.await()
+        val recent = recentDeferred.await()
+        val qada = qadaDeferred.await()
+        val quranSnapshot = quranSnapshotDeferred.await()
+        val sessions = sessionsDeferred.await()
+        val markedRukus = markedRukusDeferred.await()
 
         val maghrib = today.resolved[PrayerName.MAGHRIB]?.adhan
         val maghribPassed = maghrib != null && now.isAfter(maghrib)
@@ -346,6 +400,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             true
         }
 
+        val nowMs = now.toEpochMilli()
+        val countdownMs = today.next?.instant?.toEpochMilli()?.minus(nowMs)?.coerceAtLeast(0) ?: 0
+        _clockTick.value = ClockTick(nowMillis = nowMs, countdownMillis = countdownMs)
+
         _uiState.update {
             it.copy(
                 loading = false,
@@ -359,8 +417,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 quranSessionsToday = sessions,
                 markedRukuKeys = markedRukus,
                 hijri = hijri,
-                nowMillis = now.toEpochMilli(),
-                countdownMillis = today.next?.instant?.toEpochMilli()?.minus(now.toEpochMilli())?.coerceAtLeast(0) ?: 0,
+                nowMillis = nowMs,
+                countdownMillis = countdownMs,
                 exactAlarmAvailable = exactAlarmAvailable,
                 notificationsAllowed = notificationsAllowed,
                 adhanChannelEnabled = adhanChannel,
@@ -395,6 +453,30 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 reportError(area = "Action", message = msg, showBanner = false)
             } finally {
                 _uiState.update { it.copy(busy = false) }
+            }
+        }
+    }
+
+    /**
+     * Updates DataStore preferences directly without triggering full Room snapshots, 30-day history
+     * queries, or permission/alarm re-checks. The active `settingsRepository.settings` collector
+     * updates `uiState.settings` immediately.
+     */
+    private fun lightweightAction(
+        refreshWidgets: Boolean = false,
+        block: suspend () -> Unit
+    ) {
+        viewModelScope.launch(exceptionGuard) {
+            try {
+                withContext(Dispatchers.IO) { block() }
+                if (refreshWidgets) {
+                    refreshWidgetsSafely()
+                }
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (error: Exception) {
+                val msg = error.message?.takeIf { it.isNotBlank() } ?: "That preference could not be updated."
+                reportError(area = "Preferences", message = msg, showBanner = false)
             }
         }
     }
@@ -558,6 +640,102 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         postMessage("Reminder preferences saved.")
     }
 
+    fun buildMonthlyTimetable(
+        startDate: LocalDate = _uiState.value.today?.today ?: LocalDate.now(),
+        days: Int = 30
+    ): List<com.example.prayer.MonthlyTimetableDay> {
+        val current = _uiState.value
+        return com.example.prayer.MonthlyTimetableBuilder.build(
+            startDate = startDate,
+            days = days,
+            mosque = current.today?.mosque,
+            place = current.today?.place,
+            snapshot = current.snapshot,
+            settings = current.settings,
+            factory = graph.occurrenceFactory,
+            hijriProvider = hijriProvider
+        )
+    }
+
+    fun exportTimetableCsv(days: Int = 30): String {
+        val current = _uiState.value
+        val zone = current.today?.zone ?: java.time.ZoneId.systemDefault()
+        return com.example.prayer.MonthlyTimetableBuilder.formatCsvText(
+            days = buildMonthlyTimetable(days = days),
+            zone = zone
+        )
+    }
+
+    fun exportTimetableIcs(
+        days: Int = 30,
+        scope: com.example.prayer.IcsCalendarScope = com.example.prayer.IcsCalendarScope.ALL_PRAYERS_AND_JUMUAH
+    ): String {
+        val current = _uiState.value
+        val zone = current.today?.zone ?: java.time.ZoneId.systemDefault()
+        val placeTitle = current.today?.mosque?.name
+            ?: current.today?.place?.displayName
+            ?: "Namaz Times"
+        return com.example.prayer.IcsCalendarExporter.formatIcs(
+            days = buildMonthlyTimetable(days = days),
+            placeTitle = placeTitle,
+            zone = zone,
+            use24Hour = current.settings.use24HourClock,
+            scope = scope
+        )
+    }
+
+    suspend fun exportHistoryCsv(): String = withContext(Dispatchers.IO) {
+        val current = _uiState.value
+        val today = current.today?.today ?: LocalDate.now()
+        val zone = current.today?.zone ?: java.time.ZoneId.systemDefault()
+        val allHistory = graph.prayerHistoryRepository.historyBetween(today.minusYears(5), today.plusDays(1))
+        val qada = graph.prayerHistoryRepository.qadaRecords()
+        com.example.prayer.HistoryCsvExporter.formatCsv(
+            historyRecords = allHistory,
+            qadaRecords = qada,
+            zone = zone
+        )
+    }
+
+    fun importMosqueCsv(
+        mosqueId: String,
+        targetSchedule: MosqueSchedule?,
+        preview: com.example.prayer.CsvImportPreview,
+        confirmIqamahBeforeAdhan: Boolean = false
+    ) = action {
+        if (preview.isEmpty) {
+            reportError("CSV Import", "No valid prayer times were found in the imported CSV.")
+            return@action
+        }
+        val messages = mutableListOf<String>()
+        if (preview.entries.isNotEmpty()) {
+            val scheduleId = targetSchedule?.id ?: java.util.UUID.randomUUID().toString()
+            val schedule = targetSchedule ?: MosqueSchedule(
+                id = scheduleId,
+                mosqueId = mosqueId,
+                kind = com.example.domain.model.ScheduleKind.FIXED,
+                label = "CSV Timetable"
+            )
+            val result = graph.mosqueRepository.saveSchedule(
+                mosqueId = mosqueId,
+                schedule = schedule,
+                entries = preview.entries.map { it.copy(scheduleId = scheduleId) },
+                confirmIqamahBeforeAdhan = confirmIqamahBeforeAdhan
+            )
+            result.getOrElse { err ->
+                reportError("CSV Import", err.message ?: "Daily CSV entries could not be saved.")
+                return@action
+            }
+            messages += "${preview.entries.size} daily prayers"
+        }
+        if (preview.overrides.isNotEmpty()) {
+            graph.mosqueRepository.saveManualOverridesBatch(mosqueId, preview.overrides)
+            messages += "${preview.overrides.size} dated slot(s)"
+        }
+        graph.rebuildCoordinator.rebuild("CSV timetable imported")
+        postMessage("Imported ${messages.joinToString(" and ")}.")
+    }
+
     // ------------------------------------------------------------------ prayer history
 
     fun markPrayed(prayer: PrayerName, context: String, tags: String, note: String) = action {
@@ -668,7 +846,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun setQadaEnabled(enabled: Boolean) = action {
+    fun setQadaEnabled(enabled: Boolean) = lightweightAction {
         graph.settingsRepository.setQadaEnabled(enabled)
     }
 
@@ -803,31 +981,27 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         postMessage("Hijri display settings saved.")
     }
 
-    fun setThemeMode(mode: String) = action {
+    fun setThemeMode(mode: String) = lightweightAction(refreshWidgets = true) {
         graph.settingsRepository.setThemeMode(mode)
-        refreshWidgetsSafely()
     }
 
-    fun cycleThemeMode() = action {
+    fun cycleThemeMode() = lightweightAction(refreshWidgets = true) {
         val current = com.example.core.design.ThemeMode.fromPref(_uiState.value.settings.themeMode)
         val next = current.nextQuickToggle()
         graph.settingsRepository.setThemeMode(next.prefValue)
-        refreshWidgetsSafely()
         postMessage("Theme: ${next.label}")
     }
 
-    fun setScheduledDarkHours(startMinutes: Int, endMinutes: Int) = action {
+    fun setScheduledDarkHours(startMinutes: Int, endMinutes: Int) = lightweightAction(refreshWidgets = true) {
         graph.settingsRepository.setScheduledDarkHours(startMinutes, endMinutes)
-        refreshWidgetsSafely()
         postMessage("Scheduled dark hours updated.")
     }
 
-    fun setWarmNightTint(enabled: Boolean) = action {
+    fun setWarmNightTint(enabled: Boolean) = lightweightAction(refreshWidgets = true) {
         graph.settingsRepository.setWarmNightTint(enabled)
-        refreshWidgetsSafely()
     }
 
-    fun setCelestialBackdrop(enabled: Boolean) = action {
+    fun setCelestialBackdrop(enabled: Boolean) = lightweightAction {
         graph.settingsRepository.setCelestialBackdrop(enabled)
     }
 
@@ -851,62 +1025,73 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
-    fun setAnimationSetting(setting: com.example.core.design.AnimationSetting) = action {
+    fun setAnimationSetting(setting: com.example.core.design.AnimationSetting) = lightweightAction {
         graph.settingsRepository.setAnimationSetting(setting)
     }
 
-    fun setDynamicColor(enabled: Boolean) = action {
+    fun setDynamicColor(enabled: Boolean) = lightweightAction(refreshWidgets = true) {
         graph.settingsRepository.setDynamicColor(enabled)
-        refreshWidgetsSafely()
     }
 
-    fun setAccentPreset(preset: com.example.core.design.AccentPreset) = action {
+    fun setAccentPreset(preset: com.example.core.design.AccentPreset) = lightweightAction(refreshWidgets = true) {
         graph.settingsRepository.setAccentPreset(preset)
-        refreshWidgetsSafely()
     }
 
-    fun setHighContrastGlass(enabled: Boolean) = action {
+    fun setHighContrastGlass(enabled: Boolean) = lightweightAction(refreshWidgets = true) {
         graph.settingsRepository.setHighContrastGlass(enabled)
-        refreshWidgetsSafely()
     }
 
-    fun setTextScalePreset(preset: com.example.core.design.TextScalePreset) = action {
+    fun setTextScalePreset(preset: com.example.core.design.TextScalePreset) = lightweightAction {
         graph.settingsRepository.setTextScalePreset(preset)
     }
 
-    fun setHapticsEnabled(enabled: Boolean) = action {
+    fun setColorBlindSafeMarkers(enabled: Boolean) = lightweightAction {
+        graph.settingsRepository.setColorBlindSafeMarkers(enabled)
+        postMessage(
+            if (enabled) "Color-blind safe shape markers enabled on charts and calendars."
+            else "Color-blind safe shape markers turned off."
+        )
+    }
+
+    fun setQuickSettingsTileAction(tileAction: com.example.domain.model.QuickSettingsTileAction) =
+        lightweightAction(refreshWidgets = true) {
+            graph.settingsRepository.setQuickSettingsTileAction(tileAction)
+            postMessage("Quick Settings tile tap set to: ${tileAction.label}.")
+        }
+
+    fun setHapticsEnabled(enabled: Boolean) = lightweightAction {
         graph.settingsRepository.setHapticsEnabled(enabled)
     }
 
-    fun setSetupChecklistDismissed(dismissed: Boolean) = action {
+    fun setSetupChecklistDismissed(dismissed: Boolean) = lightweightAction {
         graph.settingsRepository.setSetupChecklistDismissed(dismissed)
     }
 
-    fun setSkyPhaseBackdropEnabled(enabled: Boolean) = action {
+    fun setSkyPhaseBackdropEnabled(enabled: Boolean) = lightweightAction {
         graph.settingsRepository.setSkyPhaseBackdropEnabled(enabled)
     }
 
-    fun setGlassDepthPreset(preset: com.example.core.design.GlassDepthPreset) = action {
+    fun setGlassDepthPreset(preset: com.example.core.design.GlassDepthPreset) = lightweightAction {
         graph.settingsRepository.setGlassDepthPreset(preset)
     }
 
-    fun setGeometricAccentsEnabled(enabled: Boolean) = action {
+    fun setGeometricAccentsEnabled(enabled: Boolean) = lightweightAction {
         graph.settingsRepository.setGeometricAccentsEnabled(enabled)
     }
 
-    fun setCompactPrayerRows(compact: Boolean) = action {
+    fun setCompactPrayerRows(compact: Boolean) = lightweightAction {
         graph.settingsRepository.setCompactPrayerRows(compact)
     }
 
-    fun setTodayToolsExpanded(expanded: Boolean) = action {
+    fun setTodayToolsExpanded(expanded: Boolean) = lightweightAction {
         graph.settingsRepository.setTodayToolsExpanded(expanded)
     }
 
-    fun setFastingModeEnabled(enabled: Boolean) = action {
+    fun setFastingModeEnabled(enabled: Boolean) = lightweightAction {
         graph.settingsRepository.setFastingModeEnabled(enabled)
     }
 
-    fun toggleFastingDate(dateIso: String) = action {
+    fun toggleFastingDate(dateIso: String) = lightweightAction {
         val updated = graph.settingsRepository.toggleFastingDate(dateIso)
         postMessage(
             if (updated.fastingDates.contains(dateIso)) "Fast logged for $dateIso."
@@ -914,21 +1099,48 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
-    fun toggleJumuahItem(dateIso: String, itemId: String) = action {
+    fun toggleJumuahItem(dateIso: String, itemId: String) = lightweightAction {
         graph.settingsRepository.toggleJumuahItem(dateIso, itemId)
     }
 
-    fun incrementAdhkar(dateIso: String, itemId: String, target: Int) = action {
+    fun incrementAdhkar(dateIso: String, itemId: String, target: Int) = lightweightAction {
         graph.settingsRepository.incrementAdhkar(dateIso, itemId, target)
     }
 
-    fun resetAdhkarDay(dateIso: String) = action {
+    fun resetAdhkarDay(dateIso: String) = lightweightAction {
         graph.settingsRepository.resetAdhkarDay(dateIso)
         postMessage("Today's Adhkar counters reset.")
     }
 
-    fun toggleStudiedAsma(number: Int) = action {
+    fun savePersonalDua(entry: com.example.domain.model.PersonalDuaEntry) = lightweightAction {
+        graph.settingsRepository.savePersonalDua(entry)
+        postMessage("Personal Du‘a saved.")
+    }
+
+    fun togglePersonalDuaFavorite(id: String) = lightweightAction {
+        graph.settingsRepository.togglePersonalDuaFavorite(id)
+    }
+
+    fun deletePersonalDua(id: String) = lightweightAction {
+        val prev = _uiState.value.settings.personalDuas.firstOrNull { it.id == id }
+        graph.settingsRepository.deletePersonalDua(id)
+        if (prev != null) {
+            postMessage(
+                message = "Personal Du‘a deleted.",
+                actionLabel = "Undo",
+                onUndo = { graph.settingsRepository.savePersonalDua(prev) }
+            )
+        } else {
+            postMessage("Personal Du‘a deleted.")
+        }
+    }
+
+    fun toggleStudiedAsma(number: Int) = lightweightAction {
         graph.settingsRepository.toggleStudiedAsma(number)
+    }
+
+    fun togglePinnedMoreRoute(route: String) = lightweightAction {
+        graph.settingsRepository.togglePinnedMoreRoute(route)
     }
 
     private suspend fun refreshWidgetsSafely() {
@@ -936,11 +1148,30 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         runCatching { com.example.core.notifications.NextPrayerTileService.requestUpdate(getApplication()) }
     }
 
-    fun incrementTasbih() = action {
-        graph.settingsRepository.incrementTasbih()
+    fun incrementTasbih() = lightweightAction {
+        val anchorDate = _uiState.value.today?.today ?: LocalDate.now()
+        graph.settingsRepository.incrementTasbih(anchorDate.toString())
     }
 
-    fun resetTasbih() = action {
+    fun incrementTasbihFromVolumeKey() {
+        if (!_uiState.value.settings.volumeKeyTasbihEnabled) return
+        val anchorDate = _uiState.value.today?.today ?: LocalDate.now()
+        viewModelScope.launch(exceptionGuard) {
+            withContext(Dispatchers.IO) {
+                graph.settingsRepository.incrementTasbih(anchorDate.toString())
+            }
+        }
+    }
+
+    fun setVolumeKeyTasbihEnabled(enabled: Boolean) = lightweightAction {
+        graph.settingsRepository.setVolumeKeyTasbihEnabled(enabled)
+        postMessage(
+            if (enabled) "Volume buttons will count dhikr while Tasbih is open."
+            else "Volume-button counting turned off."
+        )
+    }
+
+    fun resetTasbih() = lightweightAction {
         val prevCount = _uiState.value.settings.tasbihCount
         val prevRounds = _uiState.value.settings.tasbihRounds
         graph.settingsRepository.resetTasbih()
@@ -953,33 +1184,33 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun setTasbihTarget(target: Int) = action {
+    fun setTasbihTarget(target: Int) = lightweightAction {
         graph.settingsRepository.setTasbihTarget(target)
     }
 
-    fun setTasbihPhraseIndex(index: Int) = action {
+    fun setTasbihPhraseIndex(index: Int) = lightweightAction {
         graph.settingsRepository.setTasbihPhraseIndex(index)
     }
 
-    fun setTasbihHapticMode(mode: com.example.domain.model.TasbihHapticMode) = action {
+    fun setTasbihHapticMode(mode: com.example.domain.model.TasbihHapticMode) = lightweightAction {
         graph.settingsRepository.setTasbihHapticMode(mode)
     }
 
-    fun selectCustomTasbihPreset(presetId: String) = action {
+    fun selectCustomTasbihPreset(presetId: String) = lightweightAction {
         graph.settingsRepository.selectCustomTasbihPreset(presetId)
     }
 
-    fun saveCustomTasbihPreset(preset: com.example.domain.model.CustomTasbihPreset) = action {
+    fun saveCustomTasbihPreset(preset: com.example.domain.model.CustomTasbihPreset) = lightweightAction {
         graph.settingsRepository.saveCustomTasbihPreset(preset)
         postMessage("Custom dhikr preset saved.")
     }
 
-    fun deleteCustomTasbihPreset(presetId: String) = action {
+    fun deleteCustomTasbihPreset(presetId: String) = lightweightAction {
         graph.settingsRepository.deleteCustomTasbihPreset(presetId)
         postMessage("Custom dhikr preset deleted.")
     }
 
-    fun toggleBookmarkedRuku(rukuKey: String) = action {
+    fun toggleBookmarkedRuku(rukuKey: String) = lightweightAction {
         val updated = graph.settingsRepository.toggleBookmarkedRuku(rukuKey)
         postMessage(
             if (updated.bookmarkedRukuKeys.contains(rukuKey)) "Ruku bookmarked."
@@ -987,7 +1218,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
-    fun saveRukuNote(rukuKey: String, note: String) = action {
+    fun saveRukuNote(rukuKey: String, note: String) = lightweightAction {
         graph.settingsRepository.saveRukuNote(rukuKey, note)
         postMessage(if (note.isBlank()) "Reflection note removed." else "Reflection note saved.")
     }
@@ -1014,7 +1245,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         postMessage("Reminder sound preference saved.")
     }
 
-    fun setSpokenAnnouncements(enabled: Boolean) = action {
+    fun setSpokenAnnouncements(enabled: Boolean) = lightweightAction {
         graph.settingsRepository.setSpokenAnnouncements(enabled)
     }
 
@@ -1023,13 +1254,86 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         graph.rebuildCoordinator.rebuild("Friday reminder setting")
     }
 
+    fun setFridayModeHighlight(enabled: Boolean) = lightweightAction {
+        graph.settingsRepository.setFridayModeHighlight(enabled)
+        postMessage(if (enabled) "Friday Jumu'ah mode highlights enabled." else "Friday Jumu'ah mode highlights turned off.")
+    }
+
+    fun setTahajjudReminder(enabled: Boolean, minutesBeforeFajr: Int) = action {
+        graph.settingsRepository.setTahajjudReminder(enabled, minutesBeforeFajr)
+        val outcome = graph.rebuildCoordinator.rebuild("Tahajjud reminder updated")
+        postMessage(
+            if (enabled) {
+                val leadText = if (minutesBeforeFajr <= 0) "at the start of the last third of night"
+                else "$minutesBeforeFajr minutes before Fajr"
+                "Tahajjud reminder set ($leadText). ${outcome.message}"
+            } else {
+                "Last-Third-of-Night reminder turned off."
+            }
+        )
+    }
+
+    fun setAdhkarReminders(
+        morningEnabled: Boolean,
+        morningMinutesAfterFajr: Int,
+        eveningEnabled: Boolean,
+        eveningMinutesAfterAsr: Int
+    ) = action {
+        graph.settingsRepository.setAdhkarReminders(
+            morningEnabled = morningEnabled,
+            morningAfterFajrMinutes = morningMinutesAfterFajr,
+            eveningEnabled = eveningEnabled,
+            eveningAfterAsrMinutes = eveningMinutesAfterAsr
+        )
+        val outcome = graph.rebuildCoordinator.rebuild("Adhkar reminders updated")
+        postMessage("Adhkar reminder schedule updated. ${outcome.message}")
+    }
+
+    fun setFastingReminders(enabled: Boolean, suhoorMinutesBeforeFajr: Int) = action {
+        graph.settingsRepository.setFastingReminders(enabled, suhoorMinutesBeforeFajr)
+        val outcome = graph.rebuildCoordinator.rebuild("Fasting reminders updated")
+        postMessage(
+            if (enabled) "Suhoor ($suhoorMinutesBeforeFajr min before Fajr) & Iftar alerts updated. ${outcome.message}"
+            else "Suhoor & Iftar alerts turned off."
+        )
+    }
+
+    fun setZakatConfig(
+        standard: String,
+        goldPrice: String,
+        silverPrice: String,
+        fidyahCost: String
+    ) = lightweightAction {
+        graph.settingsRepository.setZakatConfig(standard, goldPrice, silverPrice, fidyahCost)
+        postMessage("Zakat & Fidyah rate assumptions saved locally.")
+    }
+
+    fun setWidgetDisplayOptions(showIqamah: Boolean, showHijri: Boolean) = lightweightAction(refreshWidgets = true) {
+        graph.settingsRepository.setWidgetDisplayOptions(showIqamah, showHijri)
+        postMessage("Widget display preferences updated.")
+    }
+
+    fun stopAudioPreview() {
+        audioPlayer.stop()
+        _uiState.update { it.copy(isAudioPreviewPlaying = false, audioPreviewLabel = null) }
+    }
+
     fun testReminderSound() {
+        if (audioPlayer.isPlaying.value) {
+            stopAudioPreview()
+            postMessage("Audio preview stopped.")
+            return
+        }
         val settings = _uiState.value.settings
         when (settings.reminderSoundMode) {
             ReminderSoundMode.CUSTOM_AUDIO -> {
                 val played = runCatching { audioPlayer.playCustomAudio(settings.customAdhanUri) }.getOrDefault(false)
-                if (!played) reportError("Audio", "Imported Adhan audio could not be played. Choose the audio file again.")
-                else postMessage("Playing your imported Adhan audio.")
+                if (!played) {
+                    reportError("Audio", "Imported Adhan audio could not be played. Choose the audio file again.")
+                } else {
+                    _uiState.update { it.copy(audioPreviewLabel = "Imported Adhan audio") }
+                    postMessage("Playing your imported Adhan audio.")
+                }
             }
             ReminderSoundMode.SILENT -> postMessage("Reminder sound is set to silent.")
             ReminderSoundMode.VIBRATE -> postMessage("Reminder sound is set to vibration only.")
@@ -1080,6 +1384,21 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         postMessage(outcome.message, isError = !outcome.succeeded)
     }
 
+    fun sendTestAlarm(delayMillis: Long = 5_000L) = action {
+        val result = graph.alarmScheduler.scheduleTestAlarm(delayMillis)
+        result.fold(
+            onSuccess = {
+                val secs = (delayMillis / 1000L).coerceAtLeast(1L)
+                recordDiagnostic("Alarm Test", "Test alert armed for ${secs}s from now.", isError = false)
+                postMessage("Test alert scheduled for $secs seconds from now.")
+            },
+            onFailure = { err ->
+                val reason = err.message ?: "Could not schedule a test alert."
+                reportError("Alarm Test", reason)
+            }
+        )
+    }
+
     fun runDiagnosticsSelfCheck() = action {
         refreshFromStorage()
         val s = _uiState.value
@@ -1102,6 +1421,40 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     suspend fun exportBackup(): String = withContext(Dispatchers.IO) {
         graph.backupRepository.exportJson()
+    }
+
+    fun setAutoBackupConfig(enabled: Boolean, intervalDays: Int) = lightweightAction {
+        graph.settingsRepository.setAutoBackupConfig(enabled, intervalDays)
+        postMessage(
+            if (enabled) "Auto-backup set to every $intervalDays day(s)."
+            else "Automatic local backups paused."
+        )
+    }
+
+    fun createAutoBackupNow(onDone: () -> Unit = {}) = action {
+        val meta = withContext(Dispatchers.IO) {
+            graph.autoBackupManager.createSnapshotNow(graph.backupRepository)
+        }
+        graph.settingsRepository.recordAutoBackup(meta.timestampMillis)
+        recordDiagnostic("Backup", "Saved snapshot ${meta.fileName}.", isError = false)
+        postMessage("Local snapshot saved (${meta.fileName}).")
+        onDone()
+    }
+
+    fun listAutoBackups(): List<com.example.data.repository.AutoBackupSnapshotMeta> =
+        graph.autoBackupManager.listSnapshots()
+
+    fun readAutoBackupSnapshot(fileName: String): String? =
+        graph.autoBackupManager.readSnapshot(fileName)
+
+    fun deleteAutoBackupSnapshot(fileName: String, onDone: () -> Unit = {}) {
+        viewModelScope.launch(exceptionGuard) {
+            val removed = withContext(Dispatchers.IO) { graph.autoBackupManager.deleteSnapshot(fileName) }
+            if (removed) {
+                postMessage("Deleted snapshot $fileName.")
+                onDone()
+            }
+        }
     }
 
     fun previewBackup(raw: String): BackupPreview = graph.backupRepository.preview(raw)
@@ -1234,4 +1587,25 @@ fun computePrayerLoggingStreak(
         cursor = cursor.minusDays(1)
     }
     return streak
+}
+
+/**
+ * Returns the 7-day window ending at [anchorDate] with the exact count (0..5) of explicitly
+ * logged obligatory prayers per date. Unmarked days always report 0.
+ */
+fun computeWeeklyPrayerCounts(
+    history: List<PrayerHistoryRecord>,
+    anchorDate: LocalDate = LocalDate.now()
+): List<Pair<LocalDate, Int>> {
+    val countsByDate = history
+        .groupBy { it.trackingDate }
+        .mapValues { (_, records) ->
+            records.mapTo(HashSet()) { it.prayer }
+                .count { it in PrayerName.obligatories }
+                .coerceIn(0, 5)
+        }
+    return (6 downTo 0).map { offset ->
+        val date = anchorDate.minusDays(offset.toLong())
+        date to (countsByDate[date] ?: 0)
+    }
 }

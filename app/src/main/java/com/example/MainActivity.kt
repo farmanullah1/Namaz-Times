@@ -5,6 +5,7 @@ import android.content.Intent
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -118,6 +119,19 @@ class MainActivity : ComponentActivity() {
         handleIntent(intent)
     }
 
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val handler = TasbihVolumeKeyDispatcher.handler
+        if (handler != null &&
+            (event.keyCode == KeyEvent.KEYCODE_VOLUME_UP || event.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN)
+        ) {
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                handler()
+            }
+            return true
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
     private fun handleIntent(intent: Intent?) {
         val destination = intent?.getStringExtra(EXTRA_DESTINATION) ?: return
         destinationRequests.value = "$destination#${System.currentTimeMillis()}"
@@ -128,5 +142,12 @@ class MainActivity : ComponentActivity() {
         const val DESTINATION_TODAY = "today"
         const val DESTINATION_QIBLA = "qibla"
         const val DESTINATION_QURAN = "quran"
+        const val DESTINATION_ADHKAR = "adhkar"
+        const val DESTINATION_ZAKAT = "zakat"
     }
+}
+
+object TasbihVolumeKeyDispatcher {
+    @Volatile
+    var handler: (() -> Unit)? = null
 }

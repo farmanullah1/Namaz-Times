@@ -66,4 +66,5 @@ class AppGraph(context: Context) {
     )
 
     val backupRepository = BackupRepository(appContext, database, settingsRepository)
+    val autoBackupManager = com.example.data.repository.AutoBackupManager(appContext)
 }

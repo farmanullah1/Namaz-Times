@@ -14,7 +14,13 @@ data class HijriCalendarDay(
     val gregorianDate: LocalDate,
     val isToday: Boolean,
     val isFriday: Boolean,
-    val isWhiteDay: Boolean
+    val isWhiteDay: Boolean,
+    val isMondayOrThursday: Boolean = false,
+    val isRamadan: Boolean = false,
+    val isArafah: Boolean = false,
+    val isAshura: Boolean = false,
+    val hasSunnahFast: Boolean = false,
+    val sunnahFastLabels: List<String> = emptyList()
 )
 
 data class HijriMonthGrid(
@@ -92,6 +98,28 @@ class HijriDateProvider {
         val days = (1..length).map { day ->
             val hijriDay = targetStart.with(ChronoField.DAY_OF_MONTH, day.toLong())
             val gDate = LocalDate.from(hijriDay).minusDays(settings.adjustmentDays.toLong())
+            val isWhiteDay = day in 13..15
+            val isMonThu = gDate.dayOfWeek == java.time.DayOfWeek.MONDAY ||
+                gDate.dayOfWeek == java.time.DayOfWeek.THURSDAY
+            val isRamadan = monthNumber == 9
+            val isArafah = monthNumber == 12 && day == 9
+            val isAshura = monthNumber == 1 && (day == 9 || day == 10)
+            val labels = buildList {
+                if (isArafah) add("Day of Arafah (9 Dhul-Hijjah)")
+                if (monthNumber == 1 && day == 9) add("Tasu'a (9 Muharram)")
+                if (monthNumber == 1 && day == 10) add("Day of Ashura (10 Muharram)")
+                if (isWhiteDay && !isRamadan) add("Ayyam al-Beed (White Day)")
+                if (isMonThu && !isRamadan) {
+                    add(
+                        if (gDate.dayOfWeek == java.time.DayOfWeek.MONDAY) {
+                            "Sunnah Monday Fast"
+                        } else {
+                            "Sunnah Thursday Fast"
+                        }
+                    )
+                }
+                if (isRamadan) add("Ramadan Fasting")
+            }
             HijriCalendarDay(
                 hijriDay = day,
                 hijriMonth = monthNumber,
@@ -99,7 +127,13 @@ class HijriDateProvider {
                 gregorianDate = gDate,
                 isToday = monthOffset == 0 && day == currentHijri.get(ChronoField.DAY_OF_MONTH),
                 isFriday = gDate.dayOfWeek == java.time.DayOfWeek.FRIDAY,
-                isWhiteDay = day in 13..15
+                isWhiteDay = isWhiteDay,
+                isMondayOrThursday = isMonThu,
+                isRamadan = isRamadan,
+                isArafah = isArafah,
+                isAshura = isAshura,
+                hasSunnahFast = !isRamadan && (isArafah || isAshura || isWhiteDay || isMonThu),
+                sunnahFastLabels = labels
             )
         }
 

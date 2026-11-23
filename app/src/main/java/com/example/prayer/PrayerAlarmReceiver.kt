@@ -11,7 +11,9 @@ import kotlinx.coroutines.launch
 
 class PrayerAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        val eventId = intent.getStringExtra(PrayerAlarmScheduler.EXTRA_EVENT_ID) ?: return
+        val isTestAlarm = intent.getBooleanExtra(PrayerAlarmScheduler.EXTRA_TEST_ALARM, false)
+        val eventId = intent.getStringExtra(PrayerAlarmScheduler.EXTRA_EVENT_ID)
+        if (!isTestAlarm && eventId == null) return
         val pendingResult = goAsync()
         val application = context.applicationContext as? NamazTimesApplication
         if (application == null) {
@@ -20,7 +22,11 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
         }
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                application.graph.prayerNotificationDispatcher.deliver(eventId)
+                if (isTestAlarm || eventId == PrayerAlarmScheduler.TEST_ALARM_EVENT_ID) {
+                    application.graph.prayerNotificationDispatcher.deliverTestAlert()
+                } else if (eventId != null) {
+                    application.graph.prayerNotificationDispatcher.deliver(eventId)
+                }
             } catch (error: Exception) {
                 Log.e("PrayerAlarmReceiver", "Alarm handling failed for $eventId", error)
             } finally {

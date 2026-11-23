@@ -16,8 +16,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -52,7 +53,8 @@ fun SoundSelectorSheet(
     onSetSoundMode: (ReminderSoundMode, String?) -> Unit,
     onSetSpokenAnnouncement: (Boolean) -> Unit,
     onTestSound: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    isPlaying: Boolean = false
 ) {
     val c = LocalAppColors.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -79,7 +81,7 @@ fun SoundSelectorSheet(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
-                    imageVector = Icons.Default.VolumeUp,
+                    imageVector = Icons.AutoMirrored.Filled.VolumeUp,
                     contentDescription = null,
                     tint = c.accent,
                     modifier = Modifier.size(26.dp)
@@ -149,9 +151,9 @@ fun SoundSelectorSheet(
             }
 
             SecondaryGlassButton(
-                text = "Play Sound Preview",
+                text = if (isPlaying) "Stop Audio Preview" else "Play Sound Preview",
                 onClick = onTestSound,
-                icon = Icons.Default.PlayArrow,
+                icon = if (isPlaying) Icons.Default.Stop else Icons.Default.PlayArrow,
                 modifier = Modifier.fillMaxWidth()
             )
 

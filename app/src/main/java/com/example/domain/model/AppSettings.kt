@@ -1,11 +1,13 @@
 package com.example.domain.model
 
+import androidx.compose.runtime.Immutable
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 
+@Immutable
 data class LastSelectionDecision(
     val timestampMillis: Long,
     val accuracyMeters: Float,
@@ -16,6 +18,46 @@ data class LastSelectionDecision(
     val confidence: String
 )
 
+@Immutable
+data class PersonalDuaEntry(
+    val id: String,
+    val title: String,
+    val arabic: String = "",
+    val notes: String = "",
+    val tag: String = "Personal",
+    val isFavorite: Boolean = false,
+    val updatedAtMillis: Long = 0L
+)
+
+enum class QuickSettingsTileAction(
+    val key: String,
+    val label: String,
+    val subtitle: String
+) {
+    TOGGLE_SILENCE(
+        key = "toggle_silence",
+        label = "Toggle Prayer Silence",
+        subtitle = "Switch prayer DND silencing on or off"
+    ),
+    MARK_PRAYED(
+        key = "mark_prayed",
+        label = "Mark Next Prayer Prayed",
+        subtitle = "Log active/next obligatory prayer in one tap"
+    ),
+    OPEN_TODAY(
+        key = "open_today",
+        label = "Open Today Screen",
+        subtitle = "Launch Namaz Times directly from Quick Settings"
+    );
+
+    companion object {
+        fun fromPref(value: String?): QuickSettingsTileAction =
+            entries.firstOrNull { it.key.equals(value, ignoreCase = true) || it.name == value }
+                ?: TOGGLE_SILENCE
+    }
+}
+
+@Immutable
 data class AppSettings(
     val onboardingComplete: Boolean = false,
     val themeMode: String = "system",
@@ -53,6 +95,9 @@ data class AppSettings(
     val tasbihHapticMode: TasbihHapticMode = TasbihHapticMode.EVERY_TAP,
     val customTasbihPresets: List<CustomTasbihPreset> = emptyList(),
     val selectedTasbihPresetId: String = "",
+    val volumeKeyTasbihEnabled: Boolean = false,
+    val tasbihDailyHistory: Map<String, Int> = emptyMap(),
+    val tasbihLifetimeCount: Int = 0,
 
     val bookmarkedRukuKeys: Set<String> = emptySet(),
     val rukuNotes: Map<String, String> = emptyMap(),
@@ -85,6 +130,15 @@ data class AppSettings(
     val customAdhanUri: String? = null,
     val spokenAnnouncementEnabled: Boolean = false,
     val fridayRemindersEnabled: Boolean = true,
+    val fridayModeHighlightEnabled: Boolean = true,
+    val tahajjudReminderEnabled: Boolean = false,
+    val tahajjudMinutesBeforeFajr: Int = 0,
+    val morningAdhkarReminderEnabled: Boolean = false,
+    val morningAdhkarMinutesAfterFajr: Int = 20,
+    val eveningAdhkarReminderEnabled: Boolean = false,
+    val eveningAdhkarMinutesAfterAsr: Int = 15,
+    val fastingRemindersEnabled: Boolean = false,
+    val suhoorMinutesBeforeFajr: Int = 30,
     val lastSuccessfulRebuildMillis: Long? = null,
     val lastRebuildReason: String = "",
     val lastRebuildSucceeded: Boolean = true,
@@ -97,10 +151,35 @@ data class AppSettings(
     val dndRestoreAtMillis: Long? = null,
 
     val quran: QuranSettings = QuranSettings(),
-    val qadaEnabled: Boolean = false
+    val qadaEnabled: Boolean = false,
+    val pinnedMoreRoutes: Set<String> = DEFAULT_PINNED_MORE_ROUTES,
+
+    val zakatNisabStandard: String = "GOLD",
+    val zakatGoldPricePerGram: String = "",
+    val zakatSilverPricePerGram: String = "",
+    val fidyahMealCost: String = "",
+
+    val widgetShowIqamah: Boolean = true,
+    val widgetShowHijri: Boolean = true,
+
+    val autoBackupEnabled: Boolean = true,
+    val autoBackupIntervalDays: Int = 3,
+    val lastAutoBackupMillis: Long? = null,
+
+    val personalDuas: List<PersonalDuaEntry> = emptyList(),
+    val quickSettingsTileAction: QuickSettingsTileAction = QuickSettingsTileAction.TOGGLE_SILENCE,
+    val colorBlindSafeMarkers: Boolean = true
 ) {
     val temporaryActiveAt: (Instant) -> Boolean = { now ->
         temporaryMosqueId != null && temporaryExpiresAtMillis != null && temporaryExpiresAtMillis > now.toEpochMilli()
+    }
+
+    companion object {
+        val DEFAULT_PINNED_MORE_ROUTES = setOf(
+            "detail/adhkar",
+            "detail/tasbih",
+            "detail/history"
+        )
     }
 }
 

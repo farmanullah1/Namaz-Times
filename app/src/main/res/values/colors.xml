@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="launcher_background">#F5B700</color>
+    <color name="launcher_background">#0D4E38</color>
     <color name="splash_background">#F7F5EF</color>
-    <color name="splash_background_dark">#0B0B0D</color>
-    <color name="brand_teal">#F5B700</color>
+    <color name="splash_background_dark">#070C0A</color>
+    <color name="brand_teal">#0D4E38</color>
 </resources>

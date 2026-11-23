@@ -41,9 +41,14 @@ class CompassSensorManager(context: Context) : SensorEventListener {
     private var declinationDegrees = 0f
     private var started = false
 
-    private var gravity: FloatArray? = null
-    private var geomagnetic: FloatArray? = null
+    private val gravity = FloatArray(3)
+    private val geomagnetic = FloatArray(3)
+    private val rotationMatrix = FloatArray(9)
+    private val orientation = FloatArray(3)
+    private var hasGravity = false
+    private var hasGeomagnetic = false
     private var smoothed: Float? = null
+    private var lastPublishedHeading: Float? = null
     private var smoothedPitch: Float? = null
     private var smoothedRoll: Float? = null
 
@@ -87,26 +92,28 @@ class CompassSensorManager(context: Context) : SensorEventListener {
         val sensorEvent = event ?: return
         when (sensorEvent.sensor.type) {
             Sensor.TYPE_ROTATION_VECTOR -> {
-                val rotationMatrix = FloatArray(9)
                 SensorManager.getRotationMatrixFromVector(rotationMatrix, sensorEvent.values)
-                publish(rotationMatrix)
+                publish()
+                return
             }
-            Sensor.TYPE_ACCELEROMETER -> gravity = sensorEvent.values.clone()
-            Sensor.TYPE_MAGNETIC_FIELD -> geomagnetic = sensorEvent.values.clone()
+            Sensor.TYPE_ACCELEROMETER -> {
+                val len = minOf(3, sensorEvent.values.size)
+                System.arraycopy(sensorEvent.values, 0, gravity, 0, len)
+                hasGravity = true
+            }
+            Sensor.TYPE_MAGNETIC_FIELD -> {
+                val len = minOf(3, sensorEvent.values.size)
+                System.arraycopy(sensorEvent.values, 0, geomagnetic, 0, len)
+                hasGeomagnetic = true
+            }
             else -> return
         }
-        if (sensorEvent.sensor.type != Sensor.TYPE_ROTATION_VECTOR) {
-            val gravityValues = gravity ?: return
-            val magneticValues = geomagnetic ?: return
-            val rotationMatrix = FloatArray(9)
-            if (SensorManager.getRotationMatrix(rotationMatrix, null, gravityValues, magneticValues)) {
-                publish(rotationMatrix)
-            }
+        if (hasGravity && hasGeomagnetic && SensorManager.getRotationMatrix(rotationMatrix, null, gravity, geomagnetic)) {
+            publish()
         }
     }
 
-    private fun publish(rotationMatrix: FloatArray) {
-        val orientation = FloatArray(3)
+    private fun publish() {
         SensorManager.getOrientation(rotationMatrix, orientation)
         var degrees = Math.toDegrees(orientation[0].toDouble()).toFloat()
         degrees = (degrees + 360f) % 360f
@@ -122,7 +129,11 @@ class CompassSensorManager(context: Context) : SensorEventListener {
             if (abs(delta) > 45f) trueHeading else (previous + delta * 0.18f + 360f) % 360f
         }
         smoothed = next
-        _headingDegrees.value = next
+        val prevPublished = lastPublishedHeading
+        if (prevPublished == null || angularDelta(next, prevPublished) >= HEADING_DEADBAND_DEGREES) {
+            lastPublishedHeading = next
+            _headingDegrees.value = next
+        }
 
         val rawPitch = Math.toDegrees(orientation[1].toDouble()).toFloat()
         val rawRoll = Math.toDegrees(orientation[2].toDouble()).toFloat()
@@ -130,8 +141,23 @@ class CompassSensorManager(context: Context) : SensorEventListener {
         val nextRoll = smoothedRoll?.let { it + (rawRoll - it) * 0.22f } ?: rawRoll
         smoothedPitch = nextPitch
         smoothedRoll = nextRoll
-        _pitchDegrees.value = nextPitch
-        _rollDegrees.value = nextRoll
+        if (abs(_pitchDegrees.value - nextPitch) >= TILT_DEADBAND_DEGREES) {
+            _pitchDegrees.value = nextPitch
+        }
+        if (abs(_rollDegrees.value - nextRoll) >= TILT_DEADBAND_DEGREES) {
+            _rollDegrees.value = nextRoll
+        }
+    }
+
+    private fun angularDelta(a: Float, b: Float): Float {
+        var diff = abs(a - b) % 360f
+        if (diff > 180f) diff = 360f - diff
+        return diff
+    }
+
+    companion object {
+        const val HEADING_DEADBAND_DEGREES = 0.25f
+        const val TILT_DEADBAND_DEGREES = 0.35f
     }
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {

@@ -32,6 +32,12 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import androidx.test.core.app.ApplicationProvider
+import com.example.data.repository.SettingsRepository
+import com.example.ui.components.SoundSelectorSheet
+import com.example.ui.computeWeeklyPrayerCounts
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertNotNull
 import java.time.Instant
 import java.time.LocalDate
 
@@ -184,5 +190,81 @@ class DarkModeAndValidationTest {
         )
         assertEquals(R.drawable.widget_bg_amoled, palette.backgroundRes)
         assertTrue(palette.primaryColor != 0)
+    }
+
+    @Test
+    fun computeWeeklyPrayerCounts_countsExactLoggedPrayersOver7DaysWithoutAssumingUnmarkedDays() {
+        val anchor = LocalDate.of(2026, 5, 10)
+        val history = listOf(
+            historyRecord(anchor, PrayerName.FAJR),
+            historyRecord(anchor, PrayerName.DHUHR),
+            historyRecord(anchor.minusDays(2), PrayerName.ASR),
+            historyRecord(anchor.minusDays(6), PrayerName.MAGHRIB),
+            historyRecord(anchor.minusDays(6), PrayerName.ISHA),
+            // Out of 7-day window -> ignored
+            historyRecord(anchor.minusDays(7), PrayerName.FAJR)
+        )
+
+        val weekly = computeWeeklyPrayerCounts(history, anchorDate = anchor)
+        assertEquals(7, weekly.size)
+        // Sorted chronological oldest -> today
+        assertEquals(anchor.minusDays(6), weekly.first().first)
+        assertEquals(2, weekly.first().second)
+        assertEquals(0, weekly[1].second)
+        assertEquals(1, weekly[4].second)
+        assertEquals(anchor, weekly.last().first)
+        assertEquals(2, weekly.last().second)
+    }
+
+    @Test
+    fun settingsRepository_persistsPinnedMoreRoutesAndDefaultsOldBackups() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val repo = SettingsRepository(context)
+
+        // Old backup JSON without pinnedMoreRoutes falls back cleanly to default shortcuts
+        val legacyJson = """{"version":1,"themeMode":"DARK"}"""
+        assertTrue(repo.applyEncoded(legacyJson))
+        assertEquals(AppSettings.DEFAULT_PINNED_MORE_ROUTES, repo.current().pinnedMoreRoutes)
+
+        // Toggling updates and persists round-trip via encode/applyEncoded
+        val afterToggle = repo.togglePinnedMoreRoute("detail/quran")
+        assertTrue(afterToggle.pinnedMoreRoutes.contains("detail/quran"))
+        val encoded = repo.encode(afterToggle)
+        repo.save(AppSettings())
+        assertTrue(repo.applyEncoded(encoded))
+        assertTrue(repo.current().pinnedMoreRoutes.contains("detail/quran"))
+    }
+
+    @Test
+    fun soundSelectorSheet_showsPlayThenStopWhenPlaying() {
+        var playing by mutableStateOf(false)
+        composeRule.setContent {
+            AppTheme(mode = ThemeMode.DARK, animationSetting = AnimationSetting.OFF) {
+                SoundSelectorSheet(
+                    settings = AppSettings(),
+                    onSetSoundMode = { _, _ -> },
+                    onSetSpokenAnnouncement = {},
+                    onTestSound = {},
+                    onDismiss = {},
+                    isPlaying = playing
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Play Sound Preview").assertExists()
+
+        playing = true
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Stop Audio Preview").assertExists()
+    }
+
+    @Test
+    fun heroAndLauncherResources_loadCleanly() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        assertNotNull(context.getDrawable(R.drawable.img_launcher_emblem))
+        assertNotNull(context.getDrawable(R.drawable.img_today_hero))
+        assertNotNull(context.getDrawable(R.drawable.img_quran_hero))
+        assertNotNull(context.getDrawable(R.mipmap.ic_launcher))
+        assertNotNull(context.getDrawable(R.mipmap.ic_launcher_round))
     }
 }

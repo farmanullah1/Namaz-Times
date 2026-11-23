@@ -1,5 +1,6 @@
 package com.example.domain.model
 
+import androidx.compose.runtime.Immutable
 import java.time.Instant
 import java.time.LocalDate
 
@@ -23,7 +24,12 @@ enum class PrayerEventType {
     PRE_ADHAN,
     PRE_IQAMAH,
     KHUTBAH,
-    JUMUAH
+    JUMUAH,
+    TAHAJJUD,
+    SUHOOR,
+    IFTAR,
+    ADHKAR_MORNING,
+    ADHKAR_EVENING
 }
 
 /** Where a displayed time came from. Every UI surface must label it. */
@@ -34,6 +40,7 @@ enum class TimeSource(val label: String) {
     TRAVEL_CALCULATED("Calculated — Travel mode")
 }
 
+@Immutable
 data class CalculatedTimes(
     val fajr: Instant,
     val sunrise: Instant,
@@ -44,6 +51,7 @@ data class CalculatedTimes(
 )
 
 /** A single resolved reminder/display occurrence, always bound to an explicit source. */
+@Immutable
 data class PrayerOccurrence(
     val id: String,
     val prayer: PrayerName,
@@ -58,6 +66,7 @@ data class PrayerOccurrence(
     val offsetMinutes: Int = 0
 )
 
+@Immutable
 data class ResolvedPrayerTime(
     val prayer: PrayerName,
     val adhan: Instant?,
@@ -67,6 +76,7 @@ data class ResolvedPrayerTime(
     val note: String = ""
 )
 
+@Immutable
 data class NextPrayerInfo(
     val occurrence: PrayerOccurrence,
     val prayer: PrayerName,

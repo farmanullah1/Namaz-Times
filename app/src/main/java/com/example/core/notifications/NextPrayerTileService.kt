@@ -46,23 +46,64 @@ class NextPrayerTileService : TileService() {
             val app = application as? NamazTimesApplication ?: return@launch
             val graph = app.graph
             val settings = graph.settingsRepository.current()
-            if (graph.silenceManager.hasPolicyAccess()) {
-                val restored = graph.silenceManager.restoreNow()
-                if (!restored) {
-                    val toggled = !settings.prayerSilenceEnabled
-                    graph.settingsRepository.setSilenceSettings(toggled, settings.prayerSilenceMinutes)
+            when (settings.quickSettingsTileAction) {
+                com.example.domain.model.QuickSettingsTileAction.TOGGLE_SILENCE -> {
+                    if (graph.silenceManager.hasPolicyAccess()) {
+                        val restored = graph.silenceManager.restoreNow()
+                        if (!restored) {
+                            val toggled = !settings.prayerSilenceEnabled
+                            graph.settingsRepository.setSilenceSettings(toggled, settings.prayerSilenceMinutes)
+                        }
+                        runCatching { com.example.widgets.WidgetUpdateCoordinator(applicationContext).refreshAll() }
+                        refreshTileState()
+                    } else {
+                        launchToday()
+                    }
                 }
-                refreshTileState()
-            } else {
-                val launchIntent = Intent(this@NextPrayerTileService, MainActivity::class.java).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    putExtra(MainActivity.EXTRA_DESTINATION, MainActivity.DESTINATION_TODAY)
+                com.example.domain.model.QuickSettingsTileAction.MARK_PRAYED -> {
+                    val snapshot = graph.mosqueRepository.snapshot()
+                    val now = Instant.now()
+                    val today = graph.prayerScheduleService.buildToday(settings, snapshot, now)
+                    val targetPrayer = com.example.domain.model.PrayerName.obligatories.lastOrNull { p ->
+                        val adhan = today.resolved[p]?.adhan
+                        adhan != null && !adhan.isAfter(now)
+                    } ?: today.next?.prayer
+                    if (targetPrayer != null) {
+                        val existing = graph.prayerHistoryRepository.historyForDate(today.today)
+                        if (existing.none { it.prayer == targetPrayer }) {
+                            val occ = today.occurrences.firstOrNull {
+                                it.prayer == targetPrayer && it.eventType == com.example.domain.model.PrayerEventType.ADHAN
+                            }
+                            graph.prayerHistoryRepository.markPrayed(
+                                prayer = targetPrayer,
+                                trackingDate = today.today,
+                                occurrence = occ,
+                                mosqueId = today.mosque?.id,
+                                placeId = today.place?.id,
+                                context = if (today.mosque != null) "Mosque" else "Home",
+                                tags = "Quick Settings Tile",
+                                note = "Logged from Quick Settings"
+                            )
+                        }
+                        runCatching { com.example.widgets.WidgetUpdateCoordinator(applicationContext).refreshAll() }
+                    }
+                    refreshTileState()
                 }
-                runCatching {
-                    @Suppress("DEPRECATION")
-                    startActivityAndCollapse(launchIntent)
+                com.example.domain.model.QuickSettingsTileAction.OPEN_TODAY -> {
+                    launchToday()
                 }
             }
+        }
+    }
+
+    private fun launchToday() {
+        val launchIntent = Intent(this@NextPrayerTileService, MainActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            putExtra(MainActivity.EXTRA_DESTINATION, MainActivity.DESTINATION_TODAY)
+        }
+        runCatching {
+            @Suppress("DEPRECATION")
+            startActivityAndCollapse(launchIntent)
         }
     }
 
@@ -72,23 +113,53 @@ class NextPrayerTileService : TileService() {
         val graph = app.graph
         val settings = graph.settingsRepository.current()
         val snapshot = graph.mosqueRepository.snapshot()
-        val today = graph.prayerScheduleService.buildToday(settings, snapshot, Instant.now())
+        val now = Instant.now()
+        val today = graph.prayerScheduleService.buildToday(settings, snapshot, now)
         val next = today.next
         val timeText = next?.instant?.let { formatClock(it, today.zone, settings.use24HourClock) } ?: "Open"
 
+        val currentPrayer = com.example.domain.model.PrayerName.obligatories.lastOrNull { p ->
+            val adhan = today.resolved[p]?.adhan
+            adhan != null && !adhan.isAfter(now)
+        } ?: next?.prayer
+        val todayHistory = runCatching { graph.prayerHistoryRepository.historyForDate(today.today) }
+            .getOrDefault(emptyList())
+        val alreadyLoggedCurrent = currentPrayer != null && todayHistory.any { it.prayer == currentPrayer }
+
         tile.label = next?.let { "${it.prayer.title} · $timeText" } ?: "Namaz Times"
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val silenceStatus = when {
-                settings.dndSilencedAtMillis != null -> "Prayer silence active"
-                settings.prayerSilenceEnabled -> "Auto silence on · Tap to toggle"
-                else -> today.mosque?.name ?: "Calculated · Tap to open"
+            val countdownPrefix = next?.let {
+                val mins = ((it.instant.toEpochMilli() - now.toEpochMilli()) / 60_000L).coerceAtLeast(0L)
+                val h = mins / 60L
+                val m = mins % 60L
+                when {
+                    it.isTomorrow -> "Tomorrow"
+                    h > 0 -> "in ${h}h ${m}m"
+                    else -> "in ${m}m"
+                }
             }
-            tile.subtitle = silenceStatus
+            val actionHint = when (settings.quickSettingsTileAction) {
+                com.example.domain.model.QuickSettingsTileAction.TOGGLE_SILENCE -> when {
+                    settings.dndSilencedAtMillis != null -> "Prayer silence active"
+                    settings.prayerSilenceEnabled -> "Auto silence on"
+                    else -> today.mosque?.name ?: "Calculated"
+                }
+                com.example.domain.model.QuickSettingsTileAction.MARK_PRAYED -> when {
+                    currentPrayer == null -> "Tap to log"
+                    alreadyLoggedCurrent -> "✓ ${currentPrayer.title} logged"
+                    else -> "Tap to log ${currentPrayer.title}"
+                }
+                com.example.domain.model.QuickSettingsTileAction.OPEN_TODAY -> "Tap to open Today"
+            }
+            tile.subtitle = listOfNotNull(countdownPrefix, actionHint).joinToString(" · ")
         }
-        tile.state = if (settings.dndSilencedAtMillis != null || settings.prayerSilenceEnabled) {
-            Tile.STATE_ACTIVE
-        } else {
-            Tile.STATE_INACTIVE
+        tile.state = when (settings.quickSettingsTileAction) {
+            com.example.domain.model.QuickSettingsTileAction.TOGGLE_SILENCE ->
+                if (settings.dndSilencedAtMillis != null || settings.prayerSilenceEnabled) Tile.STATE_ACTIVE
+                else Tile.STATE_INACTIVE
+            com.example.domain.model.QuickSettingsTileAction.MARK_PRAYED ->
+                if (alreadyLoggedCurrent) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
+            com.example.domain.model.QuickSettingsTileAction.OPEN_TODAY -> Tile.STATE_INACTIVE
         }
         tile.updateTile()
     }

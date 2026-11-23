@@ -31,6 +31,7 @@ class NotificationActionReceiver : BroadcastReceiver() {
                 when (intent.action) {
                     ACTION_MARK_PRAYED -> markPrayed(application, intent, context)
                     ACTION_SNOOZE -> snooze(application, intent, context)
+                    ACTION_RESTORE_SILENCE -> application.graph.silenceManager.restoreNow()
                 }
             } catch (error: Exception) {
                 Log.e(TAG, "Notification action failed", error)
@@ -47,6 +48,7 @@ class NotificationActionReceiver : BroadcastReceiver() {
         val occurrence = occurrenceId?.let { application.graph.database.prayerDao().occurrenceById(it) }
         val mosqueId = intent.getStringExtra(EXTRA_MOSQUE_ID)
 
+        val contextLabel = if (occurrenceId == null) "Marked from widget" else "Marked from notification"
         application.graph.prayerHistoryRepository.markPrayed(
             prayer = prayer,
             trackingDate = date,
@@ -66,7 +68,7 @@ class NotificationActionReceiver : BroadcastReceiver() {
             },
             mosqueId = mosqueId,
             placeId = null,
-            context = "Marked from notification",
+            context = contextLabel,
             tags = "",
             note = ""
         )
@@ -75,7 +77,8 @@ class NotificationActionReceiver : BroadcastReceiver() {
             NotificationManagerCompat.from(context)
                 .cancel(PrayerAlarmScheduler.stableRequestCode("notification|$it"))
         }
-        application.graph.rebuildCoordinator.rebuild("Prayer marked from notification")
+        application.graph.rebuildCoordinator.rebuild("Prayer marked from quick action")
+        runCatching { com.example.widgets.WidgetUpdateCoordinator(context).refreshAll() }
     }
 
     private suspend fun snooze(application: NamazTimesApplication, intent: Intent, context: Context) {
@@ -119,6 +122,7 @@ class NotificationActionReceiver : BroadcastReceiver() {
     companion object {
         const val ACTION_MARK_PRAYED = "com.example.namaztimes.MARK_PRAYED"
         const val ACTION_SNOOZE = "com.example.namaztimes.SNOOZE"
+        const val ACTION_RESTORE_SILENCE = "com.example.namaztimes.RESTORE_SILENCE"
         const val EXTRA_OCCURRENCE_ID = "occurrence_id"
         const val EXTRA_PRAYER = "prayer"
         const val EXTRA_TRACKING_DATE = "tracking_date"

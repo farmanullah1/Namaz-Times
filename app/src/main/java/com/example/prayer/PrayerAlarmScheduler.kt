@@ -92,6 +92,35 @@ class PrayerAlarmScheduler(private val context: Context) {
         }
     }
 
+    fun scheduleTestAlarm(delayMillis: Long = 5_000L): Result<Long> {
+        val manager = alarmManager ?: return Result.failure(IllegalStateException("AlarmManager unavailable"))
+        val triggerAtMillis = System.currentTimeMillis() + delayMillis.coerceAtLeast(1_000L)
+        val intent = Intent(context, PrayerAlarmReceiver::class.java).apply {
+            action = ACTION_PRAYER_ALARM
+            data = Uri.parse("$SCHEME://test-alarm")
+            putExtra(EXTRA_EVENT_ID, TEST_ALARM_EVENT_ID)
+            putExtra(EXTRA_TEST_ALARM, true)
+        }
+        val pendingIntent = PendingIntent.getBroadcast(
+            context,
+            TEST_ALARM_REQUEST_CODE,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        ) ?: return Result.failure(IllegalStateException("Could not create test alarm PendingIntent"))
+        return try {
+            if (canUseExactAlarms()) {
+                manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pendingIntent)
+            } else {
+                manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pendingIntent)
+            }
+            Result.success(triggerAtMillis)
+        } catch (error: SecurityException) {
+            Result.failure(error)
+        } catch (error: RuntimeException) {
+            Result.failure(error)
+        }
+    }
+
     private fun buildPendingIntent(eventId: String, requestCode: Int): PendingIntent? {
         val intent = Intent(context, PrayerAlarmReceiver::class.java).apply {
             action = ACTION_PRAYER_ALARM
@@ -111,7 +140,10 @@ class PrayerAlarmScheduler(private val context: Context) {
         const val ACTION_SILENCE_RESTORE = "com.example.namaztimes.SILENCE_RESTORE"
         const val SCHEME = "namaz-times"
         const val EXTRA_EVENT_ID = "event_id"
+        const val EXTRA_TEST_ALARM = "is_test_alarm"
+        const val TEST_ALARM_EVENT_ID = "diagnostic_test_alarm"
         const val SILENCE_RESTORE_REQUEST_CODE = 990_001
+        const val TEST_ALARM_REQUEST_CODE = 990_002
 
         /**
          * Deterministic 31-bit request code derived from the stable event key. Collisions are

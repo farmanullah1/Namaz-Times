@@ -22,26 +22,30 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.WarningAmber
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.SnackbarData
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextFieldColors
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -64,6 +68,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 
 /** Scale-down press feedback used by every tappable glass element. */
 fun Modifier.pressScale(source: MutableInteractionSource, pressedScale: Float = 0.96f): Modifier = composed {
@@ -589,20 +595,80 @@ fun GlassAlertDialog(
     icon: @Composable (() -> Unit)? = null
 ) {
     val c = LocalAppColors.current
-    AlertDialog(
+    Dialog(
         onDismissRequest = onDismissRequest,
-        icon = icon,
-        title = title,
-        text = text,
-        confirmButton = confirmButton,
-        dismissButton = dismissButton,
-        shape = RoundedCornerShape(24.dp),
-        containerColor = c.glassSurfaceStrong,
-        iconContentColor = c.accent,
-        titleContentColor = c.textPrimary,
-        textContentColor = c.textSecondary,
-        tonalElevation = 8.dp
-    )
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp, vertical = 24.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Surface(
+                modifier = Modifier.widthIn(min = 280.dp, max = 520.dp),
+                shape = RoundedCornerShape(24.dp),
+                color = c.glassSurfaceStrong,
+                contentColor = c.textPrimary,
+                border = BorderStroke(1.dp, c.glassBorder),
+                tonalElevation = 8.dp,
+                shadowElevation = 12.dp
+            ) {
+                Column(
+                    modifier = Modifier.padding(24.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    if (icon != null) {
+                        CompositionLocalProvider(LocalContentColor provides c.accent) {
+                            Box(
+                                modifier = Modifier.fillMaxWidth(),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                icon()
+                            }
+                        }
+                    }
+                    CompositionLocalProvider(LocalContentColor provides c.textPrimary) {
+                        ProvideTextStyle(MaterialTheme.typography.headlineSmall) {
+                            Box(modifier = Modifier.fillMaxWidth()) {
+                                title()
+                            }
+                        }
+                    }
+                    if (text != null) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f, fill = false)
+                        ) {
+                            CompositionLocalProvider(LocalContentColor provides c.textSecondary) {
+                                ProvideTextStyle(MaterialTheme.typography.bodyMedium) {
+                                    text()
+                                }
+                            }
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (dismissButton != null) {
+                            CompositionLocalProvider(LocalContentColor provides c.textSecondary) {
+                                dismissButton()
+                            }
+                        }
+                        CompositionLocalProvider(LocalContentColor provides c.accent) {
+                            confirmButton()
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable

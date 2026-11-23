@@ -40,9 +40,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CompassCalibration
+import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.RotateRight
 import androidx.compose.material.icons.outlined.Mosque
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -56,8 +56,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -101,6 +103,8 @@ import com.example.core.time.formatClock
 import com.example.domain.model.GeoMath
 import com.example.navigation.LocalContentPadding
 import com.example.navigation.PermissionActions
+import com.example.qibla.CelestialBearingCalculator
+import com.example.qibla.CelestialSnapshot
 import com.example.qibla.CompassAccuracy
 import com.example.qibla.CompassSensorManager
 import com.example.qibla.QiblaCalculator
@@ -163,17 +167,41 @@ fun QiblaScreen(
         runCatching { QiblaCalculator.distanceToKaabaKm(latitude, longitude) }.getOrNull()
     } else null
 
-    val difference = bearing?.let { QiblaCalculator.angularDifference(it, heading.toDouble()) }
-    val isAligned = difference != null && difference <= 3.0 && sensorAvailable
-    val isLevel = sensorAvailable && abs(pitchDegrees) <= 4.5f && abs(rollDegrees) <= 4.5f
+    val epochMinute by produceState(System.currentTimeMillis() / 60_000L) {
+        while (true) {
+            delay(30_000L)
+            value = System.currentTimeMillis() / 60_000L
+        }
+    }
+    var showCelestialMarkers by remember { mutableStateOf(true) }
+    val celestial = remember(latitude, longitude, bearing, epochMinute) {
+        if (latitude != null && longitude != null && bearing != null) {
+            CelestialBearingCalculator.snapshot(
+                latitude = latitude,
+                longitude = longitude,
+                qiblaBearing = bearing,
+                instant = Instant.ofEpochMilli(epochMinute * 60_000L)
+            )
+        } else {
+            null
+        }
+    }
 
-    var wasAligned by remember { mutableStateOf(false) }
-    LaunchedEffect(isAligned) {
-        if (isAligned && !wasAligned && state.settings.hapticsEnabled) {
+    val difference = bearing?.let { QiblaCalculator.angularDifference(it, heading.toDouble()) }
+    var alignedLocked by remember { mutableStateOf(false) }
+    LaunchedEffect(difference, sensorAvailable) {
+        val nextLocked = when {
+            !sensorAvailable || difference == null -> false
+            alignedLocked -> difference <= 6.0
+            else -> difference <= 3.0
+        }
+        if (nextLocked && !alignedLocked && state.settings.hapticsEnabled) {
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
         }
-        wasAligned = isAligned
+        alignedLocked = nextLocked
     }
+    val isAligned = alignedLocked
+    val isLevel = sensorAvailable && abs(pitchDegrees) <= 4.5f && abs(rollDegrees) <= 4.5f
 
     var wasLevel by remember { mutableStateOf(false) }
     LaunchedEffect(isLevel) {
@@ -287,7 +315,7 @@ fun QiblaScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(
-                                    imageVector = if (isAligned) Icons.Default.CheckCircle else Icons.Default.RotateRight,
+                                    imageVector = if (isAligned) Icons.Default.CheckCircle else Icons.Default.Explore,
                                     contentDescription = null,
                                     tint = if (isAligned) c.success else c.accent,
                                     modifier = Modifier.size(22.dp)
@@ -333,7 +361,9 @@ fun QiblaScreen(
                         hasSensor = sensorAvailable,
                         isAligned = isAligned,
                         isLevel = isLevel,
-                        dialHeight = 290.dp
+                        dialHeight = 290.dp,
+                        celestial = celestial,
+                        showCelestialMarkers = showCelestialMarkers
                     )
 
                     Row(
@@ -509,6 +539,16 @@ fun QiblaScreen(
                 )
             }
             item { CompassHeroCard() }
+            celestial?.let { snap ->
+                item {
+                    CelestialQiblaCard(
+                        snapshot = snap,
+                        showMarkers = showCelestialMarkers,
+                        onToggleMarkers = { showCelestialMarkers = !showCelestialMarkers },
+                        lowSensorTrust = !sensorAvailable || accuracy == CompassAccuracy.LOW
+                    )
+                }
+            }
             item { CoordinatesAndCalibrationSection() }
         }
     } else {
@@ -536,6 +576,14 @@ fun QiblaScreen(
                     subtitle = "Direction to the Kaaba"
                 )
                 CompassHeroCard()
+                celestial?.let { snap ->
+                    CelestialQiblaCard(
+                        snapshot = snap,
+                        showMarkers = showCelestialMarkers,
+                        onToggleMarkers = { showCelestialMarkers = !showCelestialMarkers },
+                        lowSensorTrust = !sensorAvailable || accuracy == CompassAccuracy.LOW
+                    )
+                }
             }
             Column(
                 modifier = Modifier
@@ -607,7 +655,9 @@ fun QiblaScreen(
                         hasSensor = sensorAvailable,
                         isAligned = isAligned,
                         isLevel = isLevel,
-                        dialHeight = 360.dp
+                        dialHeight = 360.dp,
+                        celestial = celestial,
+                        showCelestialMarkers = showCelestialMarkers
                     )
 
                     GlassCard(strong = true, modifier = Modifier.fillMaxWidth()) {
@@ -685,6 +735,116 @@ private fun CalibrationGuidanceCard(accuracy: CompassAccuracy) {
 }
 
 @Composable
+private fun CelestialQiblaCard(
+    snapshot: CelestialSnapshot,
+    showMarkers: Boolean,
+    onToggleMarkers: () -> Unit,
+    lowSensorTrust: Boolean
+) {
+    val c = LocalAppColors.current
+    FrostedCard(modifier = Modifier.testTag("qibla_celestial_card")) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        "Sun & Moon sky reference",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = c.textPrimary
+                    )
+                    Text(
+                        "Astronomical azimuth fallback when indoor metal distorts the compass",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = c.textSecondary
+                    )
+                }
+                GlassChip(
+                    label = if (showMarkers) "On dial" else "Hidden",
+                    selected = showMarkers,
+                    onClick = onToggleMarkers
+                )
+            }
+            if (lowSensorTrust) {
+                InfoBanner(
+                    "Compass signal is weak or absent — look toward the Sun or Moon below and apply the turn cue to face Qibla.",
+                    isWarning = true
+                )
+            }
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = c.glassSurfaceStrong,
+                border = BorderStroke(1.dp, c.glassBorder),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            "☀ Sun · ${snapshot.sun.azimuthDegrees.roundToInt()}°",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = c.accent
+                        )
+                        Text(
+                            snapshot.sun.horizonLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (snapshot.sun.isAboveHorizon) c.success else c.textSecondary
+                        )
+                    }
+                    Text(
+                        snapshot.sun.directionalCue,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = c.textPrimary
+                    )
+                }
+            }
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = c.glassSurfaceStrong,
+                border = BorderStroke(1.dp, c.glassBorder),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            "☽ Moon · ${snapshot.moon.azimuthDegrees.roundToInt()}°",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = c.textPrimary
+                        )
+                        Text(
+                            snapshot.moon.horizonLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (snapshot.moon.isAboveHorizon) c.success else c.textSecondary
+                        )
+                    }
+                    Text(
+                        snapshot.moon.directionalCue,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = c.textPrimary
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun QiblaCompassCanvas(
     bearing: Double,
     heading: Double,
@@ -693,7 +853,9 @@ private fun QiblaCompassCanvas(
     hasSensor: Boolean,
     isAligned: Boolean,
     isLevel: Boolean,
-    dialHeight: Dp = 290.dp
+    dialHeight: Dp = 290.dp,
+    celestial: CelestialSnapshot? = null,
+    showCelestialMarkers: Boolean = true
 ) {
     val c = LocalAppColors.current
     val motion = LocalMotion.current
@@ -801,6 +963,32 @@ private fun QiblaCompassCanvas(
                             center.y - labelRadius + yAdjust,
                             cardinalPaint
                         )
+                    }
+                }
+                if (showCelestialMarkers && celestial != null) {
+                    val markerRadius = radius * 0.91f
+                    cardinalPaint.textSize = 14.dp.toPx()
+                    if (celestial.sun.isAboveHorizon) {
+                        rotate(degrees = celestial.sun.azimuthDegrees.toFloat(), pivot = center) {
+                            cardinalPaint.color = c.accent.toArgb()
+                            drawContext.canvas.nativeCanvas.drawText(
+                                "☀",
+                                center.x,
+                                center.y - markerRadius + 4.dp.toPx(),
+                                cardinalPaint
+                            )
+                        }
+                    }
+                    if (celestial.moon.isAboveHorizon) {
+                        rotate(degrees = celestial.moon.azimuthDegrees.toFloat(), pivot = center) {
+                            cardinalPaint.color = c.textPrimary.toArgb()
+                            drawContext.canvas.nativeCanvas.drawText(
+                                "☽",
+                                center.x,
+                                center.y - markerRadius + 4.dp.toPx(),
+                                cardinalPaint
+                            )
+                        }
                     }
                 }
             }

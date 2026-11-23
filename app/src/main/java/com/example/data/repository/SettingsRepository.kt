@@ -18,6 +18,8 @@ import com.example.domain.model.LastLocation
 import com.example.domain.model.LastSelectionDecision
 import com.example.domain.model.LocationMode
 import com.example.domain.model.PerPrayerAdjustments
+import com.example.domain.model.PersonalDuaEntry
+import com.example.domain.model.QuickSettingsTileAction
 import com.example.domain.model.QuranResetRule
 import com.example.domain.model.QuranSettings
 import com.example.domain.model.ReminderSoundMode
@@ -166,21 +168,40 @@ class SettingsRepository(private val context: Context) {
         s.copy(studiedAsmaNumbers = updated)
     }
 
-    suspend fun incrementTasbih(): Pair<AppSettings, Boolean> {
+    suspend fun incrementTasbih(dateIso: String = java.time.LocalDate.now().toString()): Pair<AppSettings, Boolean> {
         var reachedTargetNow = false
         val updated = update { s ->
             val target = s.tasbihTarget
+            val dailyPrev = s.tasbihDailyHistory[dateIso] ?: 0
+            val updatedHistory = (s.tasbihDailyHistory + (dateIso to (dailyPrev + 1)))
+                .entries
+                .sortedByDescending { it.key }
+                .take(30)
+                .associate { it.key to it.value }
+            val nextLifetime = s.tasbihLifetimeCount + 1
             if (target > 0 && s.tasbihCount >= target) {
                 reachedTargetNow = false
-                s.copy(tasbihCount = 1, tasbihRounds = s.tasbihRounds + 1)
+                s.copy(
+                    tasbihCount = 1,
+                    tasbihRounds = s.tasbihRounds + 1,
+                    tasbihDailyHistory = updatedHistory,
+                    tasbihLifetimeCount = nextLifetime
+                )
             } else {
                 val next = s.tasbihCount + 1
                 reachedTargetNow = target > 0 && next == target
-                s.copy(tasbihCount = next)
+                s.copy(
+                    tasbihCount = next,
+                    tasbihDailyHistory = updatedHistory,
+                    tasbihLifetimeCount = nextLifetime
+                )
             }
         }
         return updated to reachedTargetNow
     }
+
+    suspend fun setVolumeKeyTasbihEnabled(enabled: Boolean) =
+        update { it.copy(volumeKeyTasbihEnabled = enabled) }
 
     suspend fun resetTasbih() = update { it.copy(tasbihCount = 0, tasbihRounds = 0) }
 
@@ -323,9 +344,110 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setFridayReminders(enabled: Boolean) = update { it.copy(fridayRemindersEnabled = enabled) }
 
+    suspend fun setFridayModeHighlight(enabled: Boolean) = update { it.copy(fridayModeHighlightEnabled = enabled) }
+
+    suspend fun setTahajjudReminder(enabled: Boolean, minutesBeforeFajr: Int) = update {
+        it.copy(
+            tahajjudReminderEnabled = enabled,
+            tahajjudMinutesBeforeFajr = minutesBeforeFajr.coerceIn(0, 120)
+        )
+    }
+
+    suspend fun setAdhkarReminders(
+        morningEnabled: Boolean,
+        morningAfterFajrMinutes: Int,
+        eveningEnabled: Boolean,
+        eveningAfterAsrMinutes: Int
+    ) = update {
+        it.copy(
+            morningAdhkarReminderEnabled = morningEnabled,
+            morningAdhkarMinutesAfterFajr = morningAfterFajrMinutes.coerceIn(0, 120),
+            eveningAdhkarReminderEnabled = eveningEnabled,
+            eveningAdhkarMinutesAfterAsr = eveningAfterAsrMinutes.coerceIn(0, 120)
+        )
+    }
+
+    suspend fun setFastingReminders(
+        enabled: Boolean,
+        suhoorMinutesBeforeFajr: Int
+    ) = update {
+        it.copy(
+            fastingRemindersEnabled = enabled,
+            suhoorMinutesBeforeFajr = suhoorMinutesBeforeFajr.coerceIn(5, 120)
+        )
+    }
+
+    suspend fun setZakatConfig(
+        nisabStandard: String,
+        goldPricePerGram: String,
+        silverPricePerGram: String,
+        fidyahMealCost: String
+    ) = update {
+        it.copy(
+            zakatNisabStandard = nisabStandard,
+            zakatGoldPricePerGram = goldPricePerGram.trim(),
+            zakatSilverPricePerGram = silverPricePerGram.trim(),
+            fidyahMealCost = fidyahMealCost.trim()
+        )
+    }
+
+    suspend fun setWidgetDisplayOptions(showIqamah: Boolean, showHijri: Boolean) = update {
+        it.copy(widgetShowIqamah = showIqamah, widgetShowHijri = showHijri)
+    }
+
+    suspend fun setAutoBackupConfig(enabled: Boolean, intervalDays: Int) = update {
+        it.copy(
+            autoBackupEnabled = enabled,
+            autoBackupIntervalDays = intervalDays.coerceIn(1, 30)
+        )
+    }
+
+    suspend fun recordAutoBackup(timestampMillis: Long) = update {
+        it.copy(lastAutoBackupMillis = timestampMillis)
+    }
+
+    suspend fun savePersonalDua(entry: PersonalDuaEntry) = update { s ->
+        val existingIdx = s.personalDuas.indexOfFirst { it.id == entry.id }
+        val updatedList = if (existingIdx >= 0) {
+            s.personalDuas.toMutableList().apply { set(existingIdx, entry) }
+        } else {
+            listOf(entry) + s.personalDuas
+        }
+        s.copy(personalDuas = updatedList)
+    }
+
+    suspend fun togglePersonalDuaFavorite(id: String) = update { s ->
+        s.copy(
+            personalDuas = s.personalDuas.map { dua ->
+                if (dua.id == id) dua.copy(isFavorite = !dua.isFavorite) else dua
+            }
+        )
+    }
+
+    suspend fun deletePersonalDua(id: String) = update { s ->
+        s.copy(personalDuas = s.personalDuas.filterNot { it.id == id })
+    }
+
+    suspend fun setQuickSettingsTileAction(action: QuickSettingsTileAction) = update {
+        it.copy(quickSettingsTileAction = action)
+    }
+
+    suspend fun setColorBlindSafeMarkers(enabled: Boolean) = update {
+        it.copy(colorBlindSafeMarkers = enabled)
+    }
+
     suspend fun setQuranSettings(settings: QuranSettings) = update { it.copy(quran = settings) }
 
     suspend fun setQadaEnabled(enabled: Boolean) = update { it.copy(qadaEnabled = enabled) }
+
+    suspend fun togglePinnedMoreRoute(route: String) = update { s ->
+        val updated = if (s.pinnedMoreRoutes.contains(route)) {
+            s.pinnedMoreRoutes - route
+        } else {
+            s.pinnedMoreRoutes + route
+        }
+        s.copy(pinnedMoreRoutes = updated)
+    }
 
     suspend fun setSilenceSettings(enabled: Boolean, minutes: Int) = update {
         it.copy(prayerSilenceEnabled = enabled, prayerSilenceMinutes = minutes.coerceIn(1, 60))
@@ -408,6 +530,11 @@ class SettingsRepository(private val context: Context) {
         put("tasbihRounds", settings.tasbihRounds)
         put("tasbihHapticMode", settings.tasbihHapticMode.key)
         put("selectedTasbihPresetId", settings.selectedTasbihPresetId)
+        put("volumeKeyTasbihEnabled", settings.volumeKeyTasbihEnabled)
+        put("tasbihLifetimeCount", settings.tasbihLifetimeCount)
+        put("tasbihDailyHistory", JSONObject().apply {
+            settings.tasbihDailyHistory.forEach { (k, v) -> put(k, v) }
+        })
         put("customTasbihPresets", JSONArray().apply {
             settings.customTasbihPresets.forEach { preset ->
                 put(JSONObject().apply {
@@ -473,6 +600,15 @@ class SettingsRepository(private val context: Context) {
         putNullable("customAdhanUri", settings.customAdhanUri)
         put("spokenAnnouncementEnabled", settings.spokenAnnouncementEnabled)
         put("fridayRemindersEnabled", settings.fridayRemindersEnabled)
+        put("fridayModeHighlightEnabled", settings.fridayModeHighlightEnabled)
+        put("tahajjudReminderEnabled", settings.tahajjudReminderEnabled)
+        put("tahajjudMinutesBeforeFajr", settings.tahajjudMinutesBeforeFajr)
+        put("morningAdhkarReminderEnabled", settings.morningAdhkarReminderEnabled)
+        put("morningAdhkarMinutesAfterFajr", settings.morningAdhkarMinutesAfterFajr)
+        put("eveningAdhkarReminderEnabled", settings.eveningAdhkarReminderEnabled)
+        put("eveningAdhkarMinutesAfterAsr", settings.eveningAdhkarMinutesAfterAsr)
+        put("fastingRemindersEnabled", settings.fastingRemindersEnabled)
+        put("suhoorMinutesBeforeFajr", settings.suhoorMinutesBeforeFajr)
         putNullable("lastSuccessfulRebuildMillis", settings.lastSuccessfulRebuildMillis)
         put("lastRebuildReason", settings.lastRebuildReason)
         put("lastRebuildSucceeded", settings.lastRebuildSucceeded)
@@ -484,6 +620,31 @@ class SettingsRepository(private val context: Context) {
         putNullable("dndRestoreAtMillis", settings.dndRestoreAtMillis)
         put("quran", quranToJson(settings.quran))
         put("qadaEnabled", settings.qadaEnabled)
+        put("pinnedMoreRoutes", JSONArray(settings.pinnedMoreRoutes.toList()))
+        put("zakatNisabStandard", settings.zakatNisabStandard)
+        put("zakatGoldPricePerGram", settings.zakatGoldPricePerGram)
+        put("zakatSilverPricePerGram", settings.zakatSilverPricePerGram)
+        put("fidyahMealCost", settings.fidyahMealCost)
+        put("widgetShowIqamah", settings.widgetShowIqamah)
+        put("widgetShowHijri", settings.widgetShowHijri)
+        put("autoBackupEnabled", settings.autoBackupEnabled)
+        put("autoBackupIntervalDays", settings.autoBackupIntervalDays)
+        putNullable("lastAutoBackupMillis", settings.lastAutoBackupMillis)
+        put("quickSettingsTileAction", settings.quickSettingsTileAction.key)
+        put("colorBlindSafeMarkers", settings.colorBlindSafeMarkers)
+        put("personalDuas", JSONArray().apply {
+            settings.personalDuas.forEach { dua ->
+                put(JSONObject().apply {
+                    put("id", dua.id)
+                    put("title", dua.title)
+                    put("arabic", dua.arabic)
+                    put("notes", dua.notes)
+                    put("tag", dua.tag)
+                    put("isFavorite", dua.isFavorite)
+                    put("updatedAtMillis", dua.updatedAtMillis)
+                })
+            }
+        })
     }
 
     private fun parse(raw: String?): AppSettings {
@@ -527,6 +688,9 @@ class SettingsRepository(private val context: Context) {
                 tasbihHapticMode = TasbihHapticMode.fromPref(json.optString("tasbihHapticMode")),
                 customTasbihPresets = parseCustomTasbihPresets(json.optJSONArray("customTasbihPresets")),
                 selectedTasbihPresetId = json.optString("selectedTasbihPresetId", ""),
+                volumeKeyTasbihEnabled = json.optBoolean("volumeKeyTasbihEnabled", false),
+                tasbihDailyHistory = json.optIntMap("tasbihDailyHistory"),
+                tasbihLifetimeCount = json.optInt("tasbihLifetimeCount", 0).coerceAtLeast(0),
                 bookmarkedRukuKeys = json.optStringSet("bookmarkedRukuKeys"),
                 rukuNotes = json.optStringMap("rukuNotes"),
                 calculation = parseCalculation(calcJson),
@@ -573,6 +737,15 @@ class SettingsRepository(private val context: Context) {
                 customAdhanUri = json.optStringOrNull("customAdhanUri"),
                 spokenAnnouncementEnabled = json.optBoolean("spokenAnnouncementEnabled", false),
                 fridayRemindersEnabled = json.optBoolean("fridayRemindersEnabled", true),
+                fridayModeHighlightEnabled = json.optBoolean("fridayModeHighlightEnabled", true),
+                tahajjudReminderEnabled = json.optBoolean("tahajjudReminderEnabled", false),
+                tahajjudMinutesBeforeFajr = json.optInt("tahajjudMinutesBeforeFajr", 0).coerceIn(0, 120),
+                morningAdhkarReminderEnabled = json.optBoolean("morningAdhkarReminderEnabled", false),
+                morningAdhkarMinutesAfterFajr = json.optInt("morningAdhkarMinutesAfterFajr", 20).coerceIn(0, 120),
+                eveningAdhkarReminderEnabled = json.optBoolean("eveningAdhkarReminderEnabled", false),
+                eveningAdhkarMinutesAfterAsr = json.optInt("eveningAdhkarMinutesAfterAsr", 15).coerceIn(0, 120),
+                fastingRemindersEnabled = json.optBoolean("fastingRemindersEnabled", false),
+                suhoorMinutesBeforeFajr = json.optInt("suhoorMinutesBeforeFajr", 30).coerceIn(5, 120),
                 lastSuccessfulRebuildMillis = json.optLongOrNull("lastSuccessfulRebuildMillis"),
                 lastRebuildReason = json.optString("lastRebuildReason", ""),
                 lastRebuildSucceeded = json.optBoolean("lastRebuildSucceeded", true),
@@ -583,7 +756,24 @@ class SettingsRepository(private val context: Context) {
                 dndSilencedAtMillis = json.optLongOrNull("dndSilencedAtMillis"),
                 dndRestoreAtMillis = json.optLongOrNull("dndRestoreAtMillis"),
                 quran = parseQuran(quranJson),
-                qadaEnabled = json.optBoolean("qadaEnabled", false)
+                qadaEnabled = json.optBoolean("qadaEnabled", false),
+                pinnedMoreRoutes = if (json.has("pinnedMoreRoutes")) {
+                    json.optStringSet("pinnedMoreRoutes")
+                } else {
+                    AppSettings.DEFAULT_PINNED_MORE_ROUTES
+                },
+                zakatNisabStandard = json.optString("zakatNisabStandard", "GOLD"),
+                zakatGoldPricePerGram = json.optString("zakatGoldPricePerGram", ""),
+                zakatSilverPricePerGram = json.optString("zakatSilverPricePerGram", ""),
+                fidyahMealCost = json.optString("fidyahMealCost", ""),
+                widgetShowIqamah = json.optBoolean("widgetShowIqamah", true),
+                widgetShowHijri = json.optBoolean("widgetShowHijri", true),
+                autoBackupEnabled = json.optBoolean("autoBackupEnabled", true),
+                autoBackupIntervalDays = json.optInt("autoBackupIntervalDays", 3).coerceIn(1, 30),
+                lastAutoBackupMillis = json.optLongOrNull("lastAutoBackupMillis"),
+                quickSettingsTileAction = QuickSettingsTileAction.fromPref(json.optString("quickSettingsTileAction")),
+                colorBlindSafeMarkers = json.optBoolean("colorBlindSafeMarkers", true),
+                personalDuas = parsePersonalDuas(json.optJSONArray("personalDuas"))
             )
         } catch (error: org.json.JSONException) {
             // Keep the app usable with safe defaults rather than crashing on a damaged preference blob.
@@ -669,6 +859,27 @@ class SettingsRepository(private val context: Context) {
                         transliteration = item.optString("transliteration", "Custom Dhikr"),
                         meaning = item.optString("meaning", ""),
                         target = item.optInt("target", 33).coerceIn(0, 10_000)
+                    )
+                )
+            }
+        }
+    }
+
+    private fun parsePersonalDuas(array: JSONArray?): List<PersonalDuaEntry> {
+        if (array == null) return emptyList()
+        return buildList {
+            for (i in 0 until array.length()) {
+                val item = array.optJSONObject(i) ?: continue
+                val id = item.optString("id").ifBlank { continue }
+                add(
+                    PersonalDuaEntry(
+                        id = id,
+                        title = item.optString("title", "Personal Dua"),
+                        arabic = item.optString("arabic", ""),
+                        notes = item.optString("notes", ""),
+                        tag = item.optString("tag", "Personal"),
+                        isFavorite = item.optBoolean("isFavorite", false),
+                        updatedAtMillis = item.optLong("updatedAtMillis", 0L)
                     )
                 )
             }

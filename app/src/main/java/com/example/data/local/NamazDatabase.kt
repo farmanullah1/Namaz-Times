@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import com.example.data.local.dao.MosqueDao
 import com.example.data.local.dao.PlaceDao
 import com.example.data.local.dao.PrayerDao
@@ -44,7 +46,7 @@ import com.example.data.local.entity.ScheduleEntryEntity
         QuranSessionEntity::class,
         QuranGoalEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class NamazDatabase : RoomDatabase() {
@@ -57,12 +59,23 @@ abstract class NamazDatabase : RoomDatabase() {
         @Volatile
         private var INSTANCE: NamazDatabase? = null
 
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_prayer_history_mosqueId ON prayer_history(mosqueId)")
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_prayer_history_trackingDate_completedAtMillis " +
+                        "ON prayer_history(trackingDate, completedAtMillis)"
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_qada_records_performedDate ON qada_records(performedDate)")
+            }
+        }
+
         fun get(context: Context): NamazDatabase = INSTANCE ?: synchronized(this) {
             INSTANCE ?: Room.databaseBuilder(
                 context.applicationContext,
                 NamazDatabase::class.java,
                 "namaz_times.db"
-            ).build().also { INSTANCE = it }
+            ).addMigrations(MIGRATION_1_2).build().also { INSTANCE = it }
         }
     }
 }

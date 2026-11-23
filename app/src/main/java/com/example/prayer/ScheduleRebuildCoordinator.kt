@@ -89,7 +89,7 @@ class ScheduleRebuildCoordinator(
             .associateBy { it.prayer }
 
         val desiredOccurrences = mutableListOf<PrayerOccurrenceEntity>()
-        builds.forEach { build ->
+        builds.forEachIndexed { index, build ->
             build.occurrences.forEach { occurrence ->
                 val preference = occurrence.mosqueId?.let { reminderPrefs[occurrence.prayer] }
                 val allowed = when (occurrence.eventType) {
@@ -112,6 +112,68 @@ class ScheduleRebuildCoordinator(
                 mosque = mosque,
                 output = desiredOccurrences
             )
+
+            if (settings.tahajjudReminderEnabled) {
+                addTahajjudReminder(
+                    build = build,
+                    nextBuild = builds.getOrNull(index + 1),
+                    mosque = mosque,
+                    place = place,
+                    leadMinutes = settings.tahajjudMinutesBeforeFajr,
+                    now = now,
+                    output = desiredOccurrences
+                )
+            }
+
+            if (settings.morningAdhkarReminderEnabled) {
+                addFixedOffsetReminder(
+                    build = build,
+                    anchorPrayer = PrayerName.FAJR,
+                    eventType = PrayerEventType.ADHKAR_MORNING,
+                    offsetMinutes = settings.morningAdhkarMinutesAfterFajr,
+                    mosque = mosque,
+                    place = place,
+                    now = now,
+                    output = desiredOccurrences
+                )
+            }
+
+            if (settings.eveningAdhkarReminderEnabled) {
+                addFixedOffsetReminder(
+                    build = build,
+                    anchorPrayer = PrayerName.ASR,
+                    eventType = PrayerEventType.ADHKAR_EVENING,
+                    offsetMinutes = settings.eveningAdhkarMinutesAfterAsr,
+                    mosque = mosque,
+                    place = place,
+                    now = now,
+                    output = desiredOccurrences
+                )
+            }
+
+            if (settings.fastingRemindersEnabled && (settings.fastingModeEnabled || build.date.toString() in settings.fastingDates)) {
+                addFixedOffsetReminder(
+                    build = build,
+                    anchorPrayer = PrayerName.FAJR,
+                    eventType = PrayerEventType.SUHOOR,
+                    offsetMinutes = -settings.suhoorMinutesBeforeFajr,
+                    displayOffsetMinutes = settings.suhoorMinutesBeforeFajr,
+                    mosque = mosque,
+                    place = place,
+                    now = now,
+                    output = desiredOccurrences
+                )
+                addFixedOffsetReminder(
+                    build = build,
+                    anchorPrayer = PrayerName.MAGHRIB,
+                    eventType = PrayerEventType.IFTAR,
+                    offsetMinutes = 0,
+                    mosque = mosque,
+                    place = place,
+                    now = now,
+                    output = desiredOccurrences
+                )
+            }
         }
 
         // Occurrences are a derived cache; history and logs are separate and unaffected.
@@ -234,6 +296,92 @@ class ScheduleRebuildCoordinator(
                     }
                 }
             }
+    }
+
+    private fun addTahajjudReminder(
+        build: PrayerOccurrenceFactory.DayBuild,
+        nextBuild: PrayerOccurrenceFactory.DayBuild?,
+        mosque: MosqueProfile?,
+        place: com.example.domain.model.SavedPlace?,
+        leadMinutes: Int,
+        now: Instant,
+        output: MutableList<PrayerOccurrenceEntity>
+    ) {
+        val maghrib = build.resolved[PrayerName.MAGHRIB]?.adhan
+        val fajr = build.resolved[PrayerName.FAJR]?.adhan
+        val nextFajr = nextBuild?.resolved?.get(PrayerName.FAJR)?.adhan
+        val windows = com.example.domain.model.SunnahWindows.calculate(
+            maghrib = maghrib,
+            fajr = fajr,
+            nextFajr = nextFajr,
+            sunrise = build.sunrise,
+            dhuhr = build.resolved[PrayerName.DHUHR]?.adhan,
+            now = now
+        )
+        val nightStart = windows.tahajjudStart ?: return
+        val nightEnd = windows.tahajjudEnd ?: return
+        val trigger = if (leadMinutes > 0) {
+            nightEnd.minusSeconds(leadMinutes * 60L).let { target ->
+                if (target.isBefore(nightStart)) nightStart else target
+            }
+        } else {
+            nightStart
+        }
+        if (!trigger.isAfter(now)) return
+        val localDate = trigger.atZone(build.zone).toLocalDate()
+        output += PrayerOccurrenceEntity(
+            id = "tahajjud|${localDate}|${mosque?.id ?: "calc"}|$leadMinutes",
+            prayer = PrayerName.FAJR.name,
+            eventType = PrayerEventType.TAHAJJUD.name,
+            instantMillis = trigger.toEpochMilli(),
+            localDate = localDate.toString(),
+            mosqueId = mosque?.id,
+            placeId = place?.id,
+            source = if (mosque != null) {
+                com.example.domain.model.TimeSource.MOSQUE_TIMETABLE.name
+            } else {
+                com.example.domain.model.TimeSource.CALCULATED.name
+            },
+            scheduleRevision = mosque?.scheduleRevision ?: 0L,
+            isEnabled = true,
+            offsetMinutes = leadMinutes,
+            deliveredAtMillis = null
+        )
+    }
+
+    private fun addFixedOffsetReminder(
+        build: PrayerOccurrenceFactory.DayBuild,
+        anchorPrayer: PrayerName,
+        eventType: PrayerEventType,
+        offsetMinutes: Int,
+        displayOffsetMinutes: Int = offsetMinutes,
+        mosque: MosqueProfile?,
+        place: com.example.domain.model.SavedPlace?,
+        now: Instant,
+        output: MutableList<PrayerOccurrenceEntity>
+    ) {
+        val anchorInstant = build.resolved[anchorPrayer]?.adhan ?: return
+        val trigger = anchorInstant.plusSeconds(offsetMinutes * 60L)
+        if (!trigger.isAfter(now)) return
+        val localDate = trigger.atZone(build.zone).toLocalDate()
+        output += PrayerOccurrenceEntity(
+            id = "${eventType.name.lowercase()}|$localDate|${mosque?.id ?: "calc"}|$displayOffsetMinutes",
+            prayer = anchorPrayer.name,
+            eventType = eventType.name,
+            instantMillis = trigger.toEpochMilli(),
+            localDate = localDate.toString(),
+            mosqueId = mosque?.id,
+            placeId = place?.id,
+            source = if (mosque != null) {
+                com.example.domain.model.TimeSource.MOSQUE_TIMETABLE.name
+            } else {
+                com.example.domain.model.TimeSource.CALCULATED.name
+            },
+            scheduleRevision = mosque?.scheduleRevision ?: 0L,
+            isEnabled = true,
+            offsetMinutes = displayOffsetMinutes,
+            deliveredAtMillis = null
+        )
     }
 
     private fun preOccurrence(

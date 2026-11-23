@@ -2,9 +2,12 @@ package com.example.navigation
 
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.fillMaxSize
@@ -43,6 +46,7 @@ import com.example.ui.screens.QuranScreen
 import com.example.ui.screens.ReliabilityScreen
 import com.example.ui.screens.TasbihScreen
 import com.example.ui.screens.TodayScreen
+import com.example.ui.screens.ZakatScreen
 import kotlinx.coroutines.flow.StateFlow
 
 fun navigateToTab(navController: NavHostController, destination: AppDestination) {
@@ -77,6 +81,8 @@ fun AppNavHost(
             "qibla" -> navigateToTab(navController, AppDestination.QIBLA)
             "quran" -> navigateToTab(navController, AppDestination.QURAN)
             "today" -> navigateToTab(navController, AppDestination.TODAY)
+            "adhkar" -> navController.navigate(DetailRoutes.ADHKAR) { launchSingleTop = true }
+            "zakat" -> navController.navigate(DetailRoutes.ZAKAT) { launchSingleTop = true }
         }
     }
 
@@ -91,12 +97,47 @@ fun AppNavHost(
         }
     }
 
-    val tabEnter = if (motion.reduced) EnterTransition.None else fadeIn(tween(motion.ms(Motion.ELEMENT)))
-    val tabExit = if (motion.reduced) ExitTransition.None else fadeOut(tween(motion.ms(Motion.MICRO)))
-    val detailEnter = if (motion.reduced) EnterTransition.None
-    else slideInHorizontally(tween(motion.ms(Motion.SCREEN))) { it / 6 } + fadeIn(tween(motion.ms(Motion.SCREEN)))
-    val detailExit = if (motion.reduced) ExitTransition.None
-    else slideOutHorizontally(tween(motion.ms(Motion.SCREEN))) { it / 6 } + fadeOut(tween(motion.ms(Motion.MICRO)))
+    val tabEnter = if (motion.reduced) {
+        EnterTransition.None
+    } else {
+        fadeIn(tween(motion.ms(Motion.ELEMENT), easing = FastOutSlowInEasing)) +
+            scaleIn(
+                initialScale = 0.985f,
+                animationSpec = tween(motion.ms(Motion.ELEMENT), easing = FastOutSlowInEasing)
+            )
+    }
+    val tabExit = if (motion.reduced) {
+        ExitTransition.None
+    } else {
+        fadeOut(tween(motion.ms(Motion.MICRO), easing = FastOutSlowInEasing))
+    }
+    val detailEnter = if (motion.reduced) {
+        EnterTransition.None
+    } else {
+        slideInHorizontally(
+            animationSpec = tween(motion.ms(Motion.SCREEN), easing = FastOutSlowInEasing)
+        ) { it / 5 } + fadeIn(tween(motion.ms(Motion.SCREEN), easing = FastOutSlowInEasing))
+    }
+    val detailExit = if (motion.reduced) {
+        ExitTransition.None
+    } else {
+        slideOutHorizontally(
+            animationSpec = tween(motion.ms(Motion.SCREEN), easing = FastOutSlowInEasing)
+        ) { it / 5 } +
+            scaleOut(
+                targetScale = 0.96f,
+                animationSpec = tween(motion.ms(Motion.MICRO), easing = FastOutSlowInEasing)
+            ) +
+            fadeOut(tween(motion.ms(Motion.MICRO), easing = FastOutSlowInEasing))
+    }
+    val detailPopEnter = if (motion.reduced) {
+        EnterTransition.None
+    } else {
+        scaleIn(
+            initialScale = 0.96f,
+            animationSpec = tween(motion.ms(Motion.SCREEN), easing = FastOutSlowInEasing)
+        ) + fadeIn(tween(motion.ms(Motion.ELEMENT), easing = FastOutSlowInEasing))
+    }
 
     NavHost(
         navController = navController,
@@ -150,7 +191,8 @@ fun AppNavHost(
                 onOpenMosqueEditor = { mosqueId ->
                     navController.navigate(DetailRoutes.mosqueEditor(mosqueId))
                 },
-                onOpenMosqueList = { navController.navigate(DetailRoutes.MOSQUE_LIST) }
+                onOpenMosqueList = { navController.navigate(DetailRoutes.MOSQUE_LIST) },
+                widthSizeClass = widthSizeClass
             )
         }
 
@@ -158,7 +200,8 @@ fun AppNavHost(
             MoreScreen(
                 state = state,
                 viewModel = viewModel,
-                onNavigateRoute = { route -> navController.navigate(route) }
+                onNavigateRoute = { route -> navController.navigate(route) },
+                widthSizeClass = widthSizeClass
             )
         }
 
@@ -166,14 +209,15 @@ fun AppNavHost(
             route = DetailRoutes.MOSQUE_LIST,
             enterTransition = { detailEnter },
             exitTransition = { tabExit },
-            popEnterTransition = { tabEnter },
+            popEnterTransition = { detailPopEnter },
             popExitTransition = { detailExit }
         ) {
             MosqueListScreen(
                 state = state,
                 viewModel = viewModel,
                 onBack = { navController.popBackStack() },
-                onEdit = { mosqueId -> navController.navigate(DetailRoutes.mosqueEditor(mosqueId)) }
+                onEdit = { mosqueId -> navController.navigate(DetailRoutes.mosqueEditor(mosqueId)) },
+                widthSizeClass = widthSizeClass
             )
         }
 
@@ -188,7 +232,7 @@ fun AppNavHost(
             ),
             enterTransition = { detailEnter },
             exitTransition = { tabExit },
-            popEnterTransition = { tabEnter },
+            popEnterTransition = { detailPopEnter },
             popExitTransition = { detailExit }
         ) { entry ->
             val mosqueId = entry.arguments?.getString("mosqueId")
@@ -196,7 +240,8 @@ fun AppNavHost(
                 state = state,
                 viewModel = viewModel,
                 mosqueId = mosqueId,
-                onBack = { navController.popBackStack() }
+                onBack = { navController.popBackStack() },
+                widthSizeClass = widthSizeClass
             )
         }
 
@@ -204,13 +249,14 @@ fun AppNavHost(
             route = DetailRoutes.HISTORY,
             enterTransition = { detailEnter },
             exitTransition = { tabExit },
-            popEnterTransition = { tabEnter },
+            popEnterTransition = { detailPopEnter },
             popExitTransition = { detailExit }
         ) {
             HistoryScreen(
                 state = state,
                 viewModel = viewModel,
-                onBack = { navController.popBackStack() }
+                onBack = { navController.popBackStack() },
+                widthSizeClass = widthSizeClass
             )
         }
 
@@ -218,7 +264,7 @@ fun AppNavHost(
             route = DetailRoutes.CALCULATION,
             enterTransition = { detailEnter },
             exitTransition = { tabExit },
-            popEnterTransition = { tabEnter },
+            popEnterTransition = { detailPopEnter },
             popExitTransition = { detailExit }
         ) {
             CalculationSettingsScreen(
@@ -232,7 +278,7 @@ fun AppNavHost(
             route = DetailRoutes.NOTIFICATION,
             enterTransition = { detailEnter },
             exitTransition = { tabExit },
-            popEnterTransition = { tabEnter },
+            popEnterTransition = { detailPopEnter },
             popExitTransition = { detailExit }
         ) {
             NotificationSettingsScreen(
@@ -247,7 +293,7 @@ fun AppNavHost(
             route = DetailRoutes.HIJRI,
             enterTransition = { detailEnter },
             exitTransition = { tabExit },
-            popEnterTransition = { tabEnter },
+            popEnterTransition = { detailPopEnter },
             popExitTransition = { detailExit }
         ) {
             HijriSettingsScreen(
@@ -261,7 +307,7 @@ fun AppNavHost(
             route = DetailRoutes.LOCATION,
             enterTransition = { detailEnter },
             exitTransition = { tabExit },
-            popEnterTransition = { tabEnter },
+            popEnterTransition = { detailPopEnter },
             popExitTransition = { detailExit }
         ) {
             LocationSettingsScreen(
@@ -276,7 +322,7 @@ fun AppNavHost(
             route = DetailRoutes.RELIABILITY,
             enterTransition = { detailEnter },
             exitTransition = { tabExit },
-            popEnterTransition = { tabEnter },
+            popEnterTransition = { detailPopEnter },
             popExitTransition = { detailExit }
         ) {
             ReliabilityScreen(
@@ -291,7 +337,7 @@ fun AppNavHost(
             route = DetailRoutes.TASBIH,
             enterTransition = { detailEnter },
             exitTransition = { tabExit },
-            popEnterTransition = { tabEnter },
+            popEnterTransition = { detailPopEnter },
             popExitTransition = { detailExit }
         ) {
             TasbihScreen(
@@ -305,7 +351,7 @@ fun AppNavHost(
             route = DetailRoutes.ADHKAR,
             enterTransition = { detailEnter },
             exitTransition = { tabExit },
-            popEnterTransition = { tabEnter },
+            popEnterTransition = { detailPopEnter },
             popExitTransition = { detailExit }
         ) {
             AdhkarScreen(
@@ -319,7 +365,7 @@ fun AppNavHost(
             route = DetailRoutes.NAMES_99,
             enterTransition = { detailEnter },
             exitTransition = { tabExit },
-            popEnterTransition = { tabEnter },
+            popEnterTransition = { detailPopEnter },
             popExitTransition = { detailExit }
         ) {
             AsmaUlHusnaScreen(
@@ -330,10 +376,25 @@ fun AppNavHost(
         }
 
         composable(
+            route = DetailRoutes.ZAKAT,
+            enterTransition = { detailEnter },
+            exitTransition = { tabExit },
+            popEnterTransition = { detailPopEnter },
+            popExitTransition = { detailExit }
+        ) {
+            ZakatScreen(
+                state = state,
+                viewModel = viewModel,
+                widthSizeClass = widthSizeClass,
+                onBack = { navController.popBackStack() }
+            )
+        }
+
+        composable(
             route = DetailRoutes.BACKUP,
             enterTransition = { detailEnter },
             exitTransition = { tabExit },
-            popEnterTransition = { tabEnter },
+            popEnterTransition = { detailPopEnter },
             popExitTransition = { detailExit }
         ) {
             BackupScreen(
@@ -347,7 +408,7 @@ fun AppNavHost(
             route = DetailRoutes.APPEARANCE,
             enterTransition = { detailEnter },
             exitTransition = { tabExit },
-            popEnterTransition = { tabEnter },
+            popEnterTransition = { detailPopEnter },
             popExitTransition = { detailExit }
         ) {
             AppearanceScreen(
@@ -361,7 +422,7 @@ fun AppNavHost(
             route = DetailRoutes.ABOUT,
             enterTransition = { detailEnter },
             exitTransition = { tabExit },
-            popEnterTransition = { tabEnter },
+            popEnterTransition = { detailPopEnter },
             popExitTransition = { detailExit }
         ) {
             AboutScreen(onBack = { navController.popBackStack() })
@@ -371,7 +432,7 @@ fun AppNavHost(
             route = DetailRoutes.ONBOARDING,
             enterTransition = { detailEnter },
             exitTransition = { tabExit },
-            popEnterTransition = { tabEnter },
+            popEnterTransition = { detailPopEnter },
             popExitTransition = { detailExit }
         ) {
             OnboardingScreen(

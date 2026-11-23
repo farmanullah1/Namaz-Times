@@ -42,6 +42,11 @@ class PrayerNotificationFactory(private val context: Context) {
             PrayerEventType.PRE_IQAMAH -> "${prayer.title} Iqamah in $offsetMinutes minutes"
             PrayerEventType.KHUTBAH -> "Friday Khutbah"
             PrayerEventType.JUMUAH -> "Jumuah"
+            PrayerEventType.TAHAJJUD -> "Last Third of Night — Tahajjud"
+            PrayerEventType.SUHOOR -> "Suhoor Ends Soon"
+            PrayerEventType.IFTAR -> "Iftar Time — Maghrib"
+            PrayerEventType.ADHKAR_MORNING -> "Morning Adhkar"
+            PrayerEventType.ADHKAR_EVENING -> "Evening Adhkar"
         }
         val place = mosqueName ?: "Calculated times"
         val body = when (eventType) {
@@ -51,12 +56,29 @@ class PrayerNotificationFactory(private val context: Context) {
             PrayerEventType.PRE_IQAMAH -> "Iqamah at $timeLabel · $place"
             PrayerEventType.KHUTBAH -> "Khutbah starts $timeLabel · $place"
             PrayerEventType.JUMUAH -> "Jumuah begins $timeLabel · $place"
+            PrayerEventType.TAHAJJUD -> if (offsetMinutes > 0) {
+                "Night window active ($offsetMinutes min before Fajr) · $timeLabel"
+            } else {
+                "Tahajjud window opens $timeLabel · $place"
+            }
+            PrayerEventType.SUHOOR -> "Fajr is in $offsetMinutes minutes · $timeLabel · $place"
+            PrayerEventType.IFTAR -> "Maghrib has entered · $timeLabel · $place"
+            PrayerEventType.ADHKAR_MORNING -> "Morning remembrance ($offsetMinutes min after Fajr) · $timeLabel"
+            PrayerEventType.ADHKAR_EVENING -> "Evening remembrance ($offsetMinutes min after Asr) · $timeLabel"
         }
         val precision = if (inexact) "\nAndroid may delay this reminder because exact alarm access is unavailable." else ""
+        val footerArabic = when (eventType) {
+            PrayerEventType.TAHAJJUD -> "قيام الليل"
+            PrayerEventType.SUHOOR -> "السحور"
+            PrayerEventType.IFTAR -> "الإفطار"
+            PrayerEventType.ADHKAR_MORNING -> "أذكار الصباح"
+            PrayerEventType.ADHKAR_EVENING -> "أذكار المساء"
+            else -> arabic
+        }
         return ReminderCopy(
             title = title,
             body = body,
-            bigText = "$body\n$arabic$precision",
+            bigText = "$body\n$footerArabic$precision",
             channelId = NotificationChannels.channelIdFor(eventType.name)
         )
     }
@@ -67,24 +89,40 @@ class PrayerNotificationFactory(private val context: Context) {
         trackingDate: String,
         mosqueId: String?,
         copy: ReminderCopy,
-        soundMode: ReminderSoundMode
+        soundMode: ReminderSoundMode,
+        includeMarkPrayed: Boolean = true,
+        eventType: PrayerEventType = PrayerEventType.ADHAN
     ): android.app.Notification {
         val notificationId = PrayerAlarmScheduler.stableRequestCode("notification|$occurrenceId")
+        val destination = when (eventType) {
+            PrayerEventType.ADHKAR_MORNING, PrayerEventType.ADHKAR_EVENING -> MainActivity.DESTINATION_ADHKAR
+            else -> MainActivity.DESTINATION_TODAY
+        }
         val contentIntent = PendingIntent.getActivity(
             context,
             notificationId,
             Intent(context, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                putExtra(MainActivity.EXTRA_DESTINATION, MainActivity.DESTINATION_TODAY)
+                putExtra(MainActivity.EXTRA_DESTINATION, destination)
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val subTextLabel = when (eventType) {
+            PrayerEventType.TAHAJJUD -> "قيام الليل"
+            PrayerEventType.SUHOOR -> "السحور"
+            PrayerEventType.IFTAR -> "الإفطار"
+            PrayerEventType.ADHKAR_MORNING -> "أذكار الصباح"
+            PrayerEventType.ADHKAR_EVENING -> "أذكار المساء"
+            else -> prayer.arabicTitle
+        }
+
         val builder = NotificationCompat.Builder(context, copy.channelId)
             .setSmallIcon(R.drawable.ic_stat_prayer)
-            .setColor(Color.parseColor("#0D6B62"))
+            .setColor(Color.parseColor("#0D4E38"))
             .setContentTitle(copy.title)
             .setContentText(copy.body)
+            .setSubText(subTextLabel)
             .setStyle(NotificationCompat.BigTextStyle().bigText(copy.bigText))
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -92,7 +130,9 @@ class PrayerNotificationFactory(private val context: Context) {
             .setAutoCancel(true)
             .setOnlyAlertOnce(true)
             .setContentIntent(contentIntent)
-            .addAction(
+
+        if (includeMarkPrayed) {
+            builder.addAction(
                 0,
                 "Mark as prayed",
                 actionPendingIntent(
@@ -104,31 +144,45 @@ class PrayerNotificationFactory(private val context: Context) {
                     mosqueId = mosqueId
                 )
             )
-            .addAction(
-                0,
-                "Snooze 10m",
-                actionPendingIntent(
-                    action = NotificationActionReceiver.ACTION_SNOOZE,
-                    requestCode = PrayerAlarmScheduler.stableRequestCode("snooze|$occurrenceId"),
-                    occurrenceId = occurrenceId,
-                    prayer = prayer.name,
-                    trackingDate = trackingDate,
-                    mosqueId = mosqueId
+        }
+        val showPrayerActions = eventType != PrayerEventType.ADHKAR_MORNING &&
+            eventType != PrayerEventType.ADHKAR_EVENING &&
+            eventType != PrayerEventType.SUHOOR &&
+            eventType != PrayerEventType.IFTAR
+        if (showPrayerActions) {
+            builder
+                .addAction(
+                    0,
+                    "Snooze 10m",
+                    actionPendingIntent(
+                        action = NotificationActionReceiver.ACTION_SNOOZE,
+                        requestCode = PrayerAlarmScheduler.stableRequestCode("snooze|$occurrenceId"),
+                        occurrenceId = occurrenceId,
+                        prayer = prayer.name,
+                        trackingDate = trackingDate,
+                        mosqueId = mosqueId
+                    )
                 )
-            )
-            .addAction(
-                0,
-                "Open Qibla",
-                PendingIntent.getActivity(
-                    context,
-                    PrayerAlarmScheduler.stableRequestCode("qibla|$occurrenceId"),
-                    Intent(context, MainActivity::class.java).apply {
-                        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                        putExtra(MainActivity.EXTRA_DESTINATION, MainActivity.DESTINATION_QIBLA)
-                    },
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                .addAction(
+                    0,
+                    "Open Qibla",
+                    PendingIntent.getActivity(
+                        context,
+                        PrayerAlarmScheduler.stableRequestCode("qibla|$occurrenceId"),
+                        Intent(context, MainActivity::class.java).apply {
+                            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                            putExtra(MainActivity.EXTRA_DESTINATION, MainActivity.DESTINATION_QIBLA)
+                        },
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                    )
                 )
+        } else if (eventType == PrayerEventType.ADHKAR_MORNING || eventType == PrayerEventType.ADHKAR_EVENING) {
+            builder.addAction(
+                0,
+                "Open Adhkar",
+                contentIntent
             )
+        }
 
         when (soundMode) {
             ReminderSoundMode.SILENT -> builder.setSilent(true).setVibrate(null)
@@ -138,6 +192,41 @@ class PrayerNotificationFactory(private val context: Context) {
             ReminderSoundMode.SHORT_TONE -> builder.setVibrate(longArrayOf(0, 250))
             ReminderSoundMode.CUSTOM_AUDIO -> builder.setVibrate(longArrayOf(0, 250))
             ReminderSoundMode.SYSTEM -> Unit
+        }
+        return builder.build()
+    }
+
+    fun buildTestAlertNotification(soundMode: ReminderSoundMode, inexact: Boolean): android.app.Notification {
+        val contentIntent = PendingIntent.getActivity(
+            context,
+            PrayerAlarmScheduler.TEST_ALARM_REQUEST_CODE,
+            Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                putExtra(MainActivity.EXTRA_DESTINATION, MainActivity.DESTINATION_TODAY)
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val body = if (inexact) {
+            "End-to-end alarm path succeeded using Android's inexact fallback."
+        } else {
+            "End-to-end exact alarm and notification pipeline verified."
+        }
+        val builder = NotificationCompat.Builder(context, PrayerChannel.ADHAN.id)
+            .setSmallIcon(R.drawable.ic_stat_prayer)
+            .setColor(Color.parseColor("#0D4E38"))
+            .setContentTitle("Namaz Times — Test Alarm Delivered")
+            .setContentText(body)
+            .setSubText("Alarm test")
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(contentIntent)
+
+        when (soundMode) {
+            ReminderSoundMode.SILENT -> builder.setSilent(true).setVibrate(null)
+            ReminderSoundMode.VIBRATE -> builder.setSound(null).setVibrate(longArrayOf(0, 250, 200, 250))
+            else -> builder.setVibrate(longArrayOf(0, 200))
         }
         return builder.build()
     }

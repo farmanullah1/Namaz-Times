@@ -160,6 +160,26 @@ class MosqueRepository(private val database: NamazDatabase) {
         }
     }
 
+    suspend fun saveManualOverridesBatch(mosqueId: String, overrides: List<ManualOverride>) {
+        if (overrides.isEmpty()) return
+        database.withTransaction {
+            overrides.forEach { override ->
+                if (override.adhan != null || override.iqamah != null) {
+                    database.mosqueDao().upsertOverride(
+                        ManualOverrideEntity(
+                            mosqueId = mosqueId,
+                            date = override.date.toString(),
+                            prayer = override.prayer.name,
+                            adhan = override.adhan,
+                            iqamah = override.iqamah
+                        )
+                    )
+                }
+            }
+            bumpRevision(mosqueId)
+        }
+    }
+
     private suspend fun bumpRevision(mosqueId: String) {
         val mosque = database.mosqueDao().getProfile(mosqueId) ?: return
         database.mosqueDao().upsertProfile(

@@ -46,6 +46,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.ui.ClockTick
+import kotlinx.coroutines.flow.StateFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -83,14 +86,16 @@ fun FastingCompanionCard(
     state: AppUiState,
     reasonLabel: String,
     onToggleFastedToday: () -> Unit,
-    onHideFastingMode: (() -> Unit)? = null
+    onHideFastingMode: (() -> Unit)? = null,
+    clockTickFlow: StateFlow<ClockTick>? = null
 ) {
     val c = LocalAppColors.current
     val use24Hour = LocalUse24HourClock.current
     val zone = today?.zone ?: ZoneId.systemDefault()
     val dateIso = (today?.today ?: java.time.LocalDate.now()).toString()
     val fastedToday = state.settings.fastingDates.contains(dateIso)
-    val nowInstant = Instant.ofEpochMilli(state.nowMillis)
+    val liveNowMillis = clockTickFlow?.collectAsStateWithLifecycle()?.value?.nowMillis ?: state.nowMillis
+    val nowInstant = Instant.ofEpochMilli(liveNowMillis)
 
     val fajr = today?.resolved?.get(PrayerName.FAJR)?.adhan
     val maghrib = today?.resolved?.get(PrayerName.MAGHRIB)?.adhan
@@ -355,7 +360,11 @@ fun JumuahChecklistCard(
 @Composable
 fun SunnahWindowsCard(
     today: TodayContext?,
-    nowMillis: Long
+    nowMillis: Long,
+    tahajjudReminderEnabled: Boolean = false,
+    tahajjudMinutesBeforeFajr: Int = 0,
+    onToggleTahajjudReminder: ((Boolean) -> Unit)? = null,
+    clockTickFlow: StateFlow<ClockTick>? = null
 ) {
     val c = LocalAppColors.current
     val motion = LocalMotion.current
@@ -363,14 +372,15 @@ fun SunnahWindowsCard(
     var expanded by remember { mutableStateOf(false) }
 
     val zone = today?.zone ?: ZoneId.systemDefault()
-    val windows = remember(today, nowMillis) {
+    val liveNowMillis = clockTickFlow?.collectAsStateWithLifecycle()?.value?.nowMillis ?: nowMillis
+    val windows = remember(today, liveNowMillis) {
         SunnahWindows.calculate(
             maghrib = today?.resolved?.get(PrayerName.MAGHRIB)?.adhan,
             fajr = today?.resolved?.get(PrayerName.FAJR)?.adhan,
             nextFajr = if (today?.next?.prayer == PrayerName.FAJR && today.next.isTomorrow) today.next.instant else null,
             sunrise = today?.sunrise,
             dhuhr = today?.resolved?.get(PrayerName.DHUHR)?.adhan,
-            now = Instant.ofEpochMilli(nowMillis)
+            now = Instant.ofEpochMilli(liveNowMillis)
         )
     }
 
@@ -450,6 +460,19 @@ fun SunnahWindowsCard(
                             end = windows.duhaEnd,
                             zone = zone,
                             use24Hour = use24Hour
+                        )
+                    }
+                    if (onToggleTahajjudReminder != null) {
+                        com.example.core.design.GlassSwitchRow(
+                            title = "Last-Third-of-Night Reminder",
+                            subtitle = if (tahajjudMinutesBeforeFajr <= 0) {
+                                "Remind when the final third of the night enters"
+                            } else {
+                                "Remind $tahajjudMinutesBeforeFajr min before Fajr"
+                            },
+                            checked = tahajjudReminderEnabled,
+                            onCheckedChange = onToggleTahajjudReminder,
+                            modifier = Modifier.testTag("tahajjud_reminder_switch")
                         )
                     }
                 }
@@ -610,7 +633,9 @@ fun MultiMosqueComparisonStrip(
 fun ShareTimetableSheet(
     onDismiss: () -> Unit,
     onShareImage: () -> Unit,
-    onShareText: () -> Unit
+    onShareText: () -> Unit,
+    onExportCsv: (() -> Unit)? = null,
+    onExportIcs: ((com.example.prayer.IcsCalendarScope) -> Unit)? = null
 ) {
     val c = LocalAppColors.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -637,7 +662,7 @@ fun ShareTimetableSheet(
                 color = c.textPrimary
             )
             Text(
-                text = "Send as a styled card matching your theme, or copy a clean plain-text schedule.",
+                text = "Send as a styled card matching your theme, share plain text, or export CSV / Calendar (.ics) files.",
                 style = MaterialTheme.typography.bodySmall,
                 color = c.textSecondary
             )
@@ -657,6 +682,34 @@ fun ShareTimetableSheet(
                     .fillMaxWidth()
                     .testTag("share_as_text_button")
             )
+            if (onExportCsv != null) {
+                SecondaryGlassButton(
+                    text = "Export 30-day CSV",
+                    icon = Icons.Outlined.Description,
+                    onClick = onExportCsv,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("share_export_csv_button")
+                )
+            }
+            if (onExportIcs != null) {
+                SecondaryGlassButton(
+                    text = "Export Calendar (.ics)",
+                    icon = Icons.Outlined.Mosque,
+                    onClick = { onExportIcs(com.example.prayer.IcsCalendarScope.ALL_PRAYERS_AND_JUMUAH) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("share_export_ics_button")
+                )
+                SecondaryGlassButton(
+                    text = "Export Jumu'ah only (.ics)",
+                    icon = Icons.Outlined.Mosque,
+                    onClick = { onExportIcs(com.example.prayer.IcsCalendarScope.JUMUAH_ONLY) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("share_export_jumuah_ics_button")
+                )
+            }
             Spacer(Modifier.height(4.dp))
         }
     }

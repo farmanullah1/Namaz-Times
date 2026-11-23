@@ -22,21 +22,28 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Undo
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontStyle
@@ -52,6 +59,7 @@ import kotlin.math.roundToInt
 
 enum class PrayerRowState { UPCOMING, CURRENT, PASSED, MARKED }
 
+@Immutable
 data class PrayerRowUi(
     val prayer: PrayerName,
     val name: String,
@@ -76,64 +84,125 @@ fun PrayerRow(
 ) {
     val c = LocalAppColors.current
     val haptic = LocalHapticFeedback.current
+    val density = LocalDensity.current
     val isCurrent = row.state == PrayerRowState.CURRENT
 
     val prayedDesc = stringResource(R.string.state_prayed)
     val notMarkedDesc = stringResource(R.string.state_not_marked)
 
+    val swipeThresholdPx = remember(density) { with(density) { 56.dp.toPx() } }
+    val maxDragPx = remember(density) { with(density) { 80.dp.toPx() } }
+    val previewRevealPx = swipeThresholdPx * 0.35f
+
     var dragAccum by remember { mutableFloatStateOf(0f) }
     val visualOffset by animateFloatAsState(
-        targetValue = dragAccum.coerceIn(-56f, 56f),
+        targetValue = dragAccum.coerceIn(-maxDragPx * 0.7f, maxDragPx * 0.7f),
         label = "prayerRowSwipeOffset"
     )
+    val revealMark = dragAccum > previewRevealPx && !isMarked
+    val revealUndo = dragAccum < -previewRevealPx && isMarked
+    val thresholdReached = (dragAccum >= swipeThresholdPx && !isMarked) || (dragAccum <= -swipeThresholdPx && isMarked)
+
     val rowBg = when {
-        dragAccum > 28f && !isMarked -> c.success.copy(alpha = 0.12f)
-        dragAccum < -28f && isMarked -> c.warning.copy(alpha = 0.12f)
+        revealMark -> c.success.copy(alpha = if (thresholdReached) 0.16f else 0.08f)
+        revealUndo -> c.warning.copy(alpha = if (thresholdReached) 0.16f else 0.08f)
         isCurrent -> c.accentSoft
         else -> Color.Transparent
     }
     val rowBorder = when {
-        dragAccum > 28f && !isMarked -> c.success.copy(alpha = 0.45f)
-        dragAccum < -28f && isMarked -> c.warning.copy(alpha = 0.45f)
+        revealMark -> c.success.copy(alpha = if (thresholdReached) 0.55f else 0.30f)
+        revealUndo -> c.warning.copy(alpha = if (thresholdReached) 0.55f else 0.30f)
         isCurrent -> c.accent.copy(alpha = 0.35f)
         else -> Color.Transparent
     }
+    val cornerShape = RoundedCornerShape(if (compact) 16.dp else 20.dp)
 
-    Row(
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .offset { IntOffset(visualOffset.roundToInt(), 0) }
-            .heightIn(min = if (compact) 56.dp else 72.dp)
-            .clip(RoundedCornerShape(if (compact) 16.dp else 20.dp))
-            .background(rowBg)
-            .border(1.dp, rowBorder, RoundedCornerShape(if (compact) 16.dp else 20.dp))
-            .pointerInput(isMarked, hapticsEnabled) {
-                detectHorizontalDragGestures(
-                    onDragStart = { dragAccum = 0f },
-                    onDragCancel = { dragAccum = 0f },
-                    onDragEnd = {
-                        when {
-                            dragAccum > 96f && !isMarked -> {
-                                if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            .clip(cornerShape)
+    ) {
+        if (revealMark || revealUndo) {
+            Row(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(if (revealMark) c.success.copy(alpha = 0.14f) else c.warning.copy(alpha = 0.14f))
+                    .padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = if (revealMark) Arrangement.Start else Arrangement.End
+            ) {
+                if (revealMark) {
+                    Icon(Icons.Filled.Check, contentDescription = null, tint = c.success, modifier = Modifier.size(18.dp))
+                    Text(
+                        text = if (thresholdReached) "Release to mark prayed" else "Swipe to mark prayed",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = c.success,
+                        modifier = Modifier.padding(start = 6.dp)
+                    )
+                } else {
+                    Text(
+                        text = if (thresholdReached) "Release to undo" else "Swipe to undo mark",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = c.warning,
+                        modifier = Modifier.padding(end = 6.dp)
+                    )
+                    Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = null, tint = c.warning, modifier = Modifier.size(18.dp))
+                }
+            }
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .offset { IntOffset(visualOffset.roundToInt(), 0) }
+                .heightIn(min = if (compact) 56.dp else 72.dp)
+                .clip(cornerShape)
+                .background(rowBg)
+                .border(1.dp, rowBorder, cornerShape)
+                .semantics {
+                    customActions = listOf(
+                        if (!isMarked) {
+                            CustomAccessibilityAction("Mark ${row.name} as prayed") {
                                 onTogglePrayed(true)
+                                true
                             }
-                            dragAccum < -96f && isMarked -> {
-                                if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        } else {
+                            CustomAccessibilityAction("Undo ${row.name} prayed mark") {
                                 onTogglePrayed(false)
+                                true
                             }
                         }
-                        dragAccum = 0f
-                    },
-                    onHorizontalDrag = { _, delta ->
-                        dragAccum = (dragAccum + delta).coerceIn(-140f, 140f)
-                    }
-                )
-            }
-            .clickable(role = Role.Button, onClick = onRowClick)
-            .padding(horizontal = if (compact) 10.dp else 12.dp, vertical = if (compact) 6.dp else 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 12.dp)
-    ) {
+                    )
+                }
+                .pointerInput(isMarked, hapticsEnabled, swipeThresholdPx, maxDragPx) {
+                    detectHorizontalDragGestures(
+                        onDragStart = { dragAccum = 0f },
+                        onDragCancel = { dragAccum = 0f },
+                        onDragEnd = {
+                            when {
+                                dragAccum >= swipeThresholdPx && !isMarked -> {
+                                    if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    onTogglePrayed(true)
+                                }
+                                dragAccum <= -swipeThresholdPx && isMarked -> {
+                                    if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onTogglePrayed(false)
+                                }
+                            }
+                            dragAccum = 0f
+                        },
+                        onHorizontalDrag = { _, delta ->
+                            dragAccum = (dragAccum + delta).coerceIn(-maxDragPx, maxDragPx)
+                        }
+                    )
+                }
+                .clickable(role = Role.Button, onClick = onRowClick)
+                .padding(horizontal = if (compact) 10.dp else 12.dp, vertical = if (compact) 6.dp else 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 12.dp)
+        ) {
         Box(
             Modifier
                 .size(if (compact) 38.dp else 48.dp)
@@ -234,6 +303,7 @@ fun PrayerRow(
             contentAlignment = Alignment.Center
         ) {
             AnimatedCheck(checked = isMarked, size = 34.dp)
+        }
         }
     }
 }

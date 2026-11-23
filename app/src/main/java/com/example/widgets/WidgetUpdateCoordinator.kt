@@ -6,6 +6,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.net.Uri
+import android.os.SystemClock
+import android.view.View
 import android.widget.RemoteViews
 import androidx.annotation.DrawableRes
 import androidx.compose.ui.graphics.toArgb
@@ -18,6 +20,7 @@ import com.example.core.design.resolveEffectiveTheme
 import com.example.core.time.formatClock
 import com.example.data.local.NamazDatabase
 import com.example.data.repository.MosqueRepository
+import com.example.data.repository.PrayerHistoryRepository
 import com.example.data.repository.SettingsRepository
 import com.example.domain.model.AppSettings
 import com.example.domain.model.HijriSettings
@@ -25,6 +28,7 @@ import com.example.domain.model.PrayerName
 import com.example.hijri.HijriDateProvider
 import com.example.prayer.AdhanPrayerCalculator
 import com.example.prayer.MosqueScheduleResolver
+import com.example.prayer.NotificationActionReceiver
 import com.example.prayer.PrayerOccurrenceFactory
 import com.example.prayer.PrayerScheduleService
 import com.example.qibla.QiblaCalculator
@@ -33,7 +37,7 @@ import java.time.LocalTime
 import kotlin.math.roundToInt
 
 data class WidgetPalette(
-    @DrawableRes val backgroundRes: Int,
+    @param:DrawableRes val backgroundRes: Int,
     val primaryColor: Int,
     val secondaryColor: Int,
     val accentColor: Int
@@ -46,6 +50,15 @@ data class WidgetSnapshot(
     val timeLabel: String,
     val iqamahLabel: String?,
     val countdownLabel: String,
+    val countdownMillis: Long,
+    val isTomorrow: Boolean,
+    val activePrayerKey: String,
+    val activePrayerTitle: String,
+    val trackingDateIso: String,
+    val mosqueId: String?,
+    val alreadyMarkedActivePrayer: Boolean,
+    val showIqamah: Boolean,
+    val showHijri: Boolean,
     val sourceLabel: String,
     val hijriLabel: String,
     val qiblaLabel: String,
@@ -124,7 +137,47 @@ class WidgetUpdateCoordinator(private val context: Context) {
                     views.setTextViewText(R.id.widget_time, snapshot.timeLabel)
                     views.setTextViewText(R.id.widget_countdown, snapshot.countdownLabel)
                     views.setTextViewText(R.id.widget_status, snapshot.sourceLabel)
+                    views.setViewVisibility(R.id.widget_iqamah, if (snapshot.showIqamah) View.VISIBLE else View.GONE)
                     views.setTextViewText(R.id.widget_iqamah, snapshot.iqamahLabel?.let { "Iqamah $it" } ?: "Iqamah not entered")
+
+                    val useLiveChronometer = !snapshot.isTomorrow &&
+                        snapshot.countdownMillis in 1_000L until 24L * 60 * 60 * 1000L
+                    if (useLiveChronometer) {
+                        views.setViewVisibility(R.id.widget_chronometer, View.VISIBLE)
+                        views.setChronometer(
+                            R.id.widget_chronometer,
+                            SystemClock.elapsedRealtime() + snapshot.countdownMillis,
+                            "in %s",
+                            true
+                        )
+                        views.setChronometerCountDown(R.id.widget_chronometer, true)
+                        views.setTextColor(R.id.widget_chronometer, palette.primaryColor)
+                        views.setViewVisibility(R.id.widget_countdown, View.INVISIBLE)
+                    } else {
+                        views.setViewVisibility(R.id.widget_chronometer, View.GONE)
+                        views.setViewVisibility(R.id.widget_countdown, View.VISIBLE)
+                    }
+
+                    val markLabel = if (snapshot.alreadyMarkedActivePrayer) {
+                        "✓ ${snapshot.activePrayerTitle} Logged"
+                    } else {
+                        "✓ Prayed (${snapshot.activePrayerTitle})"
+                    }
+                    views.setViewVisibility(R.id.widget_mark_prayed, View.VISIBLE)
+                    views.setTextViewText(R.id.widget_mark_prayed, markLabel)
+                    views.setTextColor(
+                        R.id.widget_mark_prayed,
+                        if (snapshot.alreadyMarkedActivePrayer) palette.secondaryColor else palette.accentColor
+                    )
+                    views.setOnClickPendingIntent(
+                        R.id.widget_mark_prayed,
+                        markPrayedIntent(
+                            prayerKey = snapshot.activePrayerKey,
+                            trackingDate = snapshot.trackingDateIso,
+                            mosqueId = snapshot.mosqueId,
+                            requestCode = if (layout == R.layout.widget_combined) 9201 else 9200
+                        )
+                    )
 
                     views.setTextColor(R.id.widget_mosque, palette.secondaryColor)
                     views.setTextColor(R.id.widget_refresh, palette.accentColor)
@@ -143,6 +196,7 @@ class WidgetUpdateCoordinator(private val context: Context) {
                         )
                     )
                     if (layout == R.layout.widget_combined) {
+                        views.setViewVisibility(R.id.widget_hijri, if (snapshot.showHijri) View.VISIBLE else View.GONE)
                         views.setTextViewText(R.id.widget_hijri, snapshot.hijriLabel)
                         views.setTextColor(R.id.widget_hijri, palette.secondaryColor)
                         views.setTextColor(R.id.widget_qibla, palette.accentColor)
@@ -194,7 +248,10 @@ class WidgetUpdateCoordinator(private val context: Context) {
                     views.setTextViewText(R.id.widget_prayer_arabic, "")
                     views.setTextViewText(R.id.widget_time, "—")
                     views.setTextViewText(R.id.widget_iqamah, "Iqamah not entered")
+                    views.setViewVisibility(R.id.widget_chronometer, View.GONE)
+                    views.setViewVisibility(R.id.widget_countdown, View.VISIBLE)
                     views.setTextViewText(R.id.widget_countdown, "Open the app to add a place and mosque.")
+                    views.setViewVisibility(R.id.widget_mark_prayed, View.GONE)
                     views.setTextViewText(R.id.widget_status, "Tap to set up")
                     views.setTextColor(R.id.widget_mosque, palette.secondaryColor)
                     views.setTextColor(R.id.widget_refresh, palette.accentColor)
@@ -272,6 +329,14 @@ class WidgetUpdateCoordinator(private val context: Context) {
             now = now
         )
 
+        val currentEnteredPrayer = PrayerName.obligatories.lastOrNull { p ->
+            val adhan = today.resolved[p]?.adhan
+            adhan != null && !adhan.isAfter(now)
+        } ?: next.prayer
+        val todayHistory = runCatching { PrayerHistoryRepository(database).historyForDate(today.today) }
+            .getOrDefault(emptyList())
+        val alreadyMarkedActivePrayer = todayHistory.any { it.prayer == currentEnteredPrayer }
+
         return WidgetSnapshot(
             mosqueName = today.mosque?.name ?: "Calculated — travel mode",
             nextPrayerTitle = next.prayer.title,
@@ -279,6 +344,15 @@ class WidgetUpdateCoordinator(private val context: Context) {
             timeLabel = timeLabel,
             iqamahLabel = iqamahLabel,
             countdownLabel = countdown,
+            countdownMillis = countdownMillis.coerceAtLeast(0L),
+            isTomorrow = next.isTomorrow,
+            activePrayerKey = currentEnteredPrayer.name,
+            activePrayerTitle = currentEnteredPrayer.title,
+            trackingDateIso = today.today.toString(),
+            mosqueId = today.mosque?.id,
+            alreadyMarkedActivePrayer = alreadyMarkedActivePrayer,
+            showIqamah = settings.widgetShowIqamah,
+            showHijri = settings.widgetShowHijri,
             sourceLabel = if (stale) {
                 "${next.source.label} · last updated earlier"
             } else {
@@ -320,6 +394,27 @@ class WidgetUpdateCoordinator(private val context: Context) {
     private fun refreshWidgetIntent(providerClass: Class<*>, requestCode: Int): android.app.PendingIntent {
         val intent = Intent(context, providerClass).apply {
             action = ACTION_WIDGET_REFRESH
+        }
+        return android.app.PendingIntent.getBroadcast(
+            context,
+            requestCode,
+            intent,
+            android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
+    private fun markPrayedIntent(
+        prayerKey: String,
+        trackingDate: String,
+        mosqueId: String?,
+        requestCode: Int
+    ): android.app.PendingIntent {
+        val intent = Intent(context, NotificationActionReceiver::class.java).apply {
+            action = NotificationActionReceiver.ACTION_MARK_PRAYED
+            data = Uri.parse("namaz-times://widget-mark/$prayerKey/$trackingDate")
+            putExtra(NotificationActionReceiver.EXTRA_PRAYER, prayerKey)
+            putExtra(NotificationActionReceiver.EXTRA_TRACKING_DATE, trackingDate)
+            putExtra(NotificationActionReceiver.EXTRA_MOSQUE_ID, mosqueId)
         }
         return android.app.PendingIntent.getBroadcast(
             context,

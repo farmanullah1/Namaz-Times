@@ -32,8 +32,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.ui.components.OfflineCityPickerDialog
 import com.example.core.design.AppLayout
 import com.example.core.design.ErrorBanner
 import com.example.core.design.FrostedCard
@@ -90,6 +92,7 @@ fun OnboardingScreen(
     var silence by remember { mutableStateOf(false) }
     var silenceMinutes by remember { mutableStateOf("10") }
     var finishError by remember { mutableStateOf<String?>(null) }
+    var cityPickerTarget by remember { mutableStateOf<String?>(null) }
 
     fun finish() {
         val latitude = mosqueLatitude.trim().takeIf { it.isNotEmpty() }?.toDoubleOrNull()
@@ -285,6 +288,11 @@ fun OnboardingScreen(
                     if (!state.locationPermissionGranted) {
                         SecondaryButton("Allow location", onClick = permissions.requestForegroundLocation)
                     }
+                    SecondaryButton(
+                        text = "Pick offline city",
+                        onClick = { cityPickerTarget = "PLACE" },
+                        modifier = Modifier.testTag("onboarding_pick_city_button")
+                    )
                     Spacer(Modifier.height(8.dp))
                     InfoBanner("Coordinates are optional. Without them, this place is available for manual selection.")
                 }
@@ -367,6 +375,11 @@ fun OnboardingScreen(
                             mosqueLongitude = last.longitude.toString()
                         })
                     }
+                    SecondaryButton(
+                        text = "Pick offline city",
+                        onClick = { cityPickerTarget = "MOSQUE" },
+                        modifier = Modifier.testTag("onboarding_pick_mosque_city_button")
+                    )
                     InfoBanner("Leave the name empty if you only want calculated times for now.")
                 }
 
@@ -601,6 +614,29 @@ fun OnboardingScreen(
                 modifier = Modifier.fillMaxWidth()
             ) { Text("Skip for now", color = c.textSecondary) }
         }
+    }
+
+    cityPickerTarget?.let { target ->
+        OfflineCityPickerDialog(
+            onSelect = { city ->
+                if (target == "PLACE") {
+                    placeName = city.displayLabel
+                    placeLatitude = city.latitude.toString()
+                    placeLongitude = city.longitude.toString()
+                    if (mosqueName.isBlank()) {
+                        mosqueTimezone = city.timezoneId
+                    }
+                } else {
+                    mosqueAddress = city.displayLabel
+                    mosqueTimezone = city.timezoneId
+                    mosqueLatitude = city.latitude.toString()
+                    mosqueLongitude = city.longitude.toString()
+                }
+                finishError = null
+                cityPickerTarget = null
+            },
+            onDismiss = { cityPickerTarget = null }
+        )
     }
 }
 

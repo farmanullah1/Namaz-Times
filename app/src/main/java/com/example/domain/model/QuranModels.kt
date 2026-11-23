@@ -1,5 +1,6 @@
 package com.example.domain.model
 
+import androidx.compose.runtime.Immutable
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -12,6 +13,7 @@ enum class QuranResetRule(val title: String) {
     MAGHRIB("Maghrib")
 }
 
+@Immutable
 data class QuranSettings(
     val dailyGoal: Int = 1,
     val surplusCreditEnabled: Boolean = false,
@@ -23,12 +25,14 @@ data class QuranSettings(
     val editionLabel: String = ""
 )
 
+@Immutable
 data class QuranDayInput(
     val dateKey: LocalDate,
     val dailyGoal: Int,
     val completedRukus: Int
 )
 
+@Immutable
 data class QuranDayResult(
     val dateKey: LocalDate,
     val openingBalance: Int,
@@ -43,6 +47,7 @@ data class QuranDayResult(
     val coveredBySurplus: Boolean get() = requiredTarget > 0 && completedRukus == 0 && openingBalance < 0
 }
 
+@Immutable
 data class QuranSnapshot(
     val todayDateKey: LocalDate = LocalDate.now(),
     val target: Int = 1,

@@ -2,13 +2,13 @@ package com.example.navigation
 
 import androidx.annotation.StringRes
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.filled.Explore
-import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.outlined.Explore
-import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.Schedule
@@ -17,13 +17,13 @@ import com.example.R
 
 enum class AppDestination(
     val route: String,
-    @StringRes val label: Int,
+    @param:StringRes val label: Int,
     val icon: ImageVector,
     val selectedIcon: ImageVector
 ) {
     TODAY("today", R.string.nav_today, Icons.Outlined.Schedule, Icons.Filled.Schedule),
     QIBLA("qibla", R.string.nav_qibla, Icons.Outlined.Explore, Icons.Filled.Explore),
-    QURAN("quran", R.string.nav_quran, Icons.Outlined.MenuBook, Icons.Filled.MenuBook),
+    QURAN("quran", R.string.nav_quran, Icons.AutoMirrored.Outlined.MenuBook, Icons.AutoMirrored.Filled.MenuBook),
     PLACES("places", R.string.nav_places, Icons.Outlined.Place, Icons.Filled.Place),
     MORE("more", R.string.nav_more, Icons.Outlined.MoreHoriz, Icons.Filled.MoreHoriz);
 
@@ -45,6 +45,7 @@ object DetailRoutes {
     const val TASBIH = "detail/tasbih"
     const val ADHKAR = "detail/adhkar"
     const val NAMES_99 = "detail/names_99"
+    const val ZAKAT = "detail/zakat"
     const val BACKUP = "detail/backup"
     const val APPEARANCE = "detail/appearance"
     const val ABOUT = "detail/about"

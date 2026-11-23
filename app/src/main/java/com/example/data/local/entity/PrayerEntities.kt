@@ -36,7 +36,9 @@ data class ScheduledAlarmEntity(
     tableName = "prayer_history",
     indices = [
         Index(value = ["prayer", "trackingDate"], unique = true),
-        Index("trackingDate")
+        Index("trackingDate"),
+        Index("mosqueId"),
+        Index(value = ["trackingDate", "completedAtMillis"])
     ]
 )
 data class PrayerHistoryEntity(
@@ -56,7 +58,10 @@ data class PrayerHistoryEntity(
     val updatedAt: Long
 )
 
-@Entity(tableName = "qada_records")
+@Entity(
+    tableName = "qada_records",
+    indices = [Index("performedDate")]
+)
 data class QadaRecordEntity(
     @PrimaryKey val id: String,
     val prayer: String,

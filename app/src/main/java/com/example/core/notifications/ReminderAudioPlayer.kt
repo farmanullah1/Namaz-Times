@@ -3,11 +3,15 @@ package com.example.core.notifications
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.MediaPlayer
+import android.media.Ringtone
 import android.media.RingtoneManager
 import android.net.Uri
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.util.Log
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import java.util.Locale
 
 /**
@@ -17,7 +21,10 @@ import java.util.Locale
 class ReminderAudioPlayer(private val context: Context) {
 
     private var player: MediaPlayer? = null
+    private var activeRingtone: Ringtone? = null
     private var textToSpeech: TextToSpeech? = null
+    private val _isPlaying = MutableStateFlow(false)
+    val isPlaying: StateFlow<Boolean> = _isPlaying.asStateFlow()
 
     fun playCustomAudio(uriString: String?): Boolean {
         if (uriString.isNullOrBlank()) return false
@@ -39,6 +46,7 @@ class ReminderAudioPlayer(private val context: Context) {
                 prepare()
                 start()
             }
+            _isPlaying.value = true
             true
         } catch (error: Exception) {
             Log.w(TAG, "Imported Adhan audio could not be played; falling back to the system tone.", error)
@@ -49,8 +57,10 @@ class ReminderAudioPlayer(private val context: Context) {
 
     fun playShortTone() {
         try {
+            stop()
             val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
             val ringtone = RingtoneManager.getRingtone(context, uri)
+            activeRingtone = ringtone
             ringtone?.play()
         } catch (error: Exception) {
             Log.w(TAG, "Default notification tone unavailable.", error)
@@ -82,12 +92,20 @@ class ReminderAudioPlayer(private val context: Context) {
 
     fun stop() {
         try {
+            activeRingtone?.stop()
+        } catch (error: Exception) {
+            Log.w(TAG, "Ringtone stop failed.", error)
+        } finally {
+            activeRingtone = null
+        }
+        try {
             player?.stop()
             player?.release()
         } catch (error: IllegalStateException) {
             Log.w(TAG, "Media player was already stopped.", error)
         } finally {
             player = null
+            _isPlaying.value = false
         }
     }
 

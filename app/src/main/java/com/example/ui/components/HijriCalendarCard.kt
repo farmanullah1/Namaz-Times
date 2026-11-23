@@ -43,6 +43,8 @@ import com.example.core.design.FrostedCard
 import com.example.core.design.GlassChip
 import com.example.core.design.JetBrainsMonoFamily
 import com.example.core.design.LocalAppColors
+import com.example.core.design.Pill
+import com.example.core.design.SecondaryGlassButton
 import com.example.domain.model.HijriSettings
 import com.example.hijri.HijriCalendarDay
 import com.example.hijri.HijriDateProvider
@@ -55,6 +57,9 @@ fun HijriCalendarCard(
     settings: HijriSettings,
     maghribPassed: Boolean,
     today: LocalDate = LocalDate.now(),
+    fastingDates: Set<String> = emptySet(),
+    colorBlindSafe: Boolean = true,
+    onToggleFastDate: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val c = LocalAppColors.current
@@ -150,7 +155,7 @@ fun HijriCalendarCard(
                         modifier = Modifier.weight(1f),
                         textAlign = TextAlign.Center,
                         style = MaterialTheme.typography.labelSmall,
-                        fontWeight = if (idx == 4) FontWeight.Bold else FontWeight.Medium,
+                        fontWeight = if (idx == 4 || idx == 0 || idx == 3) FontWeight.Bold else FontWeight.Medium,
                         color = if (idx == 4) c.accent else c.textSecondary,
                         maxLines = 1
                     )
@@ -178,17 +183,35 @@ fun HijriCalendarCard(
                                 )
                             } else {
                                 val isSelected = selectedDay?.hijriDay == day.hijriDay
+                                val dateIso = day.gregorianDate.toString()
+                                val isLoggedFast = dateIso in fastingDates
+                                val isSpecialFast = day.isArafah || day.isAshura
                                 val bgColor = when {
                                     day.isToday -> c.accent
+                                    isLoggedFast -> c.success.copy(alpha = 0.22f)
                                     isSelected -> c.accentSoft
+                                    isSpecialFast -> c.accent.copy(alpha = 0.16f)
+                                    day.hasSunnahFast -> c.accent.copy(alpha = 0.08f)
                                     else -> c.glassSurfaceStrong
                                 }
                                 val borderStroke = when {
                                     day.isToday -> BorderStroke(1.5.dp, c.accent)
                                     isSelected -> BorderStroke(1.5.dp, c.accent)
-                                    day.isWhiteDay -> BorderStroke(1.dp, c.accent.copy(alpha = 0.4f))
+                                    isLoggedFast -> BorderStroke(1.2.dp, c.success)
+                                    isSpecialFast -> BorderStroke(1.dp, c.accent)
+                                    day.isWhiteDay -> BorderStroke(1.dp, c.accent.copy(alpha = 0.45f))
                                     else -> BorderStroke(1.dp, c.glassBorder)
                                 }
+                                val shapeGlyph = when {
+                                    !colorBlindSafe -> ""
+                                    isLoggedFast -> "✓"
+                                    isSpecialFast -> "★"
+                                    day.isWhiteDay && !day.isRamadan -> "●"
+                                    day.isMondayOrThursday && !day.isRamadan -> "◆"
+                                    day.isRamadan -> "☾"
+                                    else -> ""
+                                }
+
                                 Surface(
                                     shape = RoundedCornerShape(10.dp),
                                     color = bgColor,
@@ -200,7 +223,7 @@ fun HijriCalendarCard(
                                         .clickable { selectedDay = day }
                                 ) {
                                     Column(
-                                        modifier = Modifier.padding(vertical = 4.dp, horizontal = 2.dp),
+                                        modifier = Modifier.padding(vertical = 3.dp, horizontal = 2.dp),
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                         verticalArrangement = Arrangement.Center
                                     ) {
@@ -208,11 +231,12 @@ fun HijriCalendarCard(
                                             text = "${day.hijriDay}",
                                             style = MaterialTheme.typography.labelMedium.copy(
                                                 fontFamily = JetBrainsMonoFamily,
-                                                fontWeight = if (day.isToday || day.isFriday) FontWeight.Bold else FontWeight.SemiBold,
+                                                fontWeight = if (day.isToday || day.isFriday || isSpecialFast) FontWeight.Bold else FontWeight.SemiBold,
                                                 fontFeatureSettings = "tnum"
                                             ),
                                             color = when {
                                                 day.isToday -> c.onAccent
+                                                isLoggedFast -> c.success
                                                 day.isFriday -> c.accent
                                                 else -> c.textPrimary
                                             },
@@ -227,13 +251,30 @@ fun HijriCalendarCard(
                                             color = if (day.isToday) c.onAccent.copy(alpha = 0.85f) else c.textSecondary,
                                             maxLines = 1
                                         )
-                                        if (day.isWhiteDay) {
+                                        if (shapeGlyph.isNotEmpty()) {
+                                            Text(
+                                                text = shapeGlyph,
+                                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                                                color = when {
+                                                    day.isToday -> c.onAccent
+                                                    isLoggedFast -> c.success
+                                                    else -> c.accent
+                                                },
+                                                maxLines = 1
+                                            )
+                                        } else if (day.isWhiteDay || isSpecialFast || isLoggedFast) {
                                             Box(
                                                 Modifier
                                                     .padding(top = 1.dp)
                                                     .size(4.dp)
                                                     .clip(CircleShape)
-                                                    .background(if (day.isToday) c.onAccent else c.accent)
+                                                    .background(
+                                                        when {
+                                                            day.isToday -> c.onAccent
+                                                            isLoggedFast -> c.success
+                                                            else -> c.accent
+                                                        }
+                                                    )
                                             )
                                         }
                                     }
@@ -245,13 +286,15 @@ fun HijriCalendarCard(
             }
 
             selectedDay?.let { sel ->
+                val selIso = sel.gregorianDate.toString()
+                val selLogged = selIso in fastingDates
                 val gregStr = sel.gregorianDate.format(
                     DateTimeFormatter.ofPattern("EEE, d MMM yyyy", Locale.getDefault())
                 )
                 val notes = buildList {
                     if (sel.isToday) add("Today")
                     if (sel.isFriday) add("Jumu'ah")
-                    if (sel.isWhiteDay) add("White Days (13–15)")
+                    if (selLogged) add("Fast logged")
                 }
                 Surface(
                     shape = RoundedCornerShape(14.dp),
@@ -261,14 +304,24 @@ fun HijriCalendarCard(
                 ) {
                     Column(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Text(
-                            text = "${sel.hijriDay} ${grid.monthName} ${sel.hijriYear} AH",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = c.textPrimary
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "${sel.hijriDay} ${grid.monthName} ${sel.hijriYear} AH",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = c.textPrimary,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (selLogged) {
+                                Pill("Fast logged ✓", color = c.success, background = c.success.copy(alpha = 0.16f))
+                            }
+                        }
                         Text(
                             text = buildString {
                                 append(gregStr)
@@ -277,15 +330,46 @@ fun HijriCalendarCard(
                             style = MaterialTheme.typography.bodySmall,
                             color = c.textSecondary
                         )
+                        if (sel.sunnahFastLabels.isNotEmpty()) {
+                            Text(
+                                text = "Sunnah: ${sel.sunnahFastLabels.joinToString(" · ")}",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Medium,
+                                color = c.accent
+                            )
+                        }
+                        if (onToggleFastDate != null) {
+                            SecondaryGlassButton(
+                                text = if (selLogged) "Remove Fast" else "Log / Plan Fast",
+                                onClick = { onToggleFastDate(selIso) },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("hijri_toggle_fast_button")
+                            )
+                        }
                     }
                 }
             }
 
-            Text(
-                text = "Dots highlight Ayyam al-Beed (13th–15th). Tap any tile to see its Gregorian date.",
-                style = MaterialTheme.typography.labelSmall,
-                color = c.textSecondary
-            )
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = c.glassSurface,
+                border = BorderStroke(1.dp, c.glassBorder),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("hijri_sunnah_legend")
+            ) {
+                Text(
+                    text = if (colorBlindSafe) {
+                        "Fasting markers: ★ Arafah/Ashura · ● White Days (13–15) · ◆ Mon/Thu · ✓ Logged"
+                    } else {
+                        "Highlights show Arafah, Ashura, Ayyam al-Beed (13th–15th), and Monday/Thursday fasts."
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = c.textSecondary,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                )
+            }
         }
     }
 }

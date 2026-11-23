@@ -23,10 +23,11 @@ object TimetableCardSharer {
         colors: AppColors,
         today: TodayContext?,
         prayerRows: List<PrayerRowUi>,
-        hijriFormatted: String?
+        hijriFormatted: String?,
+        sunriseLabel: String? = null
     ): Result<Unit> {
         val fileResult = runCatching {
-            val bitmap = renderBitmap(colors, today, prayerRows, hijriFormatted)
+            val bitmap = renderBitmap(colors, today, prayerRows, hijriFormatted, sunriseLabel)
             val dir = File(context.cacheDir, "shared_cards").apply { mkdirs() }
             val outFile = File(dir, "namaz-timetable.png")
             FileOutputStream(outFile).use { stream ->
@@ -63,7 +64,8 @@ object TimetableCardSharer {
         colors: AppColors,
         today: TodayContext?,
         prayerRows: List<PrayerRowUi>,
-        hijriFormatted: String?
+        hijriFormatted: String?,
+        sunriseLabel: String? = null
     ): Bitmap {
         val width = 1080
         val height = 1380
@@ -121,8 +123,14 @@ object TimetableCardSharer {
 
         val date = today?.today ?: LocalDate.now()
         val dateText = date.format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", Locale.getDefault()))
-        val headerMeta = if (!hijriFormatted.isNullOrBlank()) "$dateText  ·  $hijriFormatted" else dateText
-        canvas.drawText(headerMeta, leftX, cursorY, subtitlePaint)
+        val metaParts = buildList {
+            add(dateText)
+            hijriFormatted?.takeIf { it.isNotBlank() }?.let { add(it) }
+            sunriseLabel?.takeIf { it.isNotBlank() }?.let { label ->
+                add(if (label.startsWith("Sunrise", ignoreCase = true)) label else "Sunrise $label")
+            }
+        }
+        canvas.drawText(metaParts.joinToString("  ·  "), leftX, cursorY, subtitlePaint)
         cursorY += 56f
 
         val dividerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {

@@ -50,7 +50,7 @@ class OngoingCountdownNotifier(private val context: Context) {
 
         val builder = NotificationCompat.Builder(context, PrayerChannel.LIVE_COUNTDOWN.id)
             .setSmallIcon(R.drawable.ic_stat_prayer)
-            .setColor(Color.parseColor("#0D6B62"))
+            .setColor(Color.parseColor("#0D4E38"))
             .setContentTitle(copy.title)
             .setContentText(copy.body)
             .setSubText(copy.subText)

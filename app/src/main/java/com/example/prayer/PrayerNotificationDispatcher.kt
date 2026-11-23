@@ -102,6 +102,12 @@ class PrayerNotificationDispatcher(
             inexact = !PrayerAlarmScheduler(context).canUseExactAlarms()
         )
 
+        val isPrayerEvent = eventType != PrayerEventType.TAHAJJUD &&
+            eventType != PrayerEventType.SUHOOR &&
+            eventType != PrayerEventType.IFTAR &&
+            eventType != PrayerEventType.ADHKAR_MORNING &&
+            eventType != PrayerEventType.ADHKAR_EVENING
+
         val soundMode = resolveSoundMode(occurrence.mosqueId, prayer, settings.reminderSoundMode)
         val notification = factory.build(
             occurrenceId = occurrence.id,
@@ -109,7 +115,9 @@ class PrayerNotificationDispatcher(
             trackingDate = occurrence.localDate,
             mosqueId = occurrence.mosqueId,
             copy = copy,
-            soundMode = soundMode
+            soundMode = soundMode,
+            includeMarkPrayed = isPrayerEvent,
+            eventType = eventType
         )
 
         NotificationManagerCompat.from(context)
@@ -129,16 +137,42 @@ class PrayerNotificationDispatcher(
         }
 
         if (settings.spokenAnnouncementEnabled) {
-            audioPlayer.speak("${prayer.title} ${if (eventType == PrayerEventType.IQAMAH) "Iqamah" else "Adhan"}")
+            val spokenText = when (eventType) {
+                PrayerEventType.IQAMAH -> "${prayer.title} Iqamah"
+                PrayerEventType.SUHOOR -> "Suhoor reminder before Fajr"
+                PrayerEventType.IFTAR -> "Iftar time, Maghrib Adhan"
+                PrayerEventType.ADHKAR_MORNING -> "Morning Adhkar reminder"
+                PrayerEventType.ADHKAR_EVENING -> "Evening Adhkar reminder"
+                PrayerEventType.TAHAJJUD -> "Last third of night, Tahajjud window"
+                else -> "${prayer.title} Adhan"
+            }
+            audioPlayer.speak(spokenText)
         }
 
-        if (eventType == PrayerEventType.ADHAN || eventType == PrayerEventType.IQAMAH) {
-            if (settings.prayerSilenceEnabled && eventType == PrayerEventType.ADHAN) {
-                silenceManager.silenceForPrayer()
-            }
+        if (eventType == PrayerEventType.ADHAN && settings.prayerSilenceEnabled) {
+            silenceManager.silenceForPrayer()
         }
 
         rebuildCoordinator.rebuild("Reminder delivered")
+    }
+
+    suspend fun deliverTestAlert() {
+        val settings = settingsRepository.current()
+        if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) {
+            Log.w(TAG, "Test alarm fired, but notifications are disabled by system policy")
+            return
+        }
+        val notification = factory.buildTestAlertNotification(
+            soundMode = settings.reminderSoundMode,
+            inexact = !PrayerAlarmScheduler(context).canUseExactAlarms()
+        )
+        NotificationManagerCompat.from(context)
+            .notify(PrayerAlarmScheduler.TEST_ALARM_REQUEST_CODE, notification)
+        if (settings.reminderSoundMode == ReminderSoundMode.SHORT_TONE ||
+            settings.reminderSoundMode == ReminderSoundMode.CUSTOM_AUDIO
+        ) {
+            audioPlayer.playShortTone()
+        }
     }
 
     private suspend fun resolveSoundMode(

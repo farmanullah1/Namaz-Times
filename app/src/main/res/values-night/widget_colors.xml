@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="widget_surface">#ED141619</color>
-    <color name="widget_rim">#26FFFFFF</color>
-    <color name="widget_text_primary">#F2F5F7</color>
-    <color name="widget_text_secondary">#A8B2BA</color>
-    <color name="widget_accent">#5FD3C2</color>
+    <color name="widget_surface">#F0121514</color>
+    <color name="widget_rim">#40FFFFFF</color>
+    <color name="widget_text_primary">#F5F3EC</color>
+    <color name="widget_text_secondary">#C2BEB0</color>
+    <color name="widget_accent">#E6B84C</color>
 </resources>

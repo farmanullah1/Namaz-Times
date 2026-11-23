@@ -6,13 +6,13 @@
     android:background="@drawable/widget_bg_light"
     android:gravity="center_horizontal|center_vertical"
     android:orientation="vertical"
-    android:padding="12dp">
+    android:padding="14dp">
 
     <TextView
         android:id="@+id/widget_qibla_heading"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:letterSpacing="0.08"
+        android:letterSpacing="0.09"
         android:text="@string/widget_qibla_heading"
         android:textColor="@color/widget_text_secondary"
         android:textSize="11sp"
@@ -22,18 +22,18 @@
         android:id="@+id/widget_qibla_bearing"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginTop="2dp"
+        android:layout_marginTop="4dp"
         android:fontFamily="monospace"
         android:maxLines="1"
         android:textColor="@color/widget_accent"
-        android:textSize="22sp"
+        android:textSize="24sp"
         android:textStyle="bold" />
 
     <TextView
         android:id="@+id/widget_qibla_status"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="2dp"
+        android:layout_marginTop="4dp"
         android:ellipsize="end"
         android:gravity="center"
         android:maxLines="1"

@@ -27,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -46,7 +47,8 @@ import java.util.Locale
 @Composable
 fun PrayerHistoryHeatmap(
     history: List<PrayerHistoryRecord>,
-    zone: ZoneId = ZoneId.systemDefault()
+    zone: ZoneId = ZoneId.systemDefault(),
+    colorBlindSafe: Boolean = true
 ) {
     val c = LocalAppColors.current
     val use24Hour = LocalUse24HourClock.current
@@ -128,11 +130,17 @@ fun PrayerHistoryHeatmap(
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.Center
                                 ) {
+                                    val shapeBadge = when {
+                                        !colorBlindSafe -> ""
+                                        count >= 5 -> "✓"
+                                        count > 0 -> "◐"
+                                        else -> "·"
+                                    }
                                     Text(
-                                        "${date.dayOfMonth}",
+                                        if (colorBlindSafe) "${date.dayOfMonth}$shapeBadge" else "${date.dayOfMonth}",
                                         style = MaterialTheme.typography.labelSmall.copy(
                                             fontWeight = if (isToday || isFull) FontWeight.Bold else FontWeight.Normal,
-                                            fontSize = 11.sp,
+                                            fontSize = 10.sp,
                                             fontFeatureSettings = "tnum"
                                         ),
                                         color = if (isFull) c.success else c.textPrimary
@@ -144,7 +152,7 @@ fun PrayerHistoryHeatmap(
                                             Box(
                                                 modifier = Modifier
                                                     .size(3.5.dp)
-                                                    .clip(CircleShape)
+                                                    .clip(if (colorBlindSafe && !prayed) RoundedCornerShape(0.dp) else CircleShape)
                                                     .background(
                                                         if (prayed) c.accent
                                                         else c.textSecondary.copy(alpha = 0.25f)
@@ -159,6 +167,19 @@ fun PrayerHistoryHeatmap(
                 }
             }
 
+            if (colorBlindSafe) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("heatmap_color_blind_legend"),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("· 0", style = MaterialTheme.typography.labelSmall, color = c.textSecondary)
+                    Text("◐ 1–4", style = MaterialTheme.typography.labelSmall, color = c.accent)
+                    Text("✓ 5/5 Prayed", style = MaterialTheme.typography.labelSmall, color = c.success)
+                }
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End,

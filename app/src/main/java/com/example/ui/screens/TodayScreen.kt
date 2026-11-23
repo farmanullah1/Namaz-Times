@@ -1,11 +1,15 @@
 package com.example.ui.screens
 
 import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -33,13 +37,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.TouchApp
-import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.outlined.Brightness5
 import androidx.compose.material.icons.outlined.BrightnessAuto
 import androidx.compose.material.icons.outlined.CalendarMonth
@@ -51,7 +56,6 @@ import androidx.compose.material.icons.outlined.GpsFixed
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.LightMode
-import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Mosque
 import androidx.compose.material.icons.outlined.NightsStay
 import androidx.compose.material.icons.outlined.NotificationsOff
@@ -63,45 +67,41 @@ import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material.icons.outlined.WbTwilight
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.R
 import com.example.core.design.AmiriFontFamily
 import com.example.core.design.AppLayout
 import com.example.core.design.BreathingIcon
 import com.example.core.design.ErrorBanner
 import com.example.core.design.GeometricStarOrnament
-import com.example.core.design.GlassAlertDialog
 import com.example.core.design.GlassCard
 import com.example.core.design.GlassChip
-import com.example.core.design.GlassFilterChip
-import com.example.core.design.GlassOutlinedTextField
 import com.example.core.design.JetBrainsMonoFamily
 import com.example.core.design.LabeledValue
 import com.example.core.design.LocalAppColors
@@ -111,7 +111,6 @@ import com.example.core.design.LocalMotion
 import com.example.core.design.LocalUse24HourClock
 import com.example.core.design.Motion
 import com.example.core.design.Pill
-import com.example.core.design.PrimaryGlassButton
 import com.example.core.design.QuickActionGrid
 import com.example.core.design.RollingCountdown
 import com.example.core.design.SecondaryGlassButton
@@ -124,19 +123,21 @@ import com.example.core.design.TabHeader
 import com.example.core.design.ThemeMode
 import com.example.core.time.formatClock
 import com.example.core.time.formatDuration
-import com.example.data.local.PrayerHistoryRecord
 import com.example.domain.model.AppSettings
 import com.example.domain.model.LocationMode
 import com.example.domain.model.MosqueProfile
 import com.example.domain.model.PrayerName
-import com.example.domain.model.ResolvedPrayerTime
 import com.example.domain.model.TimeSource
 import com.example.navigation.LocalContentPadding
 import com.example.navigation.PermissionActions
+import com.example.prayer.IcsCalendarScope
+import com.example.prayer.MonthlyTimetableBuilder
 import com.example.prayer.TodayContext
 import com.example.ui.AppUiState
 import com.example.ui.AppViewModel
+import com.example.ui.ClockTick
 import com.example.ui.computePrayerLoggingStreak
+import com.example.ui.computeWeeklyPrayerCounts
 import com.example.ui.components.FiqhGuideDialog
 import com.example.ui.components.SoundSelectorSheet
 import com.example.ui.today.FastingCompanionCard
@@ -148,6 +149,7 @@ import com.example.ui.today.PrayerRowUi
 import com.example.ui.today.ShareTimetableSheet
 import com.example.ui.today.SunnahWindowsCard
 import com.example.ui.today.TimetableCardSharer
+import kotlinx.coroutines.flow.StateFlow
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.ZoneId
@@ -180,11 +182,44 @@ fun TodayScreen(
     var showFiqhGuide by remember { mutableStateOf(false) }
     var showQuickSwitch by remember { mutableStateOf(false) }
     var showShareSheet by remember { mutableStateOf(false) }
+    var showMonthlyTimetable by remember { mutableStateOf(false) }
     var detailPrayer by remember { mutableStateOf<PrayerName?>(null) }
+    var pendingIcsScope by remember { mutableStateOf(IcsCalendarScope.ALL_PRAYERS_AND_JUMUAH) }
 
     val zone = today?.zone ?: ZoneId.systemDefault()
     val use24Hour = LocalUse24HourClock.current
     val dateIso = (today?.today ?: LocalDate.now()).toString()
+    val csvExportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/csv")
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        runCatching {
+            val csv = viewModel.exportTimetableCsv(days = 30)
+            val stream = context.contentResolver.openOutputStream(uri)
+                ?: error("Android did not provide write access to this location.")
+            stream.bufferedWriter().use { it.write(csv) }
+        }.onSuccess {
+            viewModel.reportInfo("30-day timetable CSV exported.")
+        }.onFailure { err ->
+            viewModel.reportError("CSV Export", err.message ?: "Could not write CSV file.")
+        }
+    }
+    val icsExportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/calendar")
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        runCatching {
+            val ics = viewModel.exportTimetableIcs(days = 30, scope = pendingIcsScope)
+            val stream = context.contentResolver.openOutputStream(uri)
+                ?: error("Android did not provide write access to this location.")
+            stream.bufferedWriter().use { it.write(ics) }
+        }.onSuccess {
+            val scopeText = if (pendingIcsScope == IcsCalendarScope.JUMUAH_ONLY) "Jumu'ah calendar" else "Prayer calendar"
+            viewModel.reportInfo("$scopeText (.ics) exported.")
+        }.onFailure { err ->
+            viewModel.reportError("Calendar Export", err.message ?: "Could not write .ics calendar file.")
+        }
+    }
     val prayerRows = remember(today, completed, state.nowMillis, use24Hour) {
         val nextPrayer = today?.next?.prayer
         val isFriday = (today?.today ?: LocalDate.now()).dayOfWeek == DayOfWeek.FRIDAY
@@ -233,6 +268,7 @@ fun TodayScreen(
         prayerRows = prayerRows,
         markedPrayers = completed.keys,
         banner = bannerModel,
+        clockTickFlow = viewModel.clockTick,
         widthSizeClass = widthSizeClass,
         onOpenPlaces = onOpenPlaces,
         onOpenQuickSwitch = { showQuickSwitch = true },
@@ -258,12 +294,16 @@ fun TodayScreen(
         onOpenHijri = onOpenHijri,
         onOpenTasbih = onOpenTasbih,
         onShareTimetable = { showShareSheet = true },
+        onOpenMonthlyTimetable = { showMonthlyTimetable = true },
         onOpenAdhkar = onOpenAdhkar,
         onOpenNames99 = onOpenNames99,
         onToggleFastingMode = { viewModel.setFastingModeEnabled(!state.settings.fastingModeEnabled) },
         onToggleFastedToday = { viewModel.toggleFastingDate(dateIso) },
         onToggleJumuahItem = { itemId -> viewModel.toggleJumuahItem(dateIso, itemId) },
         onToggleCompactRows = { viewModel.setCompactPrayerRows(!state.settings.compactPrayerRows) },
+        onToggleTahajjudReminder = { enabled ->
+            viewModel.setTahajjudReminder(enabled, state.settings.tahajjudMinutesBeforeFajr)
+        },
         onSelectComparisonMosque = { mosque ->
             val linkedPlace = state.snapshot.places.firstOrNull { it.mosqueProfileId == mosque.id }
             viewModel.selectManual(mosque.id, linkedPlace?.id)
@@ -273,17 +313,59 @@ fun TodayScreen(
         onDismissErrorBanner = { viewModel.clearErrorBanner() }
     )
 
+    if (showMonthlyTimetable) {
+        val monthlyDays = remember(state.today, state.snapshot, state.settings) {
+            viewModel.buildMonthlyTimetable()
+        }
+        MonthlyTimetableDialog(
+            days = monthlyDays,
+            mosqueName = today?.mosque?.name ?: "Calculated Prayer Schedule",
+            zone = zone,
+            use24Hour = use24Hour,
+            onShare = {
+                val text = MonthlyTimetableBuilder.formatShareText(
+                    days = monthlyDays,
+                    title = today?.mosque?.name ?: "Calculated Prayer Schedule",
+                    zone = zone,
+                    use24Hour = use24Hour
+                )
+                val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TEXT, text)
+                }
+                runCatching {
+                    context.startActivity(Intent.createChooser(sendIntent, "Share 30-day timetable"))
+                }.onFailure { err ->
+                    viewModel.reportError("Share", err.message ?: "No app available to share this 30-day schedule.")
+                }
+            },
+            onExportCsv = {
+                showMonthlyTimetable = false
+                csvExportLauncher.launch("namaz-times-30-days.csv")
+            },
+            onExportIcs = { scope ->
+                showMonthlyTimetable = false
+                pendingIcsScope = scope
+                val file = if (scope == IcsCalendarScope.JUMUAH_ONLY) "namaz-times-jumuah.ics" else "namaz-times-30-days.ics"
+                icsExportLauncher.launch(file)
+            },
+            onDismiss = { showMonthlyTimetable = false }
+        )
+    }
+
     if (showShareSheet) {
         ShareTimetableSheet(
             onDismiss = { showShareSheet = false },
             onShareImage = {
                 showShareSheet = false
+                val sunriseLabel = today?.sunrise?.let { formatClock(it, zone, use24Hour) }
                 TimetableCardSharer.shareAsImageCard(
                     context = context,
                     colors = c,
                     today = today,
                     prayerRows = prayerRows,
-                    hijriFormatted = state.hijri?.formatted
+                    hijriFormatted = state.hijri?.formatted,
+                    sunriseLabel = sunriseLabel
                 ).onFailure { err ->
                     viewModel.reportError(
                         area = "Share",
@@ -306,6 +388,16 @@ fun TodayScreen(
                         message = err.message ?: "No app available to share this prayer schedule."
                     )
                 }
+            },
+            onExportCsv = {
+                showShareSheet = false
+                csvExportLauncher.launch("namaz-times-30-days.csv")
+            },
+            onExportIcs = { scope ->
+                showShareSheet = false
+                pendingIcsScope = scope
+                val file = if (scope == IcsCalendarScope.JUMUAH_ONLY) "namaz-times-jumuah.ics" else "namaz-times-30-days.ics"
+                icsExportLauncher.launch(file)
             }
         )
     }
@@ -377,7 +469,8 @@ fun TodayScreen(
             onSetSoundMode = { mode, uri -> viewModel.setReminderSound(mode, uri) },
             onSetSpokenAnnouncement = { enabled -> viewModel.setSpokenAnnouncements(enabled) },
             onTestSound = { viewModel.testReminderSound() },
-            onDismiss = { showSoundSheet = false }
+            onDismiss = { showSoundSheet = false },
+            isPlaying = state.isAudioPreviewPlaying
         )
     }
 
@@ -428,13 +521,16 @@ fun TodayContent(
     onSelectComparisonMosque: (MosqueProfile) -> Unit = {},
     onToggleToolsDrawer: () -> Unit = {},
     onRetryErrorBanner: () -> Unit = {},
-    onDismissErrorBanner: () -> Unit = {}
+    onDismissErrorBanner: () -> Unit = {},
+    onOpenMonthlyTimetable: () -> Unit = {},
+    onToggleTahajjudReminder: (Boolean) -> Unit = {}
 ) = TodayContent(
     state = state,
     today = today,
     prayerRows = prayerRows,
     markedPrayers = markedPrayers,
     banner = null,
+    clockTickFlow = null,
     widthSizeClass = widthSizeClass,
     onOpenPlaces = onOpenPlaces,
     onOpenQuickSwitch = onOpenQuickSwitch,
@@ -454,12 +550,14 @@ fun TodayContent(
     onOpenHijri = onOpenHijri,
     onOpenTasbih = onOpenTasbih,
     onShareTimetable = onShareTimetable,
+    onOpenMonthlyTimetable = onOpenMonthlyTimetable,
     onOpenAdhkar = onOpenAdhkar,
     onOpenNames99 = onOpenNames99,
     onToggleFastingMode = onToggleFastingMode,
     onToggleFastedToday = onToggleFastedToday,
     onToggleJumuahItem = onToggleJumuahItem,
     onToggleCompactRows = onToggleCompactRows,
+    onToggleTahajjudReminder = onToggleTahajjudReminder,
     onSelectComparisonMosque = onSelectComparisonMosque,
     onToggleToolsDrawer = onToggleToolsDrawer,
     onRetryErrorBanner = onRetryErrorBanner,
@@ -473,6 +571,7 @@ private fun TodayContent(
     prayerRows: List<PrayerRowUi>,
     markedPrayers: Set<PrayerName>,
     banner: PriorityBanner?,
+    clockTickFlow: StateFlow<ClockTick>?,
     widthSizeClass: WindowWidthSizeClass,
     onOpenPlaces: () -> Unit,
     onOpenQuickSwitch: () -> Unit,
@@ -492,12 +591,14 @@ private fun TodayContent(
     onOpenHijri: () -> Unit,
     onOpenTasbih: () -> Unit,
     onShareTimetable: () -> Unit,
+    onOpenMonthlyTimetable: () -> Unit,
     onOpenAdhkar: () -> Unit,
     onOpenNames99: () -> Unit,
     onToggleFastingMode: () -> Unit,
     onToggleFastedToday: () -> Unit,
     onToggleJumuahItem: (String) -> Unit,
     onToggleCompactRows: () -> Unit,
+    onToggleTahajjudReminder: (Boolean) -> Unit,
     onSelectComparisonMosque: (MosqueProfile) -> Unit,
     onToggleToolsDrawer: () -> Unit,
     onRetryErrorBanner: () -> Unit,
@@ -510,6 +611,7 @@ private fun TodayContent(
     val date = today?.today ?: LocalDate.now()
     val dateIso = date.toString()
     val isFriday = date.dayOfWeek == DayOfWeek.FRIDAY
+    val showFridayHighlight = isFriday && state.settings.fridayModeHighlightEnabled
     val isRamadan = state.hijri?.month == 9
     val isMonThu = date.dayOfWeek == DayOfWeek.MONDAY || date.dayOfWeek == DayOfWeek.THURSDAY
     val isWhiteDays = state.hijri?.day in 13..15
@@ -545,12 +647,14 @@ private fun TodayContent(
                 TodayHeader(
                     state = state,
                     today = today,
+                    showFridayHighlight = showFridayHighlight,
                     onOpenQuickSwitch = onOpenQuickSwitch,
                     onOpenSoundSheet = onOpenSoundSheet,
                     onOpenFiqhGuide = onOpenFiqhGuide,
                     onCycleTheme = onCycleTheme,
                     onOpenHijri = onOpenHijri,
                     onShareTimetable = onShareTimetable,
+                    onOpenMonthlyTimetable = onOpenMonthlyTimetable,
                     onToggleFastingMode = onToggleFastingMode
                 )
             }
@@ -581,6 +685,7 @@ private fun TodayContent(
                 NextPrayerHero(
                     state = state,
                     today = today,
+                    clockTickFlow = clockTickFlow,
                     onOpenMosques = onOpenMosques
                 )
             }
@@ -601,7 +706,8 @@ private fun TodayContent(
                     hapticsEnabled = state.settings.hapticsEnabled,
                     onPrayerRowClick = onPrayerRowClick,
                     onTogglePrayed = onTogglePrayed,
-                    onToggleCompactRows = onToggleCompactRows
+                    onToggleCompactRows = onToggleCompactRows,
+                    onOpenMonthlyTimetable = onOpenMonthlyTimetable
                 )
             }
             if (showFastingBanner) {
@@ -611,7 +717,8 @@ private fun TodayContent(
                         state = state,
                         reasonLabel = fastingReason,
                         onToggleFastedToday = onToggleFastedToday,
-                        onHideFastingMode = if (state.settings.fastingModeEnabled) onToggleFastingMode else null
+                        onHideFastingMode = if (state.settings.fastingModeEnabled) onToggleFastingMode else null,
+                        clockTickFlow = clockTickFlow
                     )
                 }
             }
@@ -647,7 +754,9 @@ private fun TodayContent(
                             today = today,
                             markedPrayers = markedPrayers,
                             nowMillis = state.nowMillis,
-                            streakDays = computePrayerLoggingStreak(state.recentHistory, date)
+                            streakDays = computePrayerLoggingStreak(state.recentHistory, date),
+                            weeklyCounts = computeWeeklyPrayerCounts(state.recentHistory, date),
+                            clockTickFlow = clockTickFlow
                         )
                         if (enabledMosques.size >= 2) {
                             MultiMosqueComparisonStrip(
@@ -661,7 +770,11 @@ private fun TodayContent(
                         }
                         SunnahWindowsCard(
                             today = today,
-                            nowMillis = state.nowMillis
+                            nowMillis = state.nowMillis,
+                            tahajjudReminderEnabled = state.settings.tahajjudReminderEnabled,
+                            tahajjudMinutesBeforeFajr = state.settings.tahajjudMinutesBeforeFajr,
+                            onToggleTahajjudReminder = onToggleTahajjudReminder,
+                            clockTickFlow = clockTickFlow
                         )
                     }
                 }
@@ -689,12 +802,14 @@ private fun TodayContent(
                 TodayHeader(
                     state = state,
                     today = today,
+                    showFridayHighlight = showFridayHighlight,
                     onOpenQuickSwitch = onOpenQuickSwitch,
                     onOpenSoundSheet = onOpenSoundSheet,
                     onOpenFiqhGuide = onOpenFiqhGuide,
                     onCycleTheme = onCycleTheme,
                     onOpenHijri = onOpenHijri,
                     onShareTimetable = onShareTimetable,
+                    onOpenMonthlyTimetable = onOpenMonthlyTimetable,
                     onToggleFastingMode = onToggleFastingMode
                 )
                 state.activeErrorBanner?.let { err ->
@@ -709,6 +824,7 @@ private fun TodayContent(
                 NextPrayerHero(
                     state = state,
                     today = today,
+                    clockTickFlow = clockTickFlow,
                     onOpenMosques = onOpenMosques
                 )
                 if (banner != null) {
@@ -764,7 +880,8 @@ private fun TodayContent(
                     hapticsEnabled = state.settings.hapticsEnabled,
                     onPrayerRowClick = onPrayerRowClick,
                     onTogglePrayed = onTogglePrayed,
-                    onToggleCompactRows = onToggleCompactRows
+                    onToggleCompactRows = onToggleCompactRows,
+                    onOpenMonthlyTimetable = onOpenMonthlyTimetable
                 )
                 if (showFastingBanner) {
                     FastingCompanionCard(
@@ -772,7 +889,8 @@ private fun TodayContent(
                         state = state,
                         reasonLabel = fastingReason,
                         onToggleFastedToday = onToggleFastedToday,
-                        onHideFastingMode = if (state.settings.fastingModeEnabled) onToggleFastingMode else null
+                        onHideFastingMode = if (state.settings.fastingModeEnabled) onToggleFastingMode else null,
+                        clockTickFlow = clockTickFlow
                     )
                 }
                 if (isFriday) {
@@ -787,7 +905,9 @@ private fun TodayContent(
                         today = today,
                         markedPrayers = markedPrayers,
                         nowMillis = state.nowMillis,
-                        streakDays = computePrayerLoggingStreak(state.recentHistory, date)
+                        streakDays = computePrayerLoggingStreak(state.recentHistory, date),
+                        weeklyCounts = computeWeeklyPrayerCounts(state.recentHistory, date),
+                        clockTickFlow = clockTickFlow
                     )
                     if (enabledMosques.size >= 2) {
                         MultiMosqueComparisonStrip(
@@ -801,7 +921,11 @@ private fun TodayContent(
                     }
                     SunnahWindowsCard(
                         today = today,
-                        nowMillis = state.nowMillis
+                        nowMillis = state.nowMillis,
+                        tahajjudReminderEnabled = state.settings.tahajjudReminderEnabled,
+                        tahajjudMinutesBeforeFajr = state.settings.tahajjudMinutesBeforeFajr,
+                        onToggleTahajjudReminder = onToggleTahajjudReminder,
+                        clockTickFlow = clockTickFlow
                     )
                 }
             }
@@ -935,12 +1059,14 @@ private fun DevotionalQuickRow(
 private fun TodayHeader(
     state: AppUiState,
     today: TodayContext?,
+    showFridayHighlight: Boolean,
     onOpenQuickSwitch: () -> Unit,
     onOpenSoundSheet: () -> Unit,
     onOpenFiqhGuide: () -> Unit,
     onCycleTheme: () -> Unit,
     onOpenHijri: () -> Unit,
     onShareTimetable: () -> Unit,
+    onOpenMonthlyTimetable: () -> Unit,
     onToggleFastingMode: () -> Unit
 ) {
     val c = LocalAppColors.current
@@ -967,9 +1093,9 @@ private fun TodayHeader(
         }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             TabHeader(
-                title = "Today",
-                arabicTitle = "اليوم",
-                subtitle = dateLabel,
+                title = if (showFridayHighlight) "Jumu'ah" else "Today",
+                arabicTitle = if (showFridayHighlight) "الجمعة" else "اليوم",
+                subtitle = if (showFridayHighlight) "Jumu'ah Mubarak · $dateLabel" else dateLabel,
                 trailing = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         IconButton(
@@ -989,7 +1115,7 @@ private fun TodayHeader(
                             modifier = Modifier.size(48.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.VolumeUp,
+                                imageVector = Icons.AutoMirrored.Filled.VolumeUp,
                                 contentDescription = "Adhan & reminder sound",
                                 tint = c.accent
                             )
@@ -999,7 +1125,7 @@ private fun TodayHeader(
                             modifier = Modifier.size(48.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Outlined.MenuBook,
+                                imageVector = Icons.AutoMirrored.Outlined.MenuBook,
                                 contentDescription = "Ahl al-Hadith Fiqh guide",
                                 tint = c.accent
                             )
@@ -1018,11 +1144,20 @@ private fun TodayHeader(
                     icon = Icons.Outlined.CalendarMonth,
                     onClick = onOpenHijri
                 )
+                GlassChip(
+                    label = "30-Day",
+                    icon = Icons.Outlined.CalendarMonth,
+                    onClick = onOpenMonthlyTimetable,
+                    modifier = Modifier.testTag("today_monthly_chip")
+                )
                 if (state.hijri?.isAdjusted == true) {
                     GlassChip("Adjusted")
                 }
                 if (state.hijri?.usedSunsetBoundary == true) {
                     GlassChip("After Maghrib")
+                }
+                if (showFridayHighlight) {
+                    GlassChip("Friday mode", selected = true)
                 }
                 GlassChip(
                     label = "Fasting",
@@ -1101,10 +1236,14 @@ fun modeLabel(settings: AppSettings): String {
 private fun NextPrayerHero(
     state: AppUiState,
     today: TodayContext?,
+    clockTickFlow: StateFlow<ClockTick>?,
     onOpenMosques: () -> Unit
 ) {
     val c = LocalAppColors.current
     val motion = LocalMotion.current
+    val liveTick = clockTickFlow?.collectAsStateWithLifecycle()?.value
+    val liveNowMillis = liveTick?.nowMillis ?: state.nowMillis
+    val liveCountdownMillis = liveTick?.countdownMillis ?: state.countdownMillis
     val next = today?.next
 
     GlassCard(
@@ -1136,7 +1275,7 @@ private fun NextPrayerHero(
             ?: (next.instant.toEpochMilli() - 3 * 3600 * 1000L)
         val end = next.instant.toEpochMilli()
         val total = (end - start).coerceAtLeast(1L)
-        val elapsed = (state.nowMillis - start).coerceIn(0L, total)
+        val elapsed = (liveNowMillis - start).coerceIn(0L, total)
         val fractionTarget = (elapsed.toFloat() / total.toFloat()).coerceIn(0f, 1f)
         val fraction by animateFloatAsState(
             targetValue = fractionTarget,
@@ -1144,7 +1283,7 @@ private fun NextPrayerHero(
             label = "nextPrayerElapsed"
         )
 
-        val countdownStr = formatDuration(state.countdownMillis)
+        val countdownStr = formatDuration(liveCountdownMillis)
         val sourceKind = when (next.source) {
             TimeSource.MOSQUE_TIMETABLE, TimeSource.MANUAL_OVERRIDE -> SourceKind.MOSQUE
             TimeSource.TRAVEL_CALCULATED -> SourceKind.TRAVEL
@@ -1156,21 +1295,73 @@ private fun NextPrayerHero(
             verticalArrangement = Arrangement.spacedBy(12.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(92.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .border(1.dp, c.glassBorder, RoundedCornerShape(16.dp))
             ) {
-                Text(
-                    text = if (next.isTomorrow) "TOMORROW" else "NEXT PRAYER",
-                    style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.2.sp),
-                    color = c.textSecondary
+                Image(
+                    painter = painterResource(id = R.drawable.img_today_hero),
+                    contentDescription = "Evening mosque domes sanctuary illustration",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
                 )
-                SourceChip(
-                    kind = sourceKind,
-                    label = next.mosqueName ?: next.source.label,
-                    icon = if (next.mosqueName != null) Icons.Outlined.Mosque else Icons.Filled.LocationOn
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    Color(0x52071A13),
+                                    Color(0xBD071A13)
+                                )
+                            )
+                        )
                 )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .align(Alignment.BottomStart)
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (next.isTomorrow) "TOMORROW" else "NEXT PRAYER",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            letterSpacing = 1.2.sp,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = Color(0xFFF6E7B4)
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = Color(0xCC0D4E38),
+                        border = BorderStroke(1.dp, Color(0x70E6B84C))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (next.mosqueName != null) Icons.Outlined.Mosque else Icons.Filled.LocationOn,
+                                contentDescription = null,
+                                tint = Color(0xFFF3CF6B),
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = next.mosqueName ?: next.source.label,
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = Color(0xFFFAF6EB),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
             }
 
             BreathingIcon(icon = iconForPrayer(next.prayer), size = 44.dp)
@@ -1231,14 +1422,17 @@ private fun DailyPrayerRhythmCard(
     today: TodayContext?,
     markedPrayers: Set<PrayerName>,
     nowMillis: Long,
-    streakDays: Int = 0
+    streakDays: Int = 0,
+    weeklyCounts: List<Pair<LocalDate, Int>> = emptyList(),
+    clockTickFlow: StateFlow<ClockTick>? = null
 ) {
     val c = LocalAppColors.current
     val markedCount = markedPrayers.size.coerceIn(0, 5)
+    val liveNowMillis = clockTickFlow?.collectAsStateWithLifecycle()?.value?.nowMillis ?: nowMillis
     val fajrMillis = today?.resolved?.get(PrayerName.FAJR)?.adhan?.toEpochMilli()
     val ishaMillis = today?.resolved?.get(PrayerName.ISHA)?.adhan?.toEpochMilli()
     val solarFraction = if (fajrMillis != null && ishaMillis != null && ishaMillis > fajrMillis) {
-        ((nowMillis - fajrMillis).toFloat() / (ishaMillis - fajrMillis).toFloat()).coerceIn(0f, 1f)
+        ((liveNowMillis - fajrMillis).toFloat() / (ishaMillis - fajrMillis).toFloat()).coerceIn(0f, 1f)
     } else {
         null
     }
@@ -1306,6 +1500,86 @@ private fun DailyPrayerRhythmCard(
                 }
             }
 
+            if (weeklyCounts.isNotEmpty()) {
+                val weeklyTotal = weeklyCounts.sumOf { it.second }
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "7-day overview",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = c.textSecondary
+                        )
+                        Text(
+                            "$weeklyTotal / 35 prayers logged",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = JetBrainsMonoFamily,
+                                fontFeatureSettings = "tnum"
+                            ),
+                            color = c.textSecondary
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        weeklyCounts.forEachIndexed { idx, (dayDate, count) ->
+                            val isTodayDay = idx == weeklyCounts.lastIndex
+                            val fullDay = count == 5
+                            val anyDay = count > 0
+                            val dayInitial = dayDate.dayOfWeek.name.take(1)
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = when {
+                                        fullDay -> c.success.copy(alpha = 0.20f)
+                                        anyDay -> c.accentSoft
+                                        else -> c.glassSurfaceStrong
+                                    },
+                                    border = BorderStroke(
+                                        width = if (isTodayDay) 1.4.dp else 1.dp,
+                                        color = when {
+                                            fullDay -> c.success
+                                            anyDay || isTodayDay -> c.accent
+                                            else -> c.glassBorder
+                                        }
+                                    ),
+                                    modifier = Modifier.size(30.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text(
+                                            text = "$count",
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontFamily = JetBrainsMonoFamily,
+                                                fontWeight = if (anyDay) FontWeight.Bold else FontWeight.Medium
+                                            ),
+                                            color = when {
+                                                fullDay -> c.success
+                                                anyDay -> c.accent
+                                                else -> c.textSecondary
+                                            }
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = if (isTodayDay) "Today" else dayInitial,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (isTodayDay) c.accent else c.textSecondary,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             if (solarFraction != null) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(
@@ -1353,7 +1627,8 @@ private fun PrayerTimelineCard(
     hapticsEnabled: Boolean,
     onPrayerRowClick: (PrayerRowUi) -> Unit,
     onTogglePrayed: (PrayerName, Boolean) -> Unit,
-    onToggleCompactRows: () -> Unit
+    onToggleCompactRows: () -> Unit,
+    onOpenMonthlyTimetable: () -> Unit
 ) {
     val c = LocalAppColors.current
     val compact = LocalCompactPrayerRows.current
@@ -1368,13 +1643,20 @@ private fun PrayerTimelineCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            SectionTitle("Today's prayer timeline", modifier = Modifier.padding(top = 0.dp))
-            GlassChip(
-                label = if (compact) "Compact" else "Detailed",
-                selected = compact,
-                onClick = onToggleCompactRows,
-                modifier = Modifier.testTag("prayer_rows_density_chip")
-            )
+            SectionTitle("Today's prayer timeline", modifier = Modifier.padding(top = 0.dp).weight(1f))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                GlassChip(
+                    label = "30-Day",
+                    onClick = onOpenMonthlyTimetable,
+                    modifier = Modifier.testTag("timeline_monthly_button")
+                )
+                GlassChip(
+                    label = if (compact) "Compact" else "Detailed",
+                    selected = compact,
+                    onClick = onToggleCompactRows,
+                    modifier = Modifier.testTag("prayer_rows_density_chip")
+                )
+            }
         }
         Spacer(Modifier.height(6.dp))
         Column(verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 6.dp)) {
@@ -1584,134 +1866,6 @@ private fun buildPriorityBanner(
     return top.copy(extraIssueCount = extra)
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun SmartQuickSwitchSheet(
-    state: AppUiState,
-    mosques: List<MosqueProfile>,
-    onSelectMosque: (MosqueProfile) -> Unit,
-    onSelectTemporary: (MosqueProfile, Int) -> Unit,
-    onReturnToAutomatic: () -> Unit,
-    onUseCalculated: () -> Unit,
-    onManagePlaces: () -> Unit,
-    onDismiss: () -> Unit
-) {
-    val c = LocalAppColors.current
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var tempHours by remember { mutableIntStateOf(2) }
-    val activeMosqueId = state.today?.mosque?.id
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = c.glassSurfaceStrong,
-        contentColor = c.textPrimary
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = AppLayout.ScreenMargin, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Text(
-                "Switch mosque or mode",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                color = c.textPrimary
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SecondaryGlassButton(
-                    text = "Automatic",
-                    icon = Icons.Outlined.GpsFixed,
-                    onClick = onReturnToAutomatic,
-                    modifier = Modifier.weight(1f)
-                )
-                SecondaryGlassButton(
-                    text = "Travel / Calculated",
-                    icon = Icons.Filled.LocationOn,
-                    onClick = onUseCalculated,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-
-            if (mosques.isNotEmpty()) {
-                Text(
-                    "Temporary override duration",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = c.textSecondary
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(1, 2, 4, 8).forEach { hrs ->
-                        GlassChip(
-                            label = "${hrs}h",
-                            selected = tempHours == hrs,
-                            onClick = { tempHours = hrs }
-                        )
-                    }
-                }
-                HorizontalDivider(color = c.glassBorder)
-                mosques.forEach { mosque ->
-                    val selected = mosque.id == activeMosqueId
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = if (selected) c.accentSoft else c.glassSurface,
-                        border = BorderStroke(1.dp, if (selected) c.accent else c.glassBorder),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    mosque.name,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = c.textPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                if (mosque.addressLabel.isNotBlank()) {
-                                    Text(
-                                        mosque.addressLabel,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = c.textSecondary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                            TextButton(onClick = { onSelectTemporary(mosque, tempHours) }) {
-                                Text("${tempHours}h temp", color = c.textSecondary)
-                            }
-                            TextButton(onClick = { onSelectMosque(mosque) }) {
-                                Text(if (selected) "Active" else "Select", color = c.accent)
-                            }
-                        }
-                    }
-                }
-            } else {
-                Text(
-                    "No mosque profiles saved yet. Add a mosque in Places to assign its timetable.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = c.textSecondary
-                )
-            }
-
-            PrimaryGlassButton(
-                text = "Manage places & mosques",
-                onClick = onManagePlaces,
-                modifier = Modifier.fillMaxWidth()
-            )
-            Spacer(Modifier.height(10.dp))
-        }
-    }
-}
-
 private fun iconForPrayer(prayer: PrayerName): ImageVector = when (prayer) {
     PrayerName.FAJR -> Icons.Outlined.WbTwilight
     PrayerName.DHUHR -> Icons.Outlined.WbSunny
@@ -1720,143 +1874,3 @@ private fun iconForPrayer(prayer: PrayerName): ImageVector = when (prayer) {
     PrayerName.ISHA -> Icons.Outlined.DarkMode
 }
 
-@Composable
-private fun PrayerDetailDialog(
-    prayer: PrayerName,
-    resolved: ResolvedPrayerTime?,
-    record: PrayerHistoryRecord?,
-    zone: ZoneId,
-    mosqueName: String?,
-    onDismiss: () -> Unit,
-    onMarkPrayed: () -> Unit,
-    onUndo: (PrayerHistoryRecord?) -> Unit
-) {
-    val c = LocalAppColors.current
-    val use24Hour = LocalUse24HourClock.current
-    GlassAlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(prayer.title, color = c.textPrimary)
-                Text(
-                    prayer.arabicTitle,
-                    style = MaterialTheme.typography.titleLarge.copy(fontFamily = AmiriFontFamily),
-                    color = c.accent
-                )
-            }
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                LabeledValue("Adhan", resolved?.adhan?.let { formatClock(it, zone, use24Hour) } ?: "Not entered")
-                LabeledValue("Iqamah", resolved?.iqamah?.let { formatClock(it, zone, use24Hour) } ?: "Iqamah not entered")
-                LabeledValue("Source", resolved?.adhanSource?.label ?: "Not available")
-                LabeledValue("Mosque", mosqueName ?: "Calculated fallback")
-                if (resolved?.note?.isNotBlank() == true) {
-                    LabeledValue("Note", resolved.note)
-                }
-                if (record != null) {
-                    LabeledValue(
-                        "Marked",
-                        formatClock(record.completedAt.atZone(zone).toLocalTime(), use24Hour) +
-                            " · ${record.context.ifBlank { "No context" }}"
-                    )
-                    if (record.note.isNotBlank()) LabeledValue("Record note", record.note)
-                }
-                Text(
-                    "Prayer completion is only recorded when you mark it. The app never infers it.",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = c.textSecondary
-                )
-            }
-        },
-        confirmButton = {
-            if (record == null) {
-                TextButton(onClick = onMarkPrayed) { Text("Mark as prayed", color = c.accent) }
-            } else {
-                TextButton(onClick = { onUndo(record) }) { Text("Undo", color = c.accent) }
-            }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Close", color = c.textSecondary) } }
-    )
-}
-
-@Composable
-private fun MarkPrayedDialog(
-    defaultPrayer: PrayerName,
-    onDismiss: () -> Unit,
-    onSave: (PrayerName, String, String, String) -> Unit
-) {
-    val c = LocalAppColors.current
-    var prayer by remember { mutableStateOf(defaultPrayer) }
-    var context by remember { mutableStateOf("Mosque") }
-    var tags by remember { mutableStateOf("") }
-    var note by remember { mutableStateOf("") }
-    val contexts = listOf("Mosque", "Congregation", "Alone", "Travelling", "Other")
-
-    GlassAlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Mark a prayer as prayed", color = c.textPrimary) },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text("Prayer", style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    PrayerName.obligatories.forEach { option ->
-                        GlassFilterChip(
-                            label = option.title,
-                            selected = prayer == option,
-                            onClick = { prayer = option }
-                        )
-                    }
-                }
-                Text("How did you pray?", style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    contexts.forEach { option ->
-                        GlassFilterChip(
-                            label = option,
-                            selected = context == option,
-                            onClick = { context = option }
-                        )
-                    }
-                }
-                GlassOutlinedTextField(
-                    value = tags,
-                    onValueChange = { tags = it },
-                    label = { Text("Tags (optional)") },
-                    placeholder = { Text("Home, Work, Travel") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                GlassOutlinedTextField(
-                    value = note,
-                    onValueChange = { note = it },
-                    label = { Text("Note (optional)") },
-                    minLines = 2,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = { onSave(prayer, context, tags, note) }) {
-                Text("Save", color = c.accent)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel", color = c.textSecondary)
-            }
-        }
-    )
-}

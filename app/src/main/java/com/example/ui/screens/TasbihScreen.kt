@@ -36,10 +36,16 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import com.example.TasbihVolumeKeyDispatcher
+import com.example.core.design.GlassSwitchRow
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -128,6 +134,20 @@ fun TasbihScreen(
         label = "tasbihRing"
     )
     val interactionSource = remember { MutableInteractionSource() }
+
+    DisposableEffect(state.settings.volumeKeyTasbihEnabled, state.settings.hapticsEnabled) {
+        if (state.settings.volumeKeyTasbihEnabled) {
+            TasbihVolumeKeyDispatcher.handler = {
+                if (state.settings.hapticsEnabled) {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                }
+                viewModel.incrementTasbihFromVolumeKey()
+            }
+        } else {
+            TasbihVolumeKeyDispatcher.handler = null
+        }
+        onDispose { TasbihVolumeKeyDispatcher.handler = null }
+    }
 
     Column(modifier = Modifier.fillMaxSize()) {
         ScreenHeader(
@@ -404,6 +424,107 @@ fun TasbihScreen(
                                             maxLines = 1
                                         )
                                     }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            item {
+                FrostedCard(modifier = Modifier.fillMaxWidth()) {
+                    GlassSwitchRow(
+                        title = "Count with volume buttons",
+                        subtitle = "Press hardware volume up or down while Tasbih is open to increment.",
+                        checked = state.settings.volumeKeyTasbihEnabled,
+                        onCheckedChange = { viewModel.setVolumeKeyTasbihEnabled(it) },
+                        modifier = Modifier.testTag("tasbih_volume_key_toggle")
+                    )
+                }
+            }
+
+            item {
+                val anchor = state.today?.today ?: LocalDate.now()
+                val historyMap = state.settings.tasbihDailyHistory
+                val weekPoints = remember(historyMap, anchor) {
+                    (6 downTo 0).map { offset ->
+                        val d = anchor.minusDays(offset.toLong())
+                        d to (historyMap[d.toString()] ?: 0)
+                    }
+                }
+                val maxDayCount = (weekPoints.maxOfOrNull { it.second } ?: 1).coerceAtLeast(1)
+                val dayFmt = remember { DateTimeFormatter.ofPattern("EEE", Locale.getDefault()) }
+
+                FrostedCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("tasbih_history_card")
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column {
+                                Text(
+                                    "7-Day Dhikr History",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = c.textPrimary
+                                )
+                                Text(
+                                    "Counts logged on this device",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = c.textSecondary
+                                )
+                            }
+                            Pill(
+                                text = "Lifetime: ${state.settings.tasbihLifetimeCount}",
+                                color = c.accent,
+                                background = c.accentSoft
+                            )
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(88.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.Bottom
+                        ) {
+                            weekPoints.forEach { (date, dayTotal) ->
+                                val barFraction = (dayTotal.toFloat() / maxDayCount.toFloat()).coerceIn(0f, 1f)
+                                val isTodayBar = date == anchor
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Bottom
+                                ) {
+                                    Text(
+                                        text = if (dayTotal > 0) "$dayTotal" else "0",
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontFamily = JetBrainsMonoFamily,
+                                            fontFeatureSettings = "tnum"
+                                        ),
+                                        color = if (dayTotal > 0) c.accent else c.textSecondary
+                                    )
+                                    Spacer(Modifier.height(4.dp))
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth(0.6f)
+                                            .height((40f * barFraction).coerceAtLeast(4f).dp)
+                                            .clip(RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp))
+                                            .background(
+                                                if (dayTotal > 0) c.accent else c.glassBorder
+                                            )
+                                    )
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(
+                                        text = if (isTodayBar) "Today" else date.format(dayFmt).take(3),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (isTodayBar) c.accent else c.textSecondary,
+                                        maxLines = 1
+                                    )
                                 }
                             }
                         }
