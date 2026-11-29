@@ -10,6 +10,7 @@ import com.example.data.local.dao.MosqueDao
 import com.example.data.local.dao.PlaceDao
 import com.example.data.local.dao.PrayerDao
 import com.example.data.local.dao.QuranDao
+import com.example.data.local.dao.ZakatDao
 import com.example.data.local.entity.ManualOverrideEntity
 import com.example.data.local.entity.MosqueProfileEntity
 import com.example.data.local.entity.MosqueScheduleEntity
@@ -22,6 +23,7 @@ import com.example.data.local.entity.ReminderPreferenceEntity
 import com.example.data.local.entity.SavedPlaceEntity
 import com.example.data.local.entity.ScheduledAlarmEntity
 import com.example.data.local.entity.ScheduleEntryEntity
+import com.example.data.local.entity.ZakatSnapshotEntity
 
 /**
  * Local-only Room database. All data stays in app-private storage.
@@ -44,9 +46,10 @@ import com.example.data.local.entity.ScheduleEntryEntity
         PrayerHistoryEntity::class,
         QadaRecordEntity::class,
         QuranSessionEntity::class,
-        QuranGoalEntity::class
+        QuranGoalEntity::class,
+        ZakatSnapshotEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class NamazDatabase : RoomDatabase() {
@@ -54,6 +57,7 @@ abstract class NamazDatabase : RoomDatabase() {
     abstract fun mosqueDao(): MosqueDao
     abstract fun prayerDao(): PrayerDao
     abstract fun quranDao(): QuranDao
+    abstract fun zakatDao(): ZakatDao
 
     companion object {
         @Volatile
@@ -70,12 +74,41 @@ abstract class NamazDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `zakat_snapshots` (
+                        `id` TEXT NOT NULL,
+                        `label` TEXT NOT NULL,
+                        `hijriYear` TEXT NOT NULL,
+                        `gregorianDate` TEXT NOT NULL,
+                        `nisabStandard` TEXT NOT NULL,
+                        `nisabThresholdAmount` REAL NOT NULL,
+                        `totalAssets` REAL NOT NULL,
+                        `totalLiabilities` REAL NOT NULL,
+                        `netZakatableWealth` REAL NOT NULL,
+                        `zakatDue` REAL NOT NULL,
+                        `aboveNisab` INTEGER NOT NULL,
+                        `note` TEXT NOT NULL,
+                        `savedAtMillis` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_zakat_snapshots_savedAtMillis` " +
+                        "ON `zakat_snapshots` (`savedAtMillis`)"
+                )
+            }
+        }
+
         fun get(context: Context): NamazDatabase = INSTANCE ?: synchronized(this) {
             INSTANCE ?: Room.databaseBuilder(
                 context.applicationContext,
                 NamazDatabase::class.java,
                 "namaz_times.db"
-            ).addMigrations(MIGRATION_1_2).build().also { INSTANCE = it }
+            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { INSTANCE = it }
         }
     }
 }

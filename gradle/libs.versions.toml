@@ -38,6 +38,8 @@ adhan = "0.0.6"
 robolectric = "4.16.1"
 credentials = "1.5.0"
 googleid = "1.1.1"
+firebaseBom = "34.17.0"
+googleServices = "4.5.0"
 
 
 [libraries]
@@ -88,9 +90,13 @@ robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "
 androidx-credentials = { group = "androidx.credentials", name = "credentials", version.ref = "credentials" }
 androidx-credentials-play-services = { group = "androidx.credentials", name = "credentials-play-services-auth", version.ref = "credentials" }
 googleid = { group = "com.google.android.libraries.identity.googleid", name = "googleid", version.ref = "googleid" }
+firebase-bom = { group = "com.google.firebase", name = "firebase-bom", version.ref = "firebaseBom" }
+firebase-firestore = { group = "com.google.firebase", name = "firebase-firestore" }
+firebase-auth = { group = "com.google.firebase", name = "firebase-auth" }
 
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 google-devtools-ksp = { id = "com.google.devtools.ksp", version.ref = "googleDevtoolsKsp" }
+google-services = { id = "com.google.gms.google-services", version.ref = "googleServices" }

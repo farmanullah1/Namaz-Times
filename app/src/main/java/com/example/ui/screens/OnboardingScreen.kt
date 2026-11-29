@@ -33,8 +33,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.ui.components.OfflineCityPickerDialog
 import com.example.core.design.AppLayout
 import com.example.core.design.ErrorBanner
@@ -53,9 +55,11 @@ import com.example.core.design.TimeEntryField
 import com.example.domain.model.GeoMath
 import com.example.domain.model.LocationMode
 import com.example.domain.model.MosqueProfile
+import com.example.domain.model.OfflineCityCatalog
 import com.example.domain.model.PrayerName
 import com.example.domain.model.SavedPlace
 import com.example.domain.model.ScheduleEntry
+import com.example.domain.model.SuggestedCalculation
 import com.example.navigation.PermissionActions
 import com.example.ui.AppUiState
 import com.example.ui.AppViewModel
@@ -93,6 +97,8 @@ fun OnboardingScreen(
     var silenceMinutes by remember { mutableStateOf("10") }
     var finishError by remember { mutableStateOf<String?>(null) }
     var cityPickerTarget by remember { mutableStateOf<String?>(null) }
+    var pickedCitySuggestion by remember { mutableStateOf<Pair<String, SuggestedCalculation>?>(null) }
+    var suggestionApplied by remember { mutableStateOf(false) }
 
     fun finish() {
         val latitude = mosqueLatitude.trim().takeIf { it.isNotEmpty() }?.toDoubleOrNull()
@@ -293,6 +299,18 @@ fun OnboardingScreen(
                         onClick = { cityPickerTarget = "PLACE" },
                         modifier = Modifier.testTag("onboarding_pick_city_button")
                     )
+                    pickedCitySuggestion?.let { (cityLabel, suggestion) ->
+                        Spacer(Modifier.height(8.dp))
+                        SuggestedMethodPromptCard(
+                            cityLabel = cityLabel,
+                            suggestion = suggestion,
+                            applied = suggestionApplied,
+                            onApply = {
+                                viewModel.applySuggestedCalculationPreset(suggestion.preset, suggestion.asr)
+                                suggestionApplied = true
+                            }
+                        )
+                    }
                     Spacer(Modifier.height(8.dp))
                     InfoBanner("Coordinates are optional. Without them, this place is available for manual selection.")
                 }
@@ -380,6 +398,18 @@ fun OnboardingScreen(
                         onClick = { cityPickerTarget = "MOSQUE" },
                         modifier = Modifier.testTag("onboarding_pick_mosque_city_button")
                     )
+                    pickedCitySuggestion?.let { (cityLabel, suggestion) ->
+                        Spacer(Modifier.height(8.dp))
+                        SuggestedMethodPromptCard(
+                            cityLabel = cityLabel,
+                            suggestion = suggestion,
+                            applied = suggestionApplied,
+                            onApply = {
+                                viewModel.applySuggestedCalculationPreset(suggestion.preset, suggestion.asr)
+                                suggestionApplied = true
+                            }
+                        )
+                    }
                     InfoBanner("Leave the name empty if you only want calculated times for now.")
                 }
 
@@ -632,11 +662,52 @@ fun OnboardingScreen(
                     mosqueLatitude = city.latitude.toString()
                     mosqueLongitude = city.longitude.toString()
                 }
+                pickedCitySuggestion = city.displayLabel to OfflineCityCatalog.suggestedCalculationFor(city)
+                suggestionApplied = false
                 finishError = null
                 cityPickerTarget = null
             },
             onDismiss = { cityPickerTarget = null }
         )
+    }
+}
+
+@Composable
+private fun SuggestedMethodPromptCard(
+    cityLabel: String,
+    suggestion: SuggestedCalculation,
+    applied: Boolean,
+    onApply: () -> Unit
+) {
+    val c = LocalAppColors.current
+    FrostedCard {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = "${stringResource(R.string.city_suggested_method_title)} · $cityLabel",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = c.textPrimary
+            )
+            Text(
+                text = suggestion.reason,
+                style = MaterialTheme.typography.bodySmall,
+                color = c.textSecondary
+            )
+            if (applied) {
+                Text(
+                    text = "Applied ${suggestion.preset.title}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = c.accent,
+                    fontWeight = FontWeight.SemiBold
+                )
+            } else {
+                SecondaryButton(
+                    text = "Apply ${suggestion.preset.title}",
+                    onClick = onApply,
+                    modifier = Modifier.testTag("onboarding_apply_suggested_method_button")
+                )
+            }
+        }
     }
 }
 

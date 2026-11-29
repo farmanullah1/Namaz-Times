@@ -43,6 +43,13 @@ data class WidgetPalette(
     val accentColor: Int
 )
 
+data class WidgetPrayerRow(
+    val prayer: PrayerName,
+    val title: String,
+    val timeSummary: String,
+    val isNext: Boolean
+)
+
 data class WidgetSnapshot(
     val mosqueName: String,
     val nextPrayerTitle: String,
@@ -64,7 +71,8 @@ data class WidgetSnapshot(
     val qiblaLabel: String,
     val qiblaDetail: String,
     val stale: Boolean,
-    val palette: WidgetPalette
+    val palette: WidgetPalette,
+    val fullScheduleRows: List<WidgetPrayerRow>
 )
 
 /**
@@ -85,6 +93,7 @@ class WidgetUpdateCoordinator(private val context: Context) {
         refreshIds(CombinedWidgetProvider::class.java, widgetIds(CombinedWidgetProvider::class.java))
         refreshIds(QiblaWidgetProvider::class.java, widgetIds(QiblaWidgetProvider::class.java))
         refreshIds(HijriWidgetProvider::class.java, widgetIds(HijriWidgetProvider::class.java))
+        refreshIds(FullScheduleWidgetProvider::class.java, widgetIds(FullScheduleWidgetProvider::class.java))
     }
 
     suspend fun refreshIds(providerClass: Class<*>, ids: IntArray) {
@@ -127,6 +136,38 @@ class WidgetUpdateCoordinator(private val context: Context) {
                     views.setTextColor(R.id.widget_hijri_heading, palette.secondaryColor)
                     views.setTextColor(R.id.widget_hijri_date, palette.primaryColor)
                     views.setTextColor(R.id.widget_status, palette.secondaryColor)
+                    views.setOnClickPendingIntent(R.id.widget_root, openAppIntent(MainActivity.DESTINATION_TODAY, 9000))
+                }
+
+                R.layout.widget_full_schedule -> {
+                    views.setTextViewText(R.id.widget_mosque, snapshot.mosqueName)
+                    views.setViewVisibility(R.id.widget_hijri, if (snapshot.showHijri) View.VISIBLE else View.GONE)
+                    views.setTextViewText(R.id.widget_hijri, snapshot.hijriLabel)
+                    views.setTextViewText(R.id.widget_status, snapshot.sourceLabel)
+                    views.setTextColor(R.id.widget_mosque, palette.primaryColor)
+                    views.setTextColor(R.id.widget_refresh, palette.accentColor)
+                    views.setTextColor(R.id.widget_hijri, palette.secondaryColor)
+                    views.setTextColor(R.id.widget_status, palette.secondaryColor)
+                    val rowPairs = listOf(
+                        PrayerName.FAJR to (R.id.widget_row_fajr_name to R.id.widget_row_fajr_time),
+                        PrayerName.DHUHR to (R.id.widget_row_dhuhr_name to R.id.widget_row_dhuhr_time),
+                        PrayerName.ASR to (R.id.widget_row_asr_name to R.id.widget_row_asr_time),
+                        PrayerName.MAGHRIB to (R.id.widget_row_maghrib_name to R.id.widget_row_maghrib_time),
+                        PrayerName.ISHA to (R.id.widget_row_isha_name to R.id.widget_row_isha_time)
+                    )
+                    rowPairs.forEach { (prayer, viewIds) ->
+                        val row = snapshot.fullScheduleRows.firstOrNull { it.prayer == prayer }
+                        val nameText = if (row?.isNext == true) "▸ ${prayer.title}" else prayer.title
+                        val color = if (row?.isNext == true) palette.accentColor else palette.primaryColor
+                        views.setTextViewText(viewIds.first, nameText)
+                        views.setTextViewText(viewIds.second, row?.timeSummary ?: "—")
+                        views.setTextColor(viewIds.first, color)
+                        views.setTextColor(viewIds.second, color)
+                    }
+                    views.setOnClickPendingIntent(
+                        R.id.widget_refresh,
+                        refreshWidgetIntent(providerClass, 9105)
+                    )
                     views.setOnClickPendingIntent(R.id.widget_root, openAppIntent(MainActivity.DESTINATION_TODAY, 9000))
                 }
 
@@ -242,6 +283,29 @@ class WidgetUpdateCoordinator(private val context: Context) {
                     views.setOnClickPendingIntent(R.id.widget_root, openAppIntent(MainActivity.DESTINATION_TODAY, 9000))
                 }
 
+                R.layout.widget_full_schedule -> {
+                    views.setTextViewText(R.id.widget_mosque, "Namaz Times")
+                    views.setTextViewText(R.id.widget_hijri, "Open app to configure a place")
+                    views.setTextViewText(R.id.widget_status, "Tap to set up")
+                    views.setTextColor(R.id.widget_mosque, palette.primaryColor)
+                    views.setTextColor(R.id.widget_refresh, palette.accentColor)
+                    views.setTextColor(R.id.widget_hijri, palette.secondaryColor)
+                    views.setTextColor(R.id.widget_status, palette.secondaryColor)
+                    listOf(
+                        R.id.widget_row_fajr_name to R.id.widget_row_fajr_time,
+                        R.id.widget_row_dhuhr_name to R.id.widget_row_dhuhr_time,
+                        R.id.widget_row_asr_name to R.id.widget_row_asr_time,
+                        R.id.widget_row_maghrib_name to R.id.widget_row_maghrib_time,
+                        R.id.widget_row_isha_name to R.id.widget_row_isha_time
+                    ).forEach { (nameId, timeId) ->
+                        views.setTextColor(nameId, palette.primaryColor)
+                        views.setTextViewText(timeId, "—")
+                        views.setTextColor(timeId, palette.secondaryColor)
+                    }
+                    views.setOnClickPendingIntent(R.id.widget_refresh, refreshWidgetIntent(providerClass, 9105))
+                    views.setOnClickPendingIntent(R.id.widget_root, openAppIntent(MainActivity.DESTINATION_TODAY, 9000))
+                }
+
                 else -> {
                     views.setTextViewText(R.id.widget_mosque, "Namaz Times")
                     views.setTextViewText(R.id.widget_prayer, "Set up your mosque")
@@ -337,6 +401,22 @@ class WidgetUpdateCoordinator(private val context: Context) {
             .getOrDefault(emptyList())
         val alreadyMarkedActivePrayer = todayHistory.any { it.prayer == currentEnteredPrayer }
 
+        val fullRows = PrayerName.obligatories.map { prayer ->
+            val resolved = today.resolved[prayer]
+            val adhanText = resolved?.adhan?.let { formatClock(it, zone, settings.use24HourClock) } ?: "—"
+            val iqamahText = if (settings.widgetShowIqamah) {
+                resolved?.iqamah?.let { " / ${formatClock(it, zone, settings.use24HourClock)}" } ?: ""
+            } else {
+                ""
+            }
+            WidgetPrayerRow(
+                prayer = prayer,
+                title = prayer.title,
+                timeSummary = "$adhanText$iqamahText",
+                isNext = !next.isTomorrow && next.prayer == prayer
+            )
+        }
+
         return WidgetSnapshot(
             mosqueName = today.mosque?.name ?: "Calculated — travel mode",
             nextPrayerTitle = next.prayer.title,
@@ -362,7 +442,8 @@ class WidgetUpdateCoordinator(private val context: Context) {
             qiblaLabel = qiblaLabel,
             qiblaDetail = qiblaDetail,
             stale = stale,
-            palette = palette
+            palette = palette,
+            fullScheduleRows = fullRows
         )
     }
 
@@ -429,6 +510,7 @@ class WidgetUpdateCoordinator(private val context: Context) {
         CompactWidgetProvider::class.java -> R.layout.widget_compact
         QiblaWidgetProvider::class.java -> R.layout.widget_qibla
         HijriWidgetProvider::class.java -> R.layout.widget_hijri
+        FullScheduleWidgetProvider::class.java -> R.layout.widget_full_schedule
         else -> R.layout.widget_today
     }
 

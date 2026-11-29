@@ -1,12 +1,15 @@
 package com.example
 
 import android.content.Context
+import com.example.data.cloud.FirestoreSyncRepository
+import com.example.data.cloud.GoogleAuthRepository
 import com.example.data.local.NamazDatabase
 import com.example.data.repository.BackupRepository
 import com.example.data.repository.MosqueRepository
 import com.example.data.repository.PrayerHistoryRepository
 import com.example.data.repository.QuranRepository
 import com.example.data.repository.SettingsRepository
+import com.example.data.repository.ZakatRepository
 import com.example.location.ActiveSelectionCoordinator
 import com.example.location.GeofenceManager
 import com.example.location.LocationRepository
@@ -67,4 +70,12 @@ class AppGraph(context: Context) {
 
     val backupRepository = BackupRepository(appContext, database, settingsRepository)
     val autoBackupManager = com.example.data.repository.AutoBackupManager(appContext)
+    val zakatRepository = ZakatRepository(database)
+    val googleAuthRepository = GoogleAuthRepository(appContext)
+    val firestoreSyncRepository = FirestoreSyncRepository(
+        context = appContext,
+        database = database,
+        settingsRepository = settingsRepository,
+        authRepository = googleAuthRepository
+    )
 }

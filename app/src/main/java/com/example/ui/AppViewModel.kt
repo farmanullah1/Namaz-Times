@@ -10,12 +10,15 @@ import com.example.NamazTimesApplication
 import com.example.core.notifications.NotificationChannels
 import com.example.core.notifications.PrayerChannel
 import com.example.core.notifications.ReminderAudioPlayer
+import com.example.data.cloud.CloudAuthState
 import com.example.data.local.PrayerHistoryRecord
 import com.example.data.local.QadaRecord
 import com.example.data.local.QuranSession
 import com.example.data.repository.BackupPreview
 import com.example.data.repository.MosqueSnapshot
 import com.example.domain.model.AppSettings
+import com.example.domain.model.AsrShadowFactor
+import com.example.domain.model.CalculationPreset
 import com.example.domain.model.CalculationSettings
 import com.example.domain.model.HijriInfo
 import com.example.domain.model.HijriSettings
@@ -25,6 +28,8 @@ import com.example.domain.model.MosqueProfile
 import com.example.domain.model.MosqueSchedule
 import com.example.domain.model.PrayerEventType
 import com.example.domain.model.PrayerName
+import com.example.domain.model.QasrAdvisor
+import com.example.domain.model.QasrStatus
 import com.example.domain.model.QuranDayBoundary
 import com.example.domain.model.QuranResetRule
 import com.example.domain.model.QuranSettings
@@ -34,6 +39,7 @@ import com.example.domain.model.ReminderPreference
 import com.example.domain.model.ReminderSoundMode
 import com.example.domain.model.SavedPlace
 import com.example.domain.model.ScheduleEntry
+import com.example.domain.model.ZakatSnapshot
 import com.example.hijri.HijriDateProvider
 import com.example.prayer.TodayContext
 import kotlinx.coroutines.CancellationException
@@ -109,10 +115,16 @@ data class AppUiState(
     val batteryOptimizationIgnored: Boolean = true,
     val busy: Boolean = false,
     val isAudioPreviewPlaying: Boolean = false,
-    val audioPreviewLabel: String? = null
+    val audioPreviewLabel: String? = null,
+    val zakatSnapshots: List<ZakatSnapshot> = emptyList(),
+    val cloudAuthState: CloudAuthState = CloudAuthState.SignedOut,
+    val cloudSyncBusy: Boolean = false,
+    val lastCloudSyncStatus: String? = null
 ) {
     val activeMosque: MosqueProfile? get() = today?.mosque
     val activePlace: SavedPlace? get() = today?.place
+    val qasrStatus: QasrStatus
+        get() = QasrAdvisor.evaluate(settings, snapshot.places, activePlace, activeMosque)
     val reliabilityIssueCount: Int
         get() {
             var count = 0
@@ -173,6 +185,20 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 }
         }
         viewModelScope.launch(exceptionGuard) {
+            graph.zakatRepository.snapshots
+                .catch { error ->
+                    recordDiagnostic("Zakat", error.message ?: "Zakat snapshot stream error", isError = true)
+                }
+                .collect { snapshots ->
+                    _uiState.update { it.copy(zakatSnapshots = snapshots) }
+                }
+        }
+        viewModelScope.launch(exceptionGuard) {
+            graph.googleAuthRepository.authState.collect { authState ->
+                _uiState.update { it.copy(cloudAuthState = authState) }
+            }
+        }
+        viewModelScope.launch(exceptionGuard) {
             runCatching { graph.silenceManager.restoreIfDue() }
                 .onFailure { recordDiagnostic("Silence", it.message ?: "Could not restore DND", isError = true) }
             runCatching { graph.activeSelection.expireTemporaryIfNeeded() }
@@ -182,6 +208,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
             reloadAll()
+            delay(1500L)
             runCatching {
                 withContext(Dispatchers.IO) {
                     val s = graph.settingsRepository.current()
@@ -371,6 +398,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val quranSnapshotDeferred = async(Dispatchers.IO) { graph.quranRepository.snapshot(quranKey, quranSettings) }
         val sessionsDeferred = async(Dispatchers.IO) { graph.quranRepository.sessionsForDate(quranKey) }
         val markedRukusDeferred = async(Dispatchers.IO) { graph.quranRepository.markedRukuKeys() }
+        val zakatDeferred = async(Dispatchers.IO) { graph.zakatRepository.getAll() }
 
         val history = historyDeferred.await()
         val recent = recentDeferred.await()
@@ -378,6 +406,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val quranSnapshot = quranSnapshotDeferred.await()
         val sessions = sessionsDeferred.await()
         val markedRukus = markedRukusDeferred.await()
+        val zakat = zakatDeferred.await()
 
         val maghrib = today.resolved[PrayerName.MAGHRIB]?.adhan
         val maghribPassed = maghrib != null && now.isAfter(maghrib)
@@ -416,6 +445,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 quran = quranSnapshot,
                 quranSessionsToday = sessions,
                 markedRukuKeys = markedRukus,
+                zakatSnapshots = zakat,
                 hijri = hijri,
                 nowMillis = nowMs,
                 countdownMillis = countdownMs,
@@ -1560,6 +1590,99 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         graph.settingsRepository.setOnboardingComplete()
         graph.rebuildCoordinator.rebuild("Onboarding complete")
         postMessage("Setup saved. Everything can be changed later in More.")
+    }
+
+    fun setSnoozeMinutes(minutes: Int) = lightweightAction {
+        val clamped = minutes.coerceIn(1, 60)
+        graph.settingsRepository.setSnoozeMinutes(clamped)
+        postMessage("Notification snooze set to $clamped minute(s).")
+    }
+
+    fun setTravelQasrConfig(homePlaceId: String?, thresholdKm: Double, manualTravelMode: Boolean) = lightweightAction {
+        graph.settingsRepository.setTravelQasrConfig(homePlaceId, thresholdKm, manualTravelMode)
+        postMessage("Travel & Qasr settings saved.")
+    }
+
+    fun applySuggestedCalculationPreset(
+        preset: CalculationPreset,
+        asr: AsrShadowFactor = AsrShadowFactor.STANDARD
+    ) = action {
+        val updated = CalculationSettings.applyPreset(_uiState.value.settings.calculation, preset).copy(asr = asr)
+        graph.settingsRepository.setCalculation(updated)
+        val outcome = graph.rebuildCoordinator.rebuild("Applied suggested calculation method")
+        postMessage("Applied ${preset.title}. ${outcome.message}")
+    }
+
+    fun saveZakatSnapshot(snapshot: ZakatSnapshot) = action {
+        graph.zakatRepository.saveSnapshot(snapshot)
+        postMessage("Zakat snapshot \"${snapshot.label}\" saved on device.")
+    }
+
+    fun deleteZakatSnapshot(id: String) = action {
+        graph.zakatRepository.deleteSnapshot(id)
+        postMessage("Zakat snapshot deleted.")
+    }
+
+    suspend fun exportEncryptedBackup(passphrase: String): Result<String> = withContext(Dispatchers.IO) {
+        graph.backupRepository.exportEncryptedJson(passphrase)
+    }
+
+    fun isEncryptedBackup(raw: String): Boolean = graph.backupRepository.isEncryptedBackup(raw)
+
+    fun decryptBackup(raw: String, passphrase: String): Result<String> =
+        graph.backupRepository.decryptBackup(raw, passphrase)
+
+    fun signInWithGoogle(activityContext: Context) {
+        viewModelScope.launch(exceptionGuard) {
+            _uiState.update { it.copy(cloudSyncBusy = true, lastCloudSyncStatus = null) }
+            val result = graph.googleAuthRepository.signInWithGoogle(activityContext)
+            result.fold(
+                onSuccess = { signedIn ->
+                    val label = signedIn.email.ifBlank { signedIn.displayName }
+                    recordDiagnostic("Cloud Auth", "Signed in as $label", isError = false)
+                    _uiState.update { it.copy(cloudSyncBusy = false, lastCloudSyncStatus = "Signed in as $label.") }
+                    postMessage("Signed in to optional cloud sync.")
+                },
+                onFailure = { err ->
+                    val msg = err.message ?: "Google Sign-In failed."
+                    _uiState.update { it.copy(cloudSyncBusy = false, lastCloudSyncStatus = msg) }
+                    reportError("Cloud Auth", msg)
+                }
+            )
+        }
+    }
+
+    fun signOutGoogle() {
+        viewModelScope.launch(exceptionGuard) {
+            _uiState.update { it.copy(cloudSyncBusy = true) }
+            graph.googleAuthRepository.signOut()
+            _uiState.update { it.copy(cloudSyncBusy = false, lastCloudSyncStatus = "Signed out. Offline mode active.") }
+            postMessage("Signed out of cloud sync. Local data stays on this device.")
+        }
+    }
+
+    fun syncCloudNow() {
+        viewModelScope.launch(exceptionGuard) {
+            _uiState.update { it.copy(cloudSyncBusy = true, lastCloudSyncStatus = null) }
+            val result = withContext(Dispatchers.IO) {
+                graph.firestoreSyncRepository.syncNow()
+            }
+            result.fold(
+                onSuccess = { summary ->
+                    graph.rebuildCoordinator.rebuild("Cloud sync completed")
+                    refreshFromStorage()
+                    val msg = "Synced ${summary.uploadedCount} uploaded, ${summary.downloadedCount} downloaded."
+                    recordDiagnostic("Cloud Sync", msg, isError = false)
+                    _uiState.update { it.copy(cloudSyncBusy = false, lastCloudSyncStatus = msg) }
+                    postMessage(msg)
+                },
+                onFailure = { err ->
+                    val msg = err.message ?: "Cloud sync failed."
+                    _uiState.update { it.copy(cloudSyncBusy = false, lastCloudSyncStatus = msg) }
+                    reportError("Cloud Sync", msg)
+                }
+            )
+        }
     }
 
     private fun textOrNull(value: String?): String? =

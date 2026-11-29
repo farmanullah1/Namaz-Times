@@ -25,8 +25,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.core.design.AmiriFontFamily
 import com.example.core.design.AppLayout
 import com.example.core.design.ErrorBanner
@@ -411,6 +416,10 @@ fun LocationSettingsScreen(
     var dwell by remember(settings.dwellSeconds) { mutableStateOf(settings.dwellSeconds.toString()) }
     var margin by remember(settings.boundaryMarginMeters) { mutableStateOf(settings.boundaryMarginMeters.toInt().toString()) }
     var fixAge by remember(settings.maxFixAgeSeconds) { mutableStateOf(settings.maxFixAgeSeconds.toString()) }
+    var selectedHomePlaceId by remember(settings.homePlaceId) { mutableStateOf(settings.homePlaceId) }
+    var qasrThresholdText by remember(settings.qasrThresholdKm) { mutableStateOf(settings.qasrThresholdKm.toString()) }
+    var manualTravel by remember(settings.manualTravelMode) { mutableStateOf(settings.manualTravelMode) }
+    var qasrError by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -531,6 +540,97 @@ fun LocationSettingsScreen(
                             )
                             error = null
                         })
+                    }
+                }
+            }
+            item {
+                FrostedCard(modifier = Modifier.testTag("location_qasr_card")) {
+                    val qasrStatus = state.qasrStatus
+                    val parsedKm = qasrThresholdText.trim().toDoubleOrNull()
+                    val thresholdInvalid = parsedKm == null || parsedKm !in 10.0..500.0
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = stringResource(R.string.qasr_travel_heading),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = c.textPrimary,
+                            modifier = Modifier.semantics { heading() }
+                        )
+                        Text(
+                            text = qasrStatus.advisoryTitle,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (qasrStatus.isTraveling) c.accent else c.textPrimary
+                        )
+                        Text(
+                            text = qasrStatus.advisoryBody,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = c.textSecondary
+                        )
+                        Text(
+                            text = "Home reference place",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = c.textSecondary
+                        )
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            GlassFilterChip(
+                                label = "Auto (first priority)",
+                                selected = selectedHomePlaceId == null,
+                                onClick = { selectedHomePlaceId = null },
+                                modifier = Modifier.testTag("qasr_home_auto")
+                            )
+                            state.snapshot.places.filter { it.latitude != null && it.longitude != null }.forEach { place ->
+                                GlassFilterChip(
+                                    label = place.displayName,
+                                    selected = selectedHomePlaceId == place.id,
+                                    onClick = { selectedHomePlaceId = place.id },
+                                    modifier = Modifier.testTag("qasr_home_${place.id}")
+                                )
+                            }
+                        }
+                        GlassOutlinedTextField(
+                            value = qasrThresholdText,
+                            onValueChange = { qasrThresholdText = it.filter { ch -> ch.isDigit() || ch == '.' }.take(6); qasrError = null },
+                            label = { Text("Qasr distance threshold (km)") },
+                            isError = thresholdInvalid,
+                            supportingText = if (thresholdInvalid) { { Text("Enter 10–500 km (default 77.7)") } } else null,
+                            singleLine = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("qasr_threshold_input")
+                        )
+                        SettingSwitchRow(
+                            title = stringResource(R.string.qasr_manual_toggle_title),
+                            subtitle = "Always show the Qasr travel advisory card on Today until turned off.",
+                            checked = manualTravel,
+                            onCheckedChange = { manualTravel = it }
+                        )
+                        qasrError?.let {
+                            ErrorBanner(
+                                title = "Check Qasr threshold",
+                                message = it,
+                                onDismiss = { qasrError = null }
+                            )
+                        }
+                        PrimaryButton(
+                            text = "Save travel settings",
+                            onClick = {
+                                val km = parsedKm
+                                if (km == null || km !in 10.0..500.0) {
+                                    qasrError = "Distance threshold must be between 10 and 500 km."
+                                    return@PrimaryButton
+                                }
+                                qasrError = null
+                                viewModel.setTravelQasrConfig(
+                                    homePlaceId = selectedHomePlaceId,
+                                    thresholdKm = km,
+                                    manualTravelMode = manualTravel
+                                )
+                            },
+                            modifier = Modifier.testTag("qasr_save_button")
+                        )
                     }
                 }
             }

@@ -85,7 +85,8 @@ class NotificationActionReceiver : BroadcastReceiver() {
         val occurrenceId = intent.getStringExtra(EXTRA_OCCURRENCE_ID) ?: return
         val dao = application.graph.database.prayerDao()
         val original = dao.occurrenceById(occurrenceId) ?: return
-        val triggerAt = System.currentTimeMillis() + 10 * 60 * 1000L
+        val snoozeMins = application.graph.settingsRepository.current().snoozeMinutes.coerceIn(1, 60)
+        val triggerAt = System.currentTimeMillis() + snoozeMins * 60 * 1000L
 
         val snoozed = PrayerOccurrenceEntity(
             id = "snooze|${original.id}|$triggerAt",

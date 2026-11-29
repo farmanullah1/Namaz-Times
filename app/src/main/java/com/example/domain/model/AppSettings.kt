@@ -168,7 +168,14 @@ data class AppSettings(
 
     val personalDuas: List<PersonalDuaEntry> = emptyList(),
     val quickSettingsTileAction: QuickSettingsTileAction = QuickSettingsTileAction.TOGGLE_SILENCE,
-    val colorBlindSafeMarkers: Boolean = true
+    val colorBlindSafeMarkers: Boolean = true,
+
+    val snoozeMinutes: Int = 10,
+    val homePlaceId: String? = null,
+    val qasrThresholdKm: Double = 77.7,
+    val manualTravelMode: Boolean = false,
+    val lastCloudSyncMillis: Long? = null,
+    val settingsUpdatedAtMillis: Long = 0L
 ) {
     val temporaryActiveAt: (Instant) -> Boolean = { now ->
         temporaryMosqueId != null && temporaryExpiresAtMillis != null && temporaryExpiresAtMillis > now.toEpochMilli()

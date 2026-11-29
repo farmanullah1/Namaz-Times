@@ -91,7 +91,8 @@ class PrayerNotificationFactory(private val context: Context) {
         copy: ReminderCopy,
         soundMode: ReminderSoundMode,
         includeMarkPrayed: Boolean = true,
-        eventType: PrayerEventType = PrayerEventType.ADHAN
+        eventType: PrayerEventType = PrayerEventType.ADHAN,
+        snoozeMinutes: Int = 10
     ): android.app.Notification {
         val notificationId = PrayerAlarmScheduler.stableRequestCode("notification|$occurrenceId")
         val destination = when (eventType) {
@@ -150,10 +151,11 @@ class PrayerNotificationFactory(private val context: Context) {
             eventType != PrayerEventType.SUHOOR &&
             eventType != PrayerEventType.IFTAR
         if (showPrayerActions) {
+            val cleanSnooze = snoozeMinutes.coerceIn(1, 60)
             builder
                 .addAction(
                     0,
-                    "Snooze 10m",
+                    "Snooze ${cleanSnooze}m",
                     actionPendingIntent(
                         action = NotificationActionReceiver.ACTION_SNOOZE,
                         requestCode = PrayerAlarmScheduler.stableRequestCode("snooze|$occurrenceId"),

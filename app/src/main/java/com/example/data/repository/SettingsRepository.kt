@@ -52,9 +52,15 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun update(transform: (AppSettings) -> AppSettings): AppSettings {
         var result = AppSettings()
+        val now = System.currentTimeMillis()
         context.settingsDataStore.edit { preferences ->
             val existing = parse(preferences[key])
-            result = transform(existing)
+            val next = transform(existing)
+            result = if (next.settingsUpdatedAtMillis == existing.settingsUpdatedAtMillis && next != existing) {
+                next.copy(settingsUpdatedAtMillis = now)
+            } else {
+                next
+            }
             preferences[key] = toJson(result).toString()
         }
         return result
@@ -491,6 +497,29 @@ class SettingsRepository(private val context: Context) {
         )
     }
 
+    suspend fun setSnoozeMinutes(minutes: Int) = update {
+        it.copy(snoozeMinutes = minutes.coerceIn(1, 60))
+    }
+
+    suspend fun setTravelQasrConfig(
+        homePlaceId: String?,
+        thresholdKm: Double,
+        manualTravelMode: Boolean
+    ) = update {
+        it.copy(
+            homePlaceId = homePlaceId,
+            qasrThresholdKm = thresholdKm.coerceIn(10.0, 500.0),
+            manualTravelMode = manualTravelMode
+        )
+    }
+
+    suspend fun setCloudSyncTimestamp(timestampMillis: Long?) = update {
+        it.copy(
+            lastCloudSyncMillis = timestampMillis,
+            settingsUpdatedAtMillis = it.settingsUpdatedAtMillis
+        )
+    }
+
     // ------------------------------------------------------------------ serialization
 
     private fun toJson(settings: AppSettings): JSONObject = JSONObject().apply {
@@ -632,6 +661,12 @@ class SettingsRepository(private val context: Context) {
         putNullable("lastAutoBackupMillis", settings.lastAutoBackupMillis)
         put("quickSettingsTileAction", settings.quickSettingsTileAction.key)
         put("colorBlindSafeMarkers", settings.colorBlindSafeMarkers)
+        put("snoozeMinutes", settings.snoozeMinutes)
+        putNullable("homePlaceId", settings.homePlaceId)
+        put("qasrThresholdKm", settings.qasrThresholdKm)
+        put("manualTravelMode", settings.manualTravelMode)
+        putNullable("lastCloudSyncMillis", settings.lastCloudSyncMillis)
+        put("settingsUpdatedAtMillis", settings.settingsUpdatedAtMillis)
         put("personalDuas", JSONArray().apply {
             settings.personalDuas.forEach { dua ->
                 put(JSONObject().apply {
@@ -773,6 +808,12 @@ class SettingsRepository(private val context: Context) {
                 lastAutoBackupMillis = json.optLongOrNull("lastAutoBackupMillis"),
                 quickSettingsTileAction = QuickSettingsTileAction.fromPref(json.optString("quickSettingsTileAction")),
                 colorBlindSafeMarkers = json.optBoolean("colorBlindSafeMarkers", true),
+                snoozeMinutes = json.optInt("snoozeMinutes", 10).coerceIn(1, 60),
+                homePlaceId = json.optStringOrNull("homePlaceId"),
+                qasrThresholdKm = json.optDouble("qasrThresholdKm", 77.7).coerceIn(10.0, 500.0),
+                manualTravelMode = json.optBoolean("manualTravelMode", false),
+                lastCloudSyncMillis = json.optLongOrNull("lastCloudSyncMillis"),
+                settingsUpdatedAtMillis = json.optLong("settingsUpdatedAtMillis", 0L).coerceAtLeast(0L),
                 personalDuas = parsePersonalDuas(json.optJSONArray("personalDuas"))
             )
         } catch (error: org.json.JSONException) {

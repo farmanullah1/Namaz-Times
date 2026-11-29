@@ -406,6 +406,9 @@ fun ZakatScreen(
         }
     }
 
+    val currentHijriYear = "${state.hijri?.year ?: 1447} AH"
+    val todayDate = state.today?.today ?: java.time.LocalDate.now()
+
     Column(modifier = Modifier.fillMaxSize()) {
         ScreenHeader(
             title = "Zakat & Fidyah",
@@ -425,6 +428,19 @@ fun ZakatScreen(
                 item { ZakatSummaryCard() }
                 item {
                     if (activeSection == ZakatSection.ZAKAT) ZakatInputFormCard() else FidyahInputCard()
+                }
+                if (activeSection == ZakatSection.ZAKAT) {
+                    item {
+                        ZakatSnapshotHistoryCard(
+                            snapshots = state.zakatSnapshots,
+                            breakdown = zakatBreakdown,
+                            standard = standard,
+                            currentHijriYear = currentHijriYear,
+                            gregorianDate = todayDate,
+                            onSaveSnapshot = { viewModel.saveZakatSnapshot(it) },
+                            onDeleteSnapshot = { viewModel.deleteZakatSnapshot(it) }
+                        )
+                    }
                 }
                 item {
                     InfoBanner(
@@ -461,7 +477,20 @@ fun ZakatScreen(
                         .padding(bottom = bottomPad + AppLayout.BottomClearance),
                     verticalArrangement = Arrangement.spacedBy(AppLayout.CardGap)
                 ) {
-                    if (activeSection == ZakatSection.ZAKAT) ZakatInputFormCard() else FidyahInputCard()
+                    if (activeSection == ZakatSection.ZAKAT) {
+                        ZakatInputFormCard()
+                        ZakatSnapshotHistoryCard(
+                            snapshots = state.zakatSnapshots,
+                            breakdown = zakatBreakdown,
+                            standard = standard,
+                            currentHijriYear = currentHijriYear,
+                            gregorianDate = todayDate,
+                            onSaveSnapshot = { viewModel.saveZakatSnapshot(it) },
+                            onDeleteSnapshot = { viewModel.deleteZakatSnapshot(it) }
+                        )
+                    } else {
+                        FidyahInputCard()
+                    }
                     Spacer(Modifier.height(8.dp))
                 }
             }

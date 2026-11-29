@@ -40,6 +40,8 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -252,7 +254,9 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier) {
     val c = LocalAppColors.current
     Text(
         text = text.uppercase(),
-        modifier = modifier.padding(start = 4.dp, top = 16.dp, bottom = 6.dp),
+        modifier = modifier
+            .padding(start = 4.dp, top = 16.dp, bottom = 6.dp)
+            .semantics { heading() },
         style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.2.sp),
         color = c.textSecondary
     )

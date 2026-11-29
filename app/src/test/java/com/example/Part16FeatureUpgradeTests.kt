@@ -313,6 +313,10 @@ class Part16FeatureUpgradeTests {
         composeRule.onNode(hasVerticalScroll()).performScrollToNode(hasTestTag("qibla_celestial_card"))
         composeRule.onNodeWithTag("qibla_celestial_card").assertIsDisplayed()
         composeRule.onNodeWithText("Sun & Moon sky reference").assertExists()
+        composeRule.onNodeWithTag("qibla_guide_sun_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("qibla_guide_moon_button").performClick()
+        composeRule.waitForIdle()
     }
 
     @Test

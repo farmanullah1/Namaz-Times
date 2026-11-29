@@ -117,7 +117,8 @@ class PrayerNotificationDispatcher(
             copy = copy,
             soundMode = soundMode,
             includeMarkPrayed = isPrayerEvent,
-            eventType = eventType
+            eventType = eventType,
+            snoozeMinutes = settings.snoozeMinutes
         )
 
         NotificationManagerCompat.from(context)

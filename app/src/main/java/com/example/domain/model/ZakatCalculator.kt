@@ -50,6 +50,23 @@ data class FidyahBreakdown(
     val totalAmount: Double
 )
 
+@Immutable
+data class ZakatSnapshot(
+    val id: String,
+    val label: String,
+    val hijriYear: String,
+    val gregorianDate: String,
+    val nisabStandard: String,
+    val nisabThresholdAmount: Double,
+    val totalAssets: Double,
+    val totalLiabilities: Double,
+    val netZakatableWealth: Double,
+    val zakatDue: Double,
+    val aboveNisab: Boolean,
+    val note: String = "",
+    val savedAtMillis: Long = 0L
+)
+
 /**
  * Pure offline Zakat (2.5% lunar year standard) and Fidyah calculator.
  * Never fabricates live metal spot prices; metal prices and staple meal cost are supplied by the user.

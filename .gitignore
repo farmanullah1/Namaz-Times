@@ -19,3 +19,4 @@ debug.keystore
 
 # Local Android SDK used for verification
 .android-sdk/
+*-debug.log

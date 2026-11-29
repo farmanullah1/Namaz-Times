@@ -11,6 +11,7 @@ import com.example.data.local.entity.QuranSessionEntity
 import com.example.data.local.entity.ReminderPreferenceEntity
 import com.example.data.local.entity.SavedPlaceEntity
 import com.example.data.local.entity.ScheduleEntryEntity
+import com.example.data.local.entity.ZakatSnapshotEntity
 import com.example.domain.model.ManualOverride
 import com.example.domain.model.MosqueProfile
 import com.example.domain.model.MosqueSchedule
@@ -23,6 +24,7 @@ import com.example.domain.model.SavedPlace
 import com.example.domain.model.ScheduleEntry
 import com.example.domain.model.ScheduleKind
 import com.example.domain.model.TimeSource
+import com.example.domain.model.ZakatSnapshot
 import java.time.Instant
 import java.time.LocalDate
 
@@ -245,6 +247,38 @@ object Mappers {
     fun QuranGoalEntity.toDomain(): QuranGoal = QuranGoal(
         effectiveFrom = LocalDate.parse(effectiveFrom),
         dailyGoal = dailyGoal
+    )
+
+    fun ZakatSnapshotEntity.toDomain(): ZakatSnapshot = ZakatSnapshot(
+        id = id,
+        label = label,
+        hijriYear = hijriYear,
+        gregorianDate = gregorianDate,
+        nisabStandard = nisabStandard,
+        nisabThresholdAmount = nisabThresholdAmount,
+        totalAssets = totalAssets,
+        totalLiabilities = totalLiabilities,
+        netZakatableWealth = netZakatableWealth,
+        zakatDue = zakatDue,
+        aboveNisab = aboveNisab,
+        note = note,
+        savedAtMillis = savedAtMillis
+    )
+
+    fun ZakatSnapshot.toEntity(): ZakatSnapshotEntity = ZakatSnapshotEntity(
+        id = id,
+        label = label,
+        hijriYear = hijriYear,
+        gregorianDate = gregorianDate,
+        nisabStandard = nisabStandard,
+        nisabThresholdAmount = nisabThresholdAmount,
+        totalAssets = totalAssets,
+        totalLiabilities = totalLiabilities,
+        netZakatableWealth = netZakatableWealth,
+        zakatDue = zakatDue,
+        aboveNisab = aboveNisab,
+        note = note,
+        savedAtMillis = savedAtMillis
     )
 }
 

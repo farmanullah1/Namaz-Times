@@ -33,9 +33,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.core.design.AmiriFontFamily
 import com.example.core.design.AppLayout
 import com.example.core.design.ErrorBanner
@@ -78,6 +82,8 @@ fun NotificationSettingsScreen(
     val activeMosque = state.today?.mosque
     var silenceMinutes by remember(settings.prayerSilenceMinutes) { mutableStateOf(settings.prayerSilenceMinutes.toString()) }
     var silenceError by remember { mutableStateOf<String?>(null) }
+    var snoozeMinutes by remember(settings.snoozeMinutes) { mutableStateOf(settings.snoozeMinutes.toString()) }
+    var snoozeError by remember { mutableStateOf<String?>(null) }
     var showCustomSoundError by remember { mutableStateOf<String?>(null) }
     var preferences by remember(activeMosque?.id, state.snapshot.reminderPreferences) {
         mutableStateOf(
@@ -380,6 +386,83 @@ fun NotificationSettingsScreen(
                         )
                         SecondaryButton("Open Do Not Disturb access", onClick = permissions.openDndSettings)
                         SecondaryButton("Restore silence state now", onClick = { viewModel.restoreSilenceNow() })
+                    }
+                }
+            }
+
+            item {
+                FrostedCard(modifier = Modifier.testTag("snooze_duration_card")) {
+                    val parsedSnooze = snoozeMinutes.toIntOrNull()
+                    val snoozeInvalid = parsedSnooze == null || parsedSnooze !in 1..60
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = stringResource(R.string.snooze_duration_heading),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = c.textPrimary,
+                            modifier = Modifier.semantics { heading() }
+                        )
+                        Text(
+                            text = "Choose how long the notification Snooze button postpones an Adhan or Iqamah alert (currently ${settings.snoozeMinutes} min).",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = c.textSecondary
+                        )
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            listOf(5, 10, 15, 20, 30).forEach { mins ->
+                                GlassFilterChip(
+                                    label = "${mins}m",
+                                    selected = settings.snoozeMinutes == mins,
+                                    onClick = {
+                                        snoozeMinutes = mins.toString()
+                                        snoozeError = null
+                                        viewModel.setSnoozeMinutes(mins)
+                                    },
+                                    modifier = Modifier.testTag("snooze_chip_${mins}")
+                                )
+                            }
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            NumberEntryField(
+                                label = "Custom snooze (min)",
+                                value = snoozeMinutes,
+                                onValueChange = {
+                                    snoozeMinutes = it.filter { ch -> ch.isDigit() }.take(2)
+                                    snoozeError = null
+                                },
+                                isError = snoozeInvalid,
+                                supportingText = if (snoozeInvalid) "Enter 1–60 min" else null,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("snooze_minutes_input")
+                            )
+                            SecondaryButton(
+                                text = "Save snooze",
+                                onClick = {
+                                    if (parsedSnooze == null || parsedSnooze !in 1..60) {
+                                        snoozeError = "Enter a snooze duration between 1 and 60 minutes."
+                                        return@SecondaryButton
+                                    }
+                                    snoozeError = null
+                                    viewModel.setSnoozeMinutes(parsedSnooze)
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("snooze_save_button")
+                            )
+                        }
+                        snoozeError?.let {
+                            ErrorBanner(
+                                title = "Invalid snooze duration",
+                                message = it,
+                                onDismiss = { snoozeError = null }
+                            )
+                        }
                     }
                 }
             }

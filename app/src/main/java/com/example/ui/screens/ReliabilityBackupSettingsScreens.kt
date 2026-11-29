@@ -326,6 +326,10 @@ fun BackupScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var pendingRaw by remember { mutableStateOf<String?>(null) }
+    var pendingEncryptedRaw by remember { mutableStateOf<String?>(null) }
+    var pendingEncryptPassphrase by remember { mutableStateOf<String?>(null) }
+    var showEncryptPassphraseDialog by remember { mutableStateOf(false) }
+    var decryptError by remember { mutableStateOf<String?>(null) }
     var preview by remember { mutableStateOf<BackupPreview?>(null) }
     var localMessage by remember { mutableStateOf<String?>(null) }
     var localError by remember { mutableStateOf<String?>(null) }
@@ -336,16 +340,26 @@ fun BackupScreen(
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
     ) { uri ->
+        val passphrase = pendingEncryptPassphrase
+        pendingEncryptPassphrase = null
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
             runCatching {
-                val json = viewModel.exportBackup()
+                val content = if (!passphrase.isNullOrEmpty()) {
+                    viewModel.exportEncryptedBackup(passphrase).getOrThrow()
+                } else {
+                    viewModel.exportBackup()
+                }
                 val stream = context.contentResolver.openOutputStream(uri)
                     ?: error("Android did not provide write access to this location.")
-                stream.bufferedWriter().use { it.write(json) }
+                stream.bufferedWriter().use { it.write(content) }
             }.onSuccess {
                 localError = null
-                localMessage = "Backup written to the selected file."
+                localMessage = if (!passphrase.isNullOrEmpty()) {
+                    "Encrypted backup written to the selected file."
+                } else {
+                    "Backup written to the selected file."
+                }
             }.onFailure { err ->
                 localMessage = null
                 val reason = err.message ?: "The backup file could not be written."
@@ -386,6 +400,10 @@ fun BackupScreen(
                 localMessage = null
                 localError = "The selected file was empty."
                 viewModel.reportError("Backup", "The selected backup file was empty.")
+            } else if (viewModel.isEncryptedBackup(raw)) {
+                localError = null
+                decryptError = null
+                pendingEncryptedRaw = raw
             } else {
                 localError = null
                 pendingRaw = raw
@@ -415,18 +433,39 @@ fun BackupScreen(
             verticalArrangement = Arrangement.spacedBy(AppLayout.CardGap)
         ) {
             item {
+                CloudSyncCard(
+                    authState = state.cloudAuthState,
+                    lastCloudSyncMillis = settings.lastCloudSyncMillis,
+                    busy = state.cloudSyncBusy,
+                    statusMessage = state.lastCloudSyncStatus,
+                    onSignIn = { actCtx -> viewModel.signInWithGoogle(actCtx) },
+                    onSignOut = { viewModel.signOutGoogle() },
+                    onSyncNow = { viewModel.syncCloudNow() }
+                )
+            }
+            item {
                 FrostedCard {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Export", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = c.textPrimary)
                         Text(
-                            "Saves your places, mosques, timetables, overrides, reminder preferences, prayer history, Qada entries, Quran ledger, and display settings to a private JSON file.",
+                            "Saves your places, mosques, timetables, overrides, reminder preferences, prayer history, Qada entries, Zakat snapshots, Quran ledger, and display settings.",
                             style = MaterialTheme.typography.bodySmall,
                             color = c.textSecondary
                         )
                         SecondaryButton(
-                            "Export backup file",
-                            onClick = { exportLauncher.launch("namaz-times-backup.json") },
-                            enabled = !state.busy
+                            "Export encrypted (.namaz.enc.json)",
+                            onClick = { showEncryptPassphraseDialog = true },
+                            enabled = !state.busy,
+                            modifier = Modifier.testTag("export_encrypted_backup_button")
+                        )
+                        SecondaryButton(
+                            "Export plain JSON backup",
+                            onClick = {
+                                pendingEncryptPassphrase = null
+                                exportLauncher.launch("namaz-times-backup.json")
+                            },
+                            enabled = !state.busy,
+                            modifier = Modifier.testTag("export_plain_backup_button")
                         )
                         SecondaryButton(
                             "Export 30-day timetable (CSV)",
@@ -574,6 +613,7 @@ fun BackupScreen(
                         LabeledValue("Prayer history", "${result.history}")
                         LabeledValue("Qada records", "${result.qada}")
                         LabeledValue("Quran entries", "${result.quranSessions}")
+                        LabeledValue("Zakat snapshots", "${result.zakatSnapshots}")
                         LabeledValue("Settings included", if (result.hasSettings) "Yes" else "No")
                         Text(
                             "Merge keeps existing records. Replace removes them after writing a safety backup.",
@@ -630,6 +670,43 @@ fun BackupScreen(
                 } else {
                     TextButton(onClick = { preview = null; pendingRaw = null }) { Text("Close", color = c.textSecondary) }
                 }
+            }
+        )
+    }
+
+    if (showEncryptPassphraseDialog) {
+        BackupPassphraseDialog(
+            mode = EncryptedBackupMode.ENCRYPT_EXPORT,
+            errorText = null,
+            onDismiss = { showEncryptPassphraseDialog = false },
+            onConfirm = { passphrase ->
+                showEncryptPassphraseDialog = false
+                pendingEncryptPassphrase = passphrase
+                exportLauncher.launch("namaz-times-backup.namaz.enc.json")
+            }
+        )
+    }
+
+    pendingEncryptedRaw?.let { encryptedRaw ->
+        BackupPassphraseDialog(
+            mode = EncryptedBackupMode.DECRYPT_IMPORT,
+            errorText = decryptError,
+            onDismiss = {
+                pendingEncryptedRaw = null
+                decryptError = null
+            },
+            onConfirm = { passphrase ->
+                viewModel.decryptBackup(encryptedRaw, passphrase).fold(
+                    onSuccess = { plain ->
+                        pendingEncryptedRaw = null
+                        decryptError = null
+                        pendingRaw = plain
+                        preview = viewModel.previewBackup(plain)
+                    },
+                    onFailure = { err ->
+                        decryptError = err.message ?: "Incorrect passphrase or corrupted backup."
+                    }
+                )
             }
         )
     }

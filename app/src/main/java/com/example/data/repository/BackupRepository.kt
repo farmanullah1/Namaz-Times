@@ -13,6 +13,7 @@ import com.example.data.local.entity.QuranSessionEntity
 import com.example.data.local.entity.ReminderPreferenceEntity
 import com.example.data.local.entity.SavedPlaceEntity
 import com.example.data.local.entity.ScheduleEntryEntity
+import com.example.data.local.entity.ZakatSnapshotEntity
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -32,11 +33,12 @@ data class BackupPreview(
     val qada: Int = 0,
     val quranSessions: Int = 0,
     val quranGoals: Int = 0,
+    val zakatSnapshots: Int = 0,
     val hasSettings: Boolean = false,
     val errors: List<String> = emptyList()
 ) {
     val totalRecords: Int
-        get() = places + mosques + schedules + entries + overrides + history + qada + quranSessions
+        get() = places + mosques + schedules + entries + overrides + history + qada + quranSessions + zakatSnapshots
 }
 
 /**
@@ -54,6 +56,7 @@ class BackupRepository(
         val dao = database.mosqueDao()
         val prayerDao = database.prayerDao()
         val quranDao = database.quranDao()
+        val zakatDao = database.zakatDao()
 
         val json = JSONObject().apply {
             put("schemaVersion", SCHEMA_VERSION)
@@ -212,9 +215,38 @@ class BackupRepository(
                     })
                 }
             })
+            put("zakatSnapshots", JSONArray().apply {
+                zakatDao.getAll().forEach { snap ->
+                    put(JSONObject().apply {
+                        put("id", snap.id)
+                        put("label", snap.label)
+                        put("hijriYear", snap.hijriYear)
+                        put("gregorianDate", snap.gregorianDate)
+                        put("nisabStandard", snap.nisabStandard)
+                        put("nisabThresholdAmount", snap.nisabThresholdAmount)
+                        put("totalAssets", snap.totalAssets)
+                        put("totalLiabilities", snap.totalLiabilities)
+                        put("netZakatableWealth", snap.netZakatableWealth)
+                        put("zakatDue", snap.zakatDue)
+                        put("aboveNisab", snap.aboveNisab)
+                        put("note", snap.note)
+                        put("savedAtMillis", snap.savedAtMillis)
+                    })
+                }
+            })
         }
         return json.toString(2)
     }
+
+    suspend fun exportEncryptedJson(passphrase: String): Result<String> {
+        val plain = exportJson()
+        return BackupCrypto.encrypt(plain, passphrase)
+    }
+
+    fun isEncryptedBackup(raw: String): Boolean = BackupCrypto.isEncryptedEnvelope(raw)
+
+    fun decryptBackup(raw: String, passphrase: String): Result<String> =
+        BackupCrypto.decrypt(raw, passphrase)
 
     fun preview(raw: String): BackupPreview {
         val json = try {
@@ -240,7 +272,7 @@ class BackupRepository(
         }
         val arrayKeys = listOf(
             "places", "mosques", "schedules", "entries", "overrides",
-            "reminderPreferences", "history", "qada", "quranSessions", "quranGoals"
+            "reminderPreferences", "history", "qada", "quranSessions", "quranGoals", "zakatSnapshots"
         )
         if (arrayKeys.none { json.has(it) }) {
             errors += "The backup contains no recognizable app data."
@@ -258,6 +290,7 @@ class BackupRepository(
             qada = json.optJSONArray("qada")?.length() ?: 0,
             quranSessions = json.optJSONArray("quranSessions")?.length() ?: 0,
             quranGoals = json.optJSONArray("quranGoals")?.length() ?: 0,
+            zakatSnapshots = json.optJSONArray("zakatSnapshots")?.length() ?: 0,
             hasSettings = json.optJSONObject("settings") != null,
             errors = errors
         )
@@ -292,6 +325,7 @@ class BackupRepository(
                 importQada(json.optJSONArray("qada"))
                 importQuranSessions(json.optJSONArray("quranSessions"))
                 importQuranGoals(json.optJSONArray("quranGoals"))
+                importZakatSnapshots(json.optJSONArray("zakatSnapshots"))
             }
         } catch (error: Exception) {
             return Result.failure(
@@ -324,6 +358,7 @@ class BackupRepository(
         database.prayerDao().deleteAllQada()
         database.quranDao().deleteAllSessions()
         database.quranDao().deleteAllGoals()
+        database.zakatDao().deleteAll()
         database.mosqueDao().deleteAllReminderPreferences()
         database.mosqueDao().deleteAllOverrides()
         database.mosqueDao().deleteAllEntries()
@@ -542,6 +577,31 @@ class BackupRepository(
                 )
             )
         }
+    }
+
+    private suspend fun importZakatSnapshots(array: JSONArray?) {
+        val entities = mutableListOf<ZakatSnapshotEntity>()
+        for (index in 0 until (array?.length() ?: 0)) {
+            val row = array?.optJSONObject(index) ?: continue
+            val id = row.optString("id").takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString()
+            val label = row.optString("label").takeIf { it.isNotBlank() } ?: continue
+            entities += ZakatSnapshotEntity(
+                id = id,
+                label = label,
+                hijriYear = row.optString("hijriYear", "1447 AH"),
+                gregorianDate = row.optString("gregorianDate", java.time.LocalDate.now().toString()),
+                nisabStandard = row.optString("nisabStandard", "GOLD"),
+                nisabThresholdAmount = row.optDouble("nisabThresholdAmount", 0.0).coerceAtLeast(0.0),
+                totalAssets = row.optDouble("totalAssets", 0.0).coerceAtLeast(0.0),
+                totalLiabilities = row.optDouble("totalLiabilities", 0.0).coerceAtLeast(0.0),
+                netZakatableWealth = row.optDouble("netZakatableWealth", 0.0),
+                zakatDue = row.optDouble("zakatDue", 0.0).coerceAtLeast(0.0),
+                aboveNisab = row.optBoolean("aboveNisab", false),
+                note = row.optString("note", ""),
+                savedAtMillis = row.optLong("savedAtMillis", System.currentTimeMillis())
+            )
+        }
+        if (entities.isNotEmpty()) database.zakatDao().upsertAll(entities)
     }
 
     companion object {

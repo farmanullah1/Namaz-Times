@@ -66,7 +66,10 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
@@ -105,6 +108,12 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
+private enum class QuranRukuFilter(val tagKey: String) {
+    ALL("all"),
+    BOOKMARKED("bookmarked"),
+    WITH_NOTES("notes")
+}
+
 @Composable
 fun QuranScreen(
     state: AppUiState,
@@ -122,6 +131,7 @@ fun QuranScreen(
     var showKhatamCalculator by remember { mutableStateOf(false) }
     var selectedJuzNumber by remember { mutableIntStateOf(1) }
     var surahQuery by remember { mutableStateOf("") }
+    var activeFilter by remember { mutableStateOf(QuranRukuFilter.ALL) }
     var expandedSurahNumber by remember { mutableStateOf<Int?>(null) }
     var showJuzMatrix by remember { mutableStateOf(false) }
     var showSavedNotesCard by remember { mutableStateOf(false) }
@@ -149,15 +159,35 @@ fun QuranScreen(
     val nextUnreadTarget = remember(state.markedRukuKeys) {
         QuranStructureData.findFirstUnreadRuku(state.markedRukuKeys)
     }
-    val visibleSurahs = remember(selectedJuzNumber, surahQuery) {
+    val visibleSurahs = remember(selectedJuzNumber, surahQuery, activeFilter, bookmarkedKeys, rukuNotes) {
         val needle = surahQuery.trim()
-        if (needle.isEmpty()) {
-            QuranStructureData.surahsForJuz(selectedJuzNumber)
-        } else {
-            QuranStructureData.surahs.filter { surah ->
-                surah.nameEnglish.contains(needle, ignoreCase = true) ||
-                    surah.nameArabic.contains(needle, ignoreCase = true) ||
-                    surah.number.toString() == needle
+        val baseList = when {
+            needle.isNotEmpty() -> {
+                val juzMatch = Regex("^juz\\s*(\\d+)$", RegexOption.IGNORE_CASE).matchEntire(needle)
+                    ?.groupValues?.getOrNull(1)?.toIntOrNull()
+                QuranStructureData.surahs.filter { surah ->
+                    surah.nameEnglish.contains(needle, ignoreCase = true) ||
+                        surah.nameArabic.contains(needle, ignoreCase = true) ||
+                        surah.number.toString() == needle ||
+                        (juzMatch != null && surah.juzNumber == juzMatch) ||
+                        rukuNotes.entries.any { (key, note) ->
+                            key.startsWith("${surah.nameEnglish}:") &&
+                                note.contains(needle, ignoreCase = true)
+                        }
+                }
+            }
+            activeFilter != QuranRukuFilter.ALL -> QuranStructureData.surahs
+            else -> QuranStructureData.surahsForJuz(selectedJuzNumber)
+        }
+        when (activeFilter) {
+            QuranRukuFilter.ALL -> baseList
+            QuranRukuFilter.BOOKMARKED -> baseList.filter { surah ->
+                bookmarkedKeys.any { it.startsWith("${surah.nameEnglish}:") }
+            }
+            QuranRukuFilter.WITH_NOTES -> baseList.filter { surah ->
+                rukuNotes.entries.any { (key, note) ->
+                    key.startsWith("${surah.nameEnglish}:") && note.isNotBlank()
+                }
             }
         }
     }
@@ -595,7 +625,7 @@ fun QuranScreen(
                     GlassOutlinedTextField(
                         value = surahQuery,
                         onValueChange = { surahQuery = it },
-                        label = { Text("Search Surah by name or number") },
+                        label = { Text("Search Surah, Juz (e.g. Juz 30), or reflection note") },
                         leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null, tint = c.textSecondary) },
                         trailingIcon = {
                             if (surahQuery.isNotEmpty()) {
@@ -609,7 +639,27 @@ fun QuranScreen(
                             .fillMaxWidth()
                             .testTag("quran_surah_search")
                     )
-                    if (surahQuery.isBlank()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        QuranRukuFilter.entries.forEach { filter ->
+                            val label = when (filter) {
+                                QuranRukuFilter.ALL -> stringResource(R.string.quran_filter_all)
+                                QuranRukuFilter.BOOKMARKED -> stringResource(R.string.quran_filter_bookmarked)
+                                QuranRukuFilter.WITH_NOTES -> stringResource(R.string.quran_filter_notes)
+                            }
+                            GlassFilterChip(
+                                label = label,
+                                selected = activeFilter == filter,
+                                onClick = { activeFilter = filter },
+                                modifier = Modifier.testTag("quran_filter_${filter.tagKey}")
+                            )
+                        }
+                    }
+                    if (surahQuery.isBlank() && activeFilter == QuranRukuFilter.ALL) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -634,9 +684,16 @@ fun QuranScreen(
                     FrostedCard {
                         EmptyState(
                             title = "No matching Surah",
-                            body = "No Surah name or number matches \"$surahQuery\". Try searching a number like 36 or \"Yasin\".",
-                            actionLabel = "Clear search",
-                            onAction = { surahQuery = "" },
+                            body = if (activeFilter != QuranRukuFilter.ALL && surahQuery.isBlank()) {
+                                "No Surahs match the active filter yet. Bookmark a Ruku or add a reflection note first."
+                            } else {
+                                "No Surah, Juz, or reflection note matches \"$surahQuery\"."
+                            },
+                            actionLabel = "Reset filters",
+                            onAction = {
+                                surahQuery = ""
+                                activeFilter = QuranRukuFilter.ALL
+                            },
                             icon = Icons.Outlined.Search
                         )
                     }
@@ -816,7 +873,7 @@ fun QuranScreen(
                         GlassOutlinedTextField(
                             value = surahQuery,
                             onValueChange = { surahQuery = it },
-                            label = { Text("Search Surah by name or number") },
+                            label = { Text("Search Surah, Juz (e.g. Juz 30), or reflection note") },
                             leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null, tint = c.textSecondary) },
                             trailingIcon = {
                                 if (surahQuery.isNotEmpty()) {
@@ -830,7 +887,27 @@ fun QuranScreen(
                                 .fillMaxWidth()
                                 .testTag("quran_surah_search_wide")
                         )
-                        if (surahQuery.isBlank()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            QuranRukuFilter.entries.forEach { filter ->
+                                val label = when (filter) {
+                                    QuranRukuFilter.ALL -> stringResource(R.string.quran_filter_all)
+                                    QuranRukuFilter.BOOKMARKED -> stringResource(R.string.quran_filter_bookmarked)
+                                    QuranRukuFilter.WITH_NOTES -> stringResource(R.string.quran_filter_notes)
+                                }
+                                GlassFilterChip(
+                                    label = label,
+                                    selected = activeFilter == filter,
+                                    onClick = { activeFilter = filter },
+                                    modifier = Modifier.testTag("quran_filter_${filter.tagKey}")
+                                )
+                            }
+                        }
+                        if (surahQuery.isBlank() && activeFilter == QuranRukuFilter.ALL) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -855,9 +932,16 @@ fun QuranScreen(
                         FrostedCard {
                             EmptyState(
                                 title = "No matching Surah",
-                                body = "No Surah name or number matches \"$surahQuery\". Try searching a number like 36 or \"Yasin\".",
-                                actionLabel = "Clear search",
-                                onAction = { surahQuery = "" },
+                                body = if (activeFilter != QuranRukuFilter.ALL && surahQuery.isBlank()) {
+                                    "No Surahs match the active filter yet. Bookmark a Ruku or add a reflection note first."
+                                } else {
+                                    "No Surah, Juz, or reflection note matches \"$surahQuery\"."
+                                },
+                                actionLabel = "Reset filters",
+                                onAction = {
+                                    surahQuery = ""
+                                    activeFilter = QuranRukuFilter.ALL
+                                },
                                 icon = Icons.Outlined.Search
                             )
                         }

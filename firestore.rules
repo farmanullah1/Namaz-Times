@@ -1,0 +1,531 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny all access by default.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HELPERS ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function hasValidTimestampsOnCreate() {
+      return incoming().createdAt is timestamp &&
+             incoming().createdAt <= request.time &&
+             incoming().updatedAt is timestamp &&
+             incoming().updatedAt <= request.time;
+    }
+
+    function hasValidTimestampsOnUpdate() {
+      return incoming().createdAt == existing().createdAt &&
+             incoming().updatedAt is timestamp &&
+             incoming().updatedAt <= request.time;
+    }
+
+    // --- ENTITY VALIDATION BLUEPRINTS ---
+
+    function isValidUserSettingsProfile(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.themeMode is string && data.themeMode.size() >= 1 && data.themeMode.size() <= 32 &&
+             data.use24HourClock is bool &&
+             data.calculationPreset is string && data.calculationPreset.size() >= 1 && data.calculationPreset.size() <= 64 &&
+             data.asrMethod is string && data.asrMethod.size() >= 1 && data.asrMethod.size() <= 32 &&
+             data.highLatitudeRule is string && data.highLatitudeRule.size() >= 1 && data.highLatitudeRule.size() <= 32 &&
+             data.hijriSource is string && data.hijriSource.size() >= 1 && data.hijriSource.size() <= 64 &&
+             data.hijriAdjustmentDays is int && data.hijriAdjustmentDays >= -2 && data.hijriAdjustmentDays <= 2 &&
+             data.snoozeMinutes is int && data.snoozeMinutes >= 1 && data.snoozeMinutes <= 60 &&
+             (data.qasrThresholdKm is number || data.qasrThresholdKm is int) && data.qasrThresholdKm >= 10 && data.qasrThresholdKm <= 500 &&
+             data.manualTravelMode is bool &&
+             (!('homePlaceId' in data) || (data.homePlaceId is string && data.homePlaceId.size() <= 128)) &&
+             data.zakatNisabStandard in ['GOLD', 'SILVER'] &&
+             (!('zakatGoldPricePerGram' in data) || (data.zakatGoldPricePerGram is string && data.zakatGoldPricePerGram.size() <= 32)) &&
+             (!('zakatSilverPricePerGram' in data) || (data.zakatSilverPricePerGram is string && data.zakatSilverPricePerGram.size() <= 32)) &&
+             (!('fidyahMealCost' in data) || (data.fidyahMealCost is string && data.fidyahMealCost.size() <= 32)) &&
+             data.remindersEnabled is bool &&
+             data.deviceUpdatedAtMillis is int && data.deviceUpdatedAtMillis >= 0;
+    }
+
+    function isValidSavedPlace(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 160 &&
+             (!('latitude' in data) || ((data.latitude is number || data.latitude is int) && data.latitude >= -90 && data.latitude <= 90)) &&
+             (!('longitude' in data) || ((data.longitude is number || data.longitude is int) && data.longitude >= -180 && data.longitude <= 180)) &&
+             data.geofenceRadiusMeters is int && data.geofenceRadiusMeters >= 50 && data.geofenceRadiusMeters <= 50000 &&
+             data.timezoneId is string && data.timezoneId.size() >= 1 && data.timezoneId.size() <= 80 &&
+             (!('mosqueProfileId' in data) || (data.mosqueProfileId is string && data.mosqueProfileId.size() <= 128)) &&
+             data.priorityRank is int && data.priorityRank >= 0 && data.priorityRank <= 100000 &&
+             data.enabled is bool &&
+             data.priorityLocation is bool &&
+             data.deviceUpdatedAtMillis is int && data.deviceUpdatedAtMillis >= 0;
+    }
+
+    function isValidMosqueProfile(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 160 &&
+             data.addressLabel is string && data.addressLabel.size() <= 300 &&
+             (!('latitude' in data) || ((data.latitude is number || data.latitude is int) && data.latitude >= -90 && data.latitude <= 90)) &&
+             (!('longitude' in data) || ((data.longitude is number || data.longitude is int) && data.longitude >= -180 && data.longitude <= 180)) &&
+             data.timezoneId is string && data.timezoneId.size() >= 1 && data.timezoneId.size() <= 80 &&
+             data.enabled is bool &&
+             data.archived is bool &&
+             data.userPriority is int && data.userPriority >= 0 && data.userPriority <= 100000 &&
+             data.notes is string && data.notes.size() <= 2000 &&
+             data.scheduleRevision is int && data.scheduleRevision >= 0 &&
+             data.deviceUpdatedAtMillis is int && data.deviceUpdatedAtMillis >= 0;
+    }
+
+    function isValidMosqueSchedule(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.mosqueId is string && data.mosqueId.size() >= 1 && data.mosqueId.size() <= 128 &&
+             data.kind is string && data.kind.size() >= 1 && data.kind.size() <= 40 &&
+             data.label is string && data.label.size() <= 160 &&
+             (!('weekday' in data) || (data.weekday is int && data.weekday >= 1 && data.weekday <= 7)) &&
+             (!('effectiveFrom' in data) || (data.effectiveFrom is string && data.effectiveFrom.size() <= 32)) &&
+             (!('effectiveUntil' in data) || (data.effectiveUntil is string && data.effectiveUntil.size() <= 32)) &&
+             data.revision is int && data.revision >= 0 &&
+             data.active is bool &&
+             data.entries is list && data.entries.size() <= 10 &&
+             (data.entries.size() == 0 || data.entries[0] is map) &&
+             data.deviceUpdatedAtMillis is int && data.deviceUpdatedAtMillis >= 0;
+    }
+
+    function isValidManualOverride(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.mosqueId is string && data.mosqueId.size() >= 1 && data.mosqueId.size() <= 128 &&
+             data.date is string && data.date.size() >= 8 && data.date.size() <= 20 &&
+             data.prayer is string && data.prayer.size() >= 1 && data.prayer.size() <= 32 &&
+             (!('adhan' in data) || (data.adhan is string && data.adhan.size() <= 16)) &&
+             (!('iqamah' in data) || (data.iqamah is string && data.iqamah.size() <= 16));
+    }
+
+    function isValidReminderPref(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.mosqueId is string && data.mosqueId.size() >= 1 && data.mosqueId.size() <= 128 &&
+             data.prayer is string && data.prayer.size() >= 1 && data.prayer.size() <= 32 &&
+             data.adhanEnabled is bool &&
+             data.iqamahEnabled is bool &&
+             (!('preAdhanMinutes' in data) || (data.preAdhanMinutes is int && data.preAdhanMinutes >= 0 && data.preAdhanMinutes <= 180)) &&
+             (!('preIqamahMinutes' in data) || (data.preIqamahMinutes is int && data.preIqamahMinutes >= 0 && data.preIqamahMinutes <= 180)) &&
+             data.soundMode is string && data.soundMode.size() >= 1 && data.soundMode.size() <= 32;
+    }
+
+    function isValidPrayerHistory(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.prayer is string && data.prayer.size() >= 1 && data.prayer.size() <= 32 &&
+             data.trackingDate is string && data.trackingDate.size() >= 8 && data.trackingDate.size() <= 20 &&
+             (!('scheduledAdhanMillis' in data) || data.scheduledAdhanMillis is int) &&
+             (!('scheduledIqamahMillis' in data) || data.scheduledIqamahMillis is int) &&
+             data.completedAtMillis is int && data.completedAtMillis >= 0 &&
+             (!('mosqueId' in data) || (data.mosqueId is string && data.mosqueId.size() <= 128)) &&
+             (!('placeId' in data) || (data.placeId is string && data.placeId.size() <= 128)) &&
+             (!('scheduleRevision' in data) || data.scheduleRevision is int) &&
+             data.context is string && data.context.size() <= 64 &&
+             data.tags is string && data.tags.size() <= 500 &&
+             data.note is string && data.note.size() <= 1000 &&
+             data.deviceUpdatedAtMillis is int && data.deviceUpdatedAtMillis >= 0;
+    }
+
+    function isValidQadaRecord(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.prayer is string && data.prayer.size() >= 1 && data.prayer.size() <= 32 &&
+             data.performedDate is string && data.performedDate.size() >= 8 && data.performedDate.size() <= 20 &&
+             data.note is string && data.note.size() <= 1000 &&
+             data.clientCreatedAtMillis is int && data.clientCreatedAtMillis >= 0;
+    }
+
+    function isValidQuranSession(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.dateKey is string && data.dateKey.size() >= 8 && data.dateKey.size() <= 20 &&
+             data.occurredAtMillis is int && data.occurredAtMillis >= 0 &&
+             data.rukus is int && data.rukus >= -558 && data.rukus <= 558 && data.rukus != 0 &&
+             (!('surah' in data) || (data.surah is string && data.surah.size() <= 120)) &&
+             (!('rukuNumber' in data) || (data.rukuNumber is int && data.rukuNumber >= 1 && data.rukuNumber <= 558)) &&
+             data.note is string && data.note.size() <= 1000 &&
+             data.correction is bool &&
+             (!('correctionReason' in data) || (data.correctionReason is string && data.correctionReason.size() <= 500));
+    }
+
+    function isValidQuranBookmark(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.rukuKey is string && data.rukuKey.size() >= 3 && data.rukuKey.size() <= 32 &&
+             data.bookmarked is bool &&
+             data.note is string && data.note.size() <= 2000;
+    }
+
+    function isValidPersonalDua(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+             data.arabic is string && data.arabic.size() <= 2000 &&
+             data.notes is string && data.notes.size() <= 4000 &&
+             data.tag is string && data.tag.size() <= 64 &&
+             data.favorite is bool &&
+             data.deviceUpdatedAtMillis is int && data.deviceUpdatedAtMillis >= 0;
+    }
+
+    function isValidZakatSnapshot(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.label is string && data.label.size() >= 1 && data.label.size() <= 160 &&
+             data.hijriYear is string && data.hijriYear.size() >= 1 && data.hijriYear.size() <= 32 &&
+             data.gregorianDate is string && data.gregorianDate.size() >= 8 && data.gregorianDate.size() <= 20 &&
+             data.nisabStandard in ['GOLD', 'SILVER'] &&
+             (data.nisabThresholdAmount is number || data.nisabThresholdAmount is int) && data.nisabThresholdAmount >= 0 &&
+             (data.totalAssets is number || data.totalAssets is int) && data.totalAssets >= 0 &&
+             (data.totalLiabilities is number || data.totalLiabilities is int) && data.totalLiabilities >= 0 &&
+             (data.netZakatableWealth is number || data.netZakatableWealth is int) &&
+             (data.zakatDue is number || data.zakatDue is int) && data.zakatDue >= 0 &&
+             data.aboveNisab is bool &&
+             data.note is string && data.note.size() <= 1000 &&
+             data.savedAtMillis is int && data.savedAtMillis >= 0;
+    }
+
+    // --- USER-SCOPED COLLECTIONS ---
+    match /users/{userId} {
+
+      match /profile/{docId} {
+        allow get: if isOwner(userId) && isValidId(docId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(docId) && docId == 'settings' &&
+                         incoming().keys().hasAll([
+                           'userId', 'themeMode', 'use24HourClock', 'calculationPreset',
+                           'asrMethod', 'highLatitudeRule', 'hijriSource', 'hijriAdjustmentDays',
+                           'snoozeMinutes', 'qasrThresholdKm', 'manualTravelMode',
+                           'zakatNisabStandard', 'remindersEnabled', 'deviceUpdatedAtMillis',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'themeMode', 'use24HourClock', 'calculationPreset',
+                           'asrMethod', 'highLatitudeRule', 'hijriSource', 'hijriAdjustmentDays',
+                           'snoozeMinutes', 'qasrThresholdKm', 'manualTravelMode', 'homePlaceId',
+                           'zakatNisabStandard', 'zakatGoldPricePerGram', 'zakatSilverPricePerGram',
+                           'fidyahMealCost', 'remindersEnabled', 'deviceUpdatedAtMillis',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         hasValidTimestampsOnCreate() &&
+                         isValidUserSettingsProfile(incoming(), userId);
+        allow update: if isOwner(userId) && isValidId(docId) && docId == 'settings' &&
+                         incoming().userId == existing().userId &&
+                         hasValidTimestampsOnUpdate() &&
+                         isValidUserSettingsProfile(incoming(), userId) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'themeMode', 'use24HourClock', 'calculationPreset', 'asrMethod',
+                           'highLatitudeRule', 'hijriSource', 'hijriAdjustmentDays',
+                           'snoozeMinutes', 'qasrThresholdKm', 'manualTravelMode', 'homePlaceId',
+                           'zakatNisabStandard', 'zakatGoldPricePerGram', 'zakatSilverPricePerGram',
+                           'fidyahMealCost', 'remindersEnabled', 'deviceUpdatedAtMillis', 'updatedAt'
+                         ]);
+        allow delete: if isOwner(userId) && isValidId(docId);
+      }
+
+      match /places/{placeId} {
+        allow get: if isOwner(userId) && isValidId(placeId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(placeId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'displayName', 'geofenceRadiusMeters', 'timezoneId',
+                           'priorityRank', 'enabled', 'priorityLocation', 'deviceUpdatedAtMillis',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'displayName', 'latitude', 'longitude', 'geofenceRadiusMeters',
+                           'timezoneId', 'mosqueProfileId', 'priorityRank', 'enabled',
+                           'priorityLocation', 'deviceUpdatedAtMillis', 'createdAt', 'updatedAt'
+                         ]) &&
+                         hasValidTimestampsOnCreate() &&
+                         isValidSavedPlace(incoming(), userId);
+        allow update: if isOwner(userId) && isValidId(placeId) &&
+                         incoming().userId == existing().userId &&
+                         hasValidTimestampsOnUpdate() &&
+                         isValidSavedPlace(incoming(), userId) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'displayName', 'latitude', 'longitude', 'geofenceRadiusMeters',
+                           'timezoneId', 'mosqueProfileId', 'priorityRank', 'enabled',
+                           'priorityLocation', 'deviceUpdatedAtMillis', 'updatedAt'
+                         ]);
+        allow delete: if isOwner(userId) && isValidId(placeId);
+      }
+
+      match /mosques/{mosqueId} {
+        allow get: if isOwner(userId) && isValidId(mosqueId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(mosqueId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'name', 'addressLabel', 'timezoneId', 'enabled', 'archived',
+                           'userPriority', 'notes', 'scheduleRevision', 'deviceUpdatedAtMillis',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'name', 'addressLabel', 'latitude', 'longitude', 'timezoneId',
+                           'enabled', 'archived', 'userPriority', 'notes', 'scheduleRevision',
+                           'deviceUpdatedAtMillis', 'createdAt', 'updatedAt'
+                         ]) &&
+                         hasValidTimestampsOnCreate() &&
+                         isValidMosqueProfile(incoming(), userId);
+        allow update: if isOwner(userId) && isValidId(mosqueId) &&
+                         incoming().userId == existing().userId &&
+                         hasValidTimestampsOnUpdate() &&
+                         isValidMosqueProfile(incoming(), userId) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'name', 'addressLabel', 'latitude', 'longitude', 'timezoneId',
+                           'enabled', 'archived', 'userPriority', 'notes', 'scheduleRevision',
+                           'deviceUpdatedAtMillis', 'updatedAt'
+                         ]);
+        allow delete: if isOwner(userId) && isValidId(mosqueId);
+      }
+
+      match /mosqueSchedules/{scheduleId} {
+        allow get: if isOwner(userId) && isValidId(scheduleId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(scheduleId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'mosqueId', 'kind', 'label', 'revision', 'active', 'entries',
+                           'deviceUpdatedAtMillis', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'mosqueId', 'kind', 'label', 'weekday', 'effectiveFrom',
+                           'effectiveUntil', 'revision', 'active', 'entries',
+                           'deviceUpdatedAtMillis', 'createdAt', 'updatedAt'
+                         ]) &&
+                         hasValidTimestampsOnCreate() &&
+                         isValidMosqueSchedule(incoming(), userId);
+        allow update: if isOwner(userId) && isValidId(scheduleId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().mosqueId == existing().mosqueId &&
+                         hasValidTimestampsOnUpdate() &&
+                         isValidMosqueSchedule(incoming(), userId) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'kind', 'label', 'weekday', 'effectiveFrom', 'effectiveUntil',
+                           'revision', 'active', 'entries', 'deviceUpdatedAtMillis', 'updatedAt'
+                         ]);
+        allow delete: if isOwner(userId) && isValidId(scheduleId);
+      }
+
+      match /mosqueOverrides/{overrideId} {
+        allow get: if isOwner(userId) && isValidId(overrideId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(overrideId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'mosqueId', 'date', 'prayer', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'mosqueId', 'date', 'prayer', 'adhan', 'iqamah',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         hasValidTimestampsOnCreate() &&
+                         isValidManualOverride(incoming(), userId);
+        allow update: if isOwner(userId) && isValidId(overrideId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().mosqueId == existing().mosqueId &&
+                         hasValidTimestampsOnUpdate() &&
+                         isValidManualOverride(incoming(), userId) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'date', 'prayer', 'adhan', 'iqamah', 'updatedAt'
+                         ]);
+        allow delete: if isOwner(userId) && isValidId(overrideId);
+      }
+
+      match /reminderPrefs/{prefId} {
+        allow get: if isOwner(userId) && isValidId(prefId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(prefId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'mosqueId', 'prayer', 'adhanEnabled', 'iqamahEnabled',
+                           'soundMode', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'mosqueId', 'prayer', 'adhanEnabled', 'iqamahEnabled',
+                           'preAdhanMinutes', 'preIqamahMinutes', 'soundMode',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         hasValidTimestampsOnCreate() &&
+                         isValidReminderPref(incoming(), userId);
+        allow update: if isOwner(userId) && isValidId(prefId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().mosqueId == existing().mosqueId &&
+                         hasValidTimestampsOnUpdate() &&
+                         isValidReminderPref(incoming(), userId) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'prayer', 'adhanEnabled', 'iqamahEnabled',
+                           'preAdhanMinutes', 'preIqamahMinutes', 'soundMode', 'updatedAt'
+                         ]);
+        allow delete: if isOwner(userId) && isValidId(prefId);
+      }
+
+      match /prayerLogs/{logId} {
+        allow get: if isOwner(userId) && isValidId(logId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(logId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'prayer', 'trackingDate', 'completedAtMillis',
+                           'context', 'tags', 'note', 'deviceUpdatedAtMillis',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'prayer', 'trackingDate', 'scheduledAdhanMillis',
+                           'scheduledIqamahMillis', 'completedAtMillis', 'mosqueId', 'placeId',
+                           'scheduleRevision', 'context', 'tags', 'note',
+                           'deviceUpdatedAtMillis', 'createdAt', 'updatedAt'
+                         ]) &&
+                         hasValidTimestampsOnCreate() &&
+                         isValidPrayerHistory(incoming(), userId);
+        allow update: if isOwner(userId) && isValidId(logId) &&
+                         incoming().userId == existing().userId &&
+                         hasValidTimestampsOnUpdate() &&
+                         isValidPrayerHistory(incoming(), userId) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'prayer', 'trackingDate', 'scheduledAdhanMillis', 'scheduledIqamahMillis',
+                           'completedAtMillis', 'mosqueId', 'placeId', 'scheduleRevision',
+                           'context', 'tags', 'note', 'deviceUpdatedAtMillis', 'updatedAt'
+                         ]);
+        allow delete: if isOwner(userId) && isValidId(logId);
+      }
+
+      match /qadaRecords/{qadaId} {
+        allow get: if isOwner(userId) && isValidId(qadaId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(qadaId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'prayer', 'performedDate', 'note',
+                           'clientCreatedAtMillis', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'prayer', 'performedDate', 'note',
+                           'clientCreatedAtMillis', 'createdAt', 'updatedAt'
+                         ]) &&
+                         hasValidTimestampsOnCreate() &&
+                         isValidQadaRecord(incoming(), userId);
+        allow update: if isOwner(userId) && isValidId(qadaId) &&
+                         incoming().userId == existing().userId &&
+                         hasValidTimestampsOnUpdate() &&
+                         isValidQadaRecord(incoming(), userId) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'prayer', 'performedDate', 'note', 'updatedAt'
+                         ]);
+        allow delete: if isOwner(userId) && isValidId(qadaId);
+      }
+
+      match /quranSessions/{sessionId} {
+        allow get: if isOwner(userId) && isValidId(sessionId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(sessionId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'dateKey', 'occurredAtMillis', 'rukus', 'note',
+                           'correction', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'dateKey', 'occurredAtMillis', 'rukus', 'surah', 'rukuNumber',
+                           'note', 'correction', 'correctionReason', 'createdAt', 'updatedAt'
+                         ]) &&
+                         hasValidTimestampsOnCreate() &&
+                         isValidQuranSession(incoming(), userId);
+        allow update: if isOwner(userId) && isValidId(sessionId) &&
+                         incoming().userId == existing().userId &&
+                         hasValidTimestampsOnUpdate() &&
+                         isValidQuranSession(incoming(), userId) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'dateKey', 'occurredAtMillis', 'rukus', 'surah', 'rukuNumber',
+                           'note', 'correction', 'correctionReason', 'updatedAt'
+                         ]);
+        allow delete: if isOwner(userId) && isValidId(sessionId);
+      }
+
+      match /quranBookmarks/{bookmarkId} {
+        allow get: if isOwner(userId) && isValidId(bookmarkId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(bookmarkId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'rukuKey', 'bookmarked', 'note', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'rukuKey', 'bookmarked', 'note', 'createdAt', 'updatedAt'
+                         ]) &&
+                         hasValidTimestampsOnCreate() &&
+                         isValidQuranBookmark(incoming(), userId);
+        allow update: if isOwner(userId) && isValidId(bookmarkId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().rukuKey == existing().rukuKey &&
+                         hasValidTimestampsOnUpdate() &&
+                         isValidQuranBookmark(incoming(), userId) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'bookmarked', 'note', 'updatedAt'
+                         ]);
+        allow delete: if isOwner(userId) && isValidId(bookmarkId);
+      }
+
+      match /duaJournal/{entryId} {
+        allow get: if isOwner(userId) && isValidId(entryId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(entryId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'title', 'arabic', 'notes', 'tag', 'favorite',
+                           'deviceUpdatedAtMillis', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'title', 'arabic', 'notes', 'tag', 'favorite',
+                           'deviceUpdatedAtMillis', 'createdAt', 'updatedAt'
+                         ]) &&
+                         hasValidTimestampsOnCreate() &&
+                         isValidPersonalDua(incoming(), userId);
+        allow update: if isOwner(userId) && isValidId(entryId) &&
+                         incoming().userId == existing().userId &&
+                         hasValidTimestampsOnUpdate() &&
+                         isValidPersonalDua(incoming(), userId) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'title', 'arabic', 'notes', 'tag', 'favorite',
+                           'deviceUpdatedAtMillis', 'updatedAt'
+                         ]);
+        allow delete: if isOwner(userId) && isValidId(entryId);
+      }
+
+      match /zakatSnapshots/{snapshotId} {
+        allow get: if isOwner(userId) && isValidId(snapshotId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(snapshotId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'label', 'hijriYear', 'gregorianDate', 'nisabStandard',
+                           'nisabThresholdAmount', 'totalAssets', 'totalLiabilities',
+                           'netZakatableWealth', 'zakatDue', 'aboveNisab', 'note',
+                           'savedAtMillis', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'label', 'hijriYear', 'gregorianDate', 'nisabStandard',
+                           'nisabThresholdAmount', 'totalAssets', 'totalLiabilities',
+                           'netZakatableWealth', 'zakatDue', 'aboveNisab', 'note',
+                           'savedAtMillis', 'createdAt', 'updatedAt'
+                         ]) &&
+                         hasValidTimestampsOnCreate() &&
+                         isValidZakatSnapshot(incoming(), userId);
+        allow update: if isOwner(userId) && isValidId(snapshotId) &&
+                         incoming().userId == existing().userId &&
+                         hasValidTimestampsOnUpdate() &&
+                         isValidZakatSnapshot(incoming(), userId) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'label', 'hijriYear', 'gregorianDate', 'nisabStandard',
+                           'nisabThresholdAmount', 'totalAssets', 'totalLiabilities',
+                           'netZakatableWealth', 'zakatDue', 'aboveNisab', 'note',
+                           'savedAtMillis', 'updatedAt'
+                         ]);
+        allow delete: if isOwner(userId) && isValidId(snapshotId);
+      }
+    }
+  }
+}

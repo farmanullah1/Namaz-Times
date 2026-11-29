@@ -31,4 +31,20 @@
     <string name="notification_channel_friday">Friday &amp; Jumuah</string>
     <string name="notification_channel_reliability">Reminder reliability</string>
     <string name="notification_channel_live_countdown">Next prayer status</string>
+    <string name="widget_full_schedule_description">Full 5-prayer daily schedule with next prayer highlight</string>
+    <string name="qasr_travel_heading">Qasr Travel Advisory</string>
+    <string name="qasr_manual_toggle_title">Manual Qasr travel mode</string>
+    <string name="cloud_sync_heading">Optional Google Cloud Sync</string>
+    <string name="cloud_sync_sign_in">Sign in with Google</string>
+    <string name="cloud_sync_sign_out">Sign out</string>
+    <string name="cloud_sync_now">Sync now</string>
+    <string name="backup_encrypted_export">Export encrypted (.namaz.enc.json)</string>
+    <string name="backup_plain_export">Export plain JSON</string>
+    <string name="zakat_history_heading">Annual Zakat History</string>
+    <string name="zakat_save_snapshot">Save snapshot</string>
+    <string name="snooze_duration_heading">Notification snooze</string>
+    <string name="city_suggested_method_title">Suggested calculation method</string>
+    <string name="quran_filter_all">All</string>
+    <string name="quran_filter_bookmarked">Bookmarked</string>
+    <string name="quran_filter_notes">With notes</string>
 </resources>

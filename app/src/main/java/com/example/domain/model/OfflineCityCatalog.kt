@@ -119,4 +119,47 @@ object OfflineCityCatalog {
             regionOk && queryOk
         }
     }
+
+    fun suggestedCalculationFor(city: OfflineCity): SuggestedCalculation {
+        val country = city.country.lowercase()
+        return when {
+            country in setOf("saudi arabia", "uae", "qatar", "kuwait", "oman", "bahrain") ->
+                SuggestedCalculation(
+                    preset = CalculationPreset.UMM_AL_QURA,
+                    asr = AsrShadowFactor.STANDARD,
+                    reason = "Umm al-Qura method is standard across the Arabian Peninsula."
+                )
+            country in setOf("pakistan", "india", "bangladesh") ->
+                SuggestedCalculation(
+                    preset = CalculationPreset.KARACHI,
+                    asr = AsrShadowFactor.STANDARD,
+                    reason = "Karachi (18° / 18°) is widely used across South Asia."
+                )
+            country == "egypt" ->
+                SuggestedCalculation(
+                    preset = CalculationPreset.EGYPTIAN,
+                    asr = AsrShadowFactor.STANDARD,
+                    reason = "Egyptian General Authority is standard across Egypt."
+                )
+            country in setOf("usa", "canada") ->
+                SuggestedCalculation(
+                    preset = CalculationPreset.MOONSIGHTING_COMMITTEE,
+                    asr = AsrShadowFactor.STANDARD,
+                    reason = "Moonsighting Committee is widely adopted across North America."
+                )
+            else ->
+                SuggestedCalculation(
+                    preset = CalculationPreset.MUSLIM_WORLD_LEAGUE,
+                    asr = AsrShadowFactor.STANDARD,
+                    reason = "Muslim World League is a widely adopted baseline in ${city.region}."
+                )
+        }
+    }
 }
+
+@Immutable
+data class SuggestedCalculation(
+    val preset: CalculationPreset,
+    val asr: AsrShadowFactor = AsrShadowFactor.STANDARD,
+    val reason: String
+)

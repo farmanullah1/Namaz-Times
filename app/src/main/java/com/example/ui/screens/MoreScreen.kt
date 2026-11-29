@@ -35,10 +35,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.core.design.AppLayout
 import com.example.core.design.EmptyState
+import com.example.data.cloud.CloudAuthState
 import com.example.core.design.FrostedCard
 import com.example.core.design.GlassChip
 import com.example.core.design.GlassFilterChip
@@ -170,7 +173,8 @@ fun MoreScreen(
                     text = "Pinned shortcuts",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
-                    color = c.textPrimary
+                    color = c.textPrimary,
+                    modifier = Modifier.semantics { heading() }
                 )
                 if (activePinnedShortcuts.isEmpty()) {
                     Text(
@@ -346,10 +350,11 @@ fun MoreScreen(
                         }
                     }
                 }
-                if (matches("Backup", "Restore", "Export", "Import")) {
+                if (matches("Backup", "Restore", "Export", "Import", "Cloud", "Sync", "Encrypted")) {
                     PinnableMoreRow(
                         title = "Backup & restore",
-                        subtitle = "Save or restore an offline JSON copy of your records",
+                        subtitle = "Encrypted or plain JSON backup & optional Google cloud sync",
+                        trailing = if (state.cloudAuthState is CloudAuthState.SignedIn) "Cloud on" else "Local",
                         pinned = DetailRoutes.BACKUP in pinnedRoutes,
                         onTogglePin = { viewModel.togglePinnedMoreRoute(DetailRoutes.BACKUP) },
                         onClick = { onNavigateRoute(DetailRoutes.BACKUP) }
@@ -369,9 +374,15 @@ fun MoreScreen(
     val widgetsGroupCard: @Composable () -> Unit = {
         FrostedCard {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Home screen widgets", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = c.textPrimary)
                 Text(
-                    "Includes five widgets: Next prayer, Compact, Qibla, Hijri, and Combined. " +
+                    "Home screen widgets",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = c.textPrimary,
+                    modifier = Modifier.semantics { heading() }
+                )
+                Text(
+                    "Includes six widgets: Next prayer, Full Schedule, Compact, Qibla, Hijri, and Combined. " +
                         "Long-press your home screen, open Widgets, and add Namaz Times.",
                     style = MaterialTheme.typography.bodySmall,
                     color = c.textSecondary

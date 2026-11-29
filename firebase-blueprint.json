@@ -1,0 +1,406 @@
+{
+  "entities": {
+    "UserSettingsProfile": {
+      "title": "UserSettingsProfile",
+      "description": "Synced non-sensitive user preferences for Namaz Times.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "themeMode": { "type": "string", "description": "Selected theme mode preference." },
+        "use24HourClock": { "type": "boolean", "description": "24-hour clock format toggle." },
+        "calculationPreset": { "type": "string", "description": "CalculationMethodPreset enum name." },
+        "asrMethod": { "type": "string", "description": "AsrMethod enum name." },
+        "highLatitudeRule": { "type": "string", "description": "HighLatitudePreset enum name." },
+        "hijriSource": { "type": "string", "description": "Hijri calendar source key." },
+        "hijriAdjustmentDays": { "type": "integer", "description": "Manual Hijri offset in days (-2..2)." },
+        "snoozeMinutes": { "type": "integer", "description": "Notification snooze duration in minutes." },
+        "qasrThresholdKm": { "type": "number", "description": "Advisory Qasr distance threshold in kilometers." },
+        "manualTravelMode": { "type": "boolean", "description": "Manual advisory Qasr travel indicator toggle." },
+        "homePlaceId": { "type": "string", "description": "Optional SavedPlace ID designated as Home." },
+        "zakatNisabStandard": { "type": "string", "description": "GOLD or SILVER Nisab basis." },
+        "zakatGoldPricePerGram": { "type": "string", "description": "Saved gold price input string." },
+        "zakatSilverPricePerGram": { "type": "string", "description": "Saved silver price input string." },
+        "fidyahMealCost": { "type": "string", "description": "Saved Fidyah meal cost input string." },
+        "remindersEnabled": { "type": "boolean", "description": "Global prayer reminder enabled toggle." },
+        "deviceUpdatedAtMillis": { "type": "integer", "description": "Client modification epoch millis for conflict resolution." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set on create via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp updated via FieldValue.serverTimestamp()." }
+      },
+      "required": [
+        "userId",
+        "themeMode",
+        "use24HourClock",
+        "calculationPreset",
+        "asrMethod",
+        "highLatitudeRule",
+        "hijriSource",
+        "hijriAdjustmentDays",
+        "snoozeMinutes",
+        "qasrThresholdKm",
+        "manualTravelMode",
+        "zakatNisabStandard",
+        "remindersEnabled",
+        "deviceUpdatedAtMillis",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CloudSavedPlace": {
+      "title": "CloudSavedPlace",
+      "description": "User-saved place or offline city selection.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
+        "geofenceRadiusMeters": { "type": "integer" },
+        "timezoneId": { "type": "string" },
+        "mosqueProfileId": { "type": "string" },
+        "priorityRank": { "type": "integer" },
+        "enabled": { "type": "boolean" },
+        "priorityLocation": { "type": "boolean" },
+        "deviceUpdatedAtMillis": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "geofenceRadiusMeters",
+        "timezoneId",
+        "priorityRank",
+        "enabled",
+        "priorityLocation",
+        "deviceUpdatedAtMillis",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CloudMosqueProfile": {
+      "title": "CloudMosqueProfile",
+      "description": "User-authored mosque profile and metadata.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "addressLabel": { "type": "string" },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
+        "timezoneId": { "type": "string" },
+        "enabled": { "type": "boolean" },
+        "archived": { "type": "boolean" },
+        "userPriority": { "type": "integer" },
+        "notes": { "type": "string" },
+        "scheduleRevision": { "type": "integer" },
+        "deviceUpdatedAtMillis": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "name",
+        "addressLabel",
+        "timezoneId",
+        "enabled",
+        "archived",
+        "userPriority",
+        "notes",
+        "scheduleRevision",
+        "deviceUpdatedAtMillis",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CloudMosqueSchedule": {
+      "title": "CloudMosqueSchedule",
+      "description": "User-entered mosque timetable schedule with bounded prayer entries.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "mosqueId": { "type": "string" },
+        "kind": { "type": "string" },
+        "label": { "type": "string" },
+        "weekday": { "type": "integer" },
+        "effectiveFrom": { "type": "string" },
+        "effectiveUntil": { "type": "string" },
+        "revision": { "type": "integer" },
+        "active": { "type": "boolean" },
+        "entries": { "type": "array" },
+        "deviceUpdatedAtMillis": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "mosqueId",
+        "kind",
+        "label",
+        "revision",
+        "active",
+        "entries",
+        "deviceUpdatedAtMillis",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CloudManualOverride": {
+      "title": "CloudManualOverride",
+      "description": "Single-date manual timetable override for a mosque prayer.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "mosqueId": { "type": "string" },
+        "date": { "type": "string" },
+        "prayer": { "type": "string" },
+        "adhan": { "type": "string" },
+        "iqamah": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "mosqueId", "date", "prayer", "createdAt", "updatedAt"]
+    },
+    "CloudReminderPref": {
+      "title": "CloudReminderPref",
+      "description": "Per-mosque per-prayer reminder toggles and pre-prayer offsets.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "mosqueId": { "type": "string" },
+        "prayer": { "type": "string" },
+        "adhanEnabled": { "type": "boolean" },
+        "iqamahEnabled": { "type": "boolean" },
+        "preAdhanMinutes": { "type": "integer" },
+        "preIqamahMinutes": { "type": "integer" },
+        "soundMode": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "mosqueId",
+        "prayer",
+        "adhanEnabled",
+        "iqamahEnabled",
+        "soundMode",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CloudPrayerHistory": {
+      "title": "CloudPrayerHistory",
+      "description": "Explicit user-confirmed prayer completion record.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "prayer": { "type": "string" },
+        "trackingDate": { "type": "string" },
+        "scheduledAdhanMillis": { "type": "integer" },
+        "scheduledIqamahMillis": { "type": "integer" },
+        "completedAtMillis": { "type": "integer" },
+        "mosqueId": { "type": "string" },
+        "placeId": { "type": "string" },
+        "scheduleRevision": { "type": "integer" },
+        "context": { "type": "string" },
+        "tags": { "type": "string" },
+        "note": { "type": "string" },
+        "deviceUpdatedAtMillis": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "prayer",
+        "trackingDate",
+        "completedAtMillis",
+        "context",
+        "tags",
+        "note",
+        "deviceUpdatedAtMillis",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CloudQadaRecord": {
+      "title": "CloudQadaRecord",
+      "description": "Makeup (Qada) prayer log entry.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "prayer": { "type": "string" },
+        "performedDate": { "type": "string" },
+        "note": { "type": "string" },
+        "clientCreatedAtMillis": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "prayer",
+        "performedDate",
+        "note",
+        "clientCreatedAtMillis",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CloudQuranSession": {
+      "title": "CloudQuranSession",
+      "description": "Logged Quran ruku recitation session.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "dateKey": { "type": "string" },
+        "occurredAtMillis": { "type": "integer" },
+        "rukus": { "type": "integer" },
+        "surah": { "type": "string" },
+        "rukuNumber": { "type": "integer" },
+        "note": { "type": "string" },
+        "correction": { "type": "boolean" },
+        "correctionReason": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "dateKey",
+        "occurredAtMillis",
+        "rukus",
+        "note",
+        "correction",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CloudQuranBookmark": {
+      "title": "CloudQuranBookmark",
+      "description": "Quran ruku bookmark and/or personal study note.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "rukuKey": { "type": "string" },
+        "bookmarked": { "type": "boolean" },
+        "note": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "rukuKey", "bookmarked", "note", "createdAt", "updatedAt"]
+    },
+    "CloudPersonalDua": {
+      "title": "CloudPersonalDua",
+      "description": "User-authored personal dua journal entry.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "arabic": { "type": "string" },
+        "notes": { "type": "string" },
+        "tag": { "type": "string" },
+        "favorite": { "type": "boolean" },
+        "deviceUpdatedAtMillis": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "title",
+        "arabic",
+        "notes",
+        "tag",
+        "favorite",
+        "deviceUpdatedAtMillis",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CloudZakatSnapshot": {
+      "title": "CloudZakatSnapshot",
+      "description": "Saved annual Zakat wealth and obligation snapshot.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "label": { "type": "string" },
+        "hijriYear": { "type": "string" },
+        "gregorianDate": { "type": "string" },
+        "nisabStandard": { "type": "string" },
+        "nisabThresholdAmount": { "type": "number" },
+        "totalAssets": { "type": "number" },
+        "totalLiabilities": { "type": "number" },
+        "netZakatableWealth": { "type": "number" },
+        "zakatDue": { "type": "number" },
+        "aboveNisab": { "type": "boolean" },
+        "note": { "type": "string" },
+        "savedAtMillis": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "label",
+        "hijriYear",
+        "gregorianDate",
+        "nisabStandard",
+        "nisabThresholdAmount",
+        "totalAssets",
+        "totalLiabilities",
+        "netZakatableWealth",
+        "zakatDue",
+        "aboveNisab",
+        "note",
+        "savedAtMillis",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/profile/{docId}": {
+      "schema": { "$ref": "#/entities/UserSettingsProfile" },
+      "description": "User's synced app preferences (docId='settings')."
+    },
+    "/users/{userId}/places/{placeId}": {
+      "schema": { "$ref": "#/entities/CloudSavedPlace" },
+      "description": "User's saved places and city locations."
+    },
+    "/users/{userId}/mosques/{mosqueId}": {
+      "schema": { "$ref": "#/entities/CloudMosqueProfile" },
+      "description": "User's saved mosque profiles."
+    },
+    "/users/{userId}/mosqueSchedules/{scheduleId}": {
+      "schema": { "$ref": "#/entities/CloudMosqueSchedule" },
+      "description": "User's mosque timetable schedules and prayer entries."
+    },
+    "/users/{userId}/mosqueOverrides/{overrideId}": {
+      "schema": { "$ref": "#/entities/CloudManualOverride" },
+      "description": "Date-specific manual prayer timetable overrides."
+    },
+    "/users/{userId}/reminderPrefs/{prefId}": {
+      "schema": { "$ref": "#/entities/CloudReminderPref" },
+      "description": "Per-mosque prayer reminder preferences."
+    },
+    "/users/{userId}/prayerLogs/{logId}": {
+      "schema": { "$ref": "#/entities/CloudPrayerHistory" },
+      "description": "Explicitly logged daily prayer completions."
+    },
+    "/users/{userId}/qadaRecords/{qadaId}": {
+      "schema": { "$ref": "#/entities/CloudQadaRecord" },
+      "description": "Qada (makeup) prayer completion logs."
+    },
+    "/users/{userId}/quranSessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/CloudQuranSession" },
+      "description": "Quran ruku reading ledger entries."
+    },
+    "/users/{userId}/quranBookmarks/{bookmarkId}": {
+      "schema": { "$ref": "#/entities/CloudQuranBookmark" },
+      "description": "Quran ruku bookmarks and study notes."
+    },
+    "/users/{userId}/duaJournal/{entryId}": {
+      "schema": { "$ref": "#/entities/CloudPersonalDua" },
+      "description": "Personal dua journal entries."
+    },
+    "/users/{userId}/zakatSnapshots/{snapshotId}": {
+      "schema": { "$ref": "#/entities/CloudZakatSnapshot" },
+      "description": "Saved annual Zakat wealth snapshots."
+    }
+  }
+}
