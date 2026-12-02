@@ -328,7 +328,7 @@ NODE_PATH=/usr/local/lib/node_modules firebase emulators:exec \
 
 | Category | Location / File | Description & Impact |
 |---|---|---|
-| **Partial Localization Coverage** | `app/src/main/res/values*/strings.xml`, `ui/screens/*.kt` | 122 navigation, header, search, onboarding, Ramadan, routine, privacy, and Zakat strings are synchronized across EN, AR, and UR. Older form fields and dialog body copy still contain hardcoded English strings. |
+| **Partial Localization Coverage** | `app/src/main/res/values*/strings.xml`, `ui/screens/*.kt` | 144 navigation, header, search, onboarding, Ramadan, routine, diff preview, privacy, and Zakat strings are synchronized across EN, AR, and UR. Older form fields and secondary alert copy still contain hardcoded English strings. |
 | **Release Shrinking Disabled** | `app/build.gradle.kts:43` | `release { isMinifyEnabled = false }` is preserved to avoid unverified R8 stripping without hardware testing, resulting in a larger release APK. |
 | **Root Prompt/Design Artifacts** | `NAMAZ_TIMES_MASTER_IMPROVEMENT_PROMPT.md`, `Namaz_Times_Google_AI_Studio_Master_Prompt.md`, `minimalist-electric-cyan-portfolio-design.md`, `.env.example` | Reference markdown files remain at repo root alongside app code. |
 | **Manifest `allowBackup="false"` vs XML Rules** | `app/src/main/AndroidManifest.xml:25-28` | `allowBackup="false"` disables OS cloud auto-backup intentionally (app provides its own encrypted `.namaz.enc.json` & local snapshots), making the `@xml/backup_rules` reference redundant metadata. |
@@ -347,8 +347,8 @@ NODE_PATH=/usr/local/lib/node_modules firebase emulators:exec \
 
 ### 🧭 UX Flow & Existing-Feature Enhancements
 4. **Camera QR Scanner Import Companion (`MosqueScreens.kt`, `MosqueShareDialogs.kt`):** Currently `MosqueJsonPasteImportDialog` supports pasting QR-decoded JSON/text cleanly with zero extra permissions; adding an optional ML Kit / CameraX QR scanner button would allow one-tap camera scanning between two phones offline.
-5. **Mosque Timetable Revision Diff Preview (`MosqueEditorScreen.kt`):** Surface a visual slot-by-slot diff preview before committing imported/updated schedules onto an existing mosque timetable.
-6. **Custom Pre-Prayer Interval Reminders for Devotional Routines (`DevotionalRoutinesScreen.kt`):** Allow tying a custom routine (`Morning Shield`, `Before Sleep`) to optional local post-Fajr/post-Asr reminders via `PrayerAlarmScheduler`.
+5. **Timed Multi-Step Routine Progression Audio/Voice Cues (`DevotionalRoutinesScreen.kt`):** Extend custom devotional routines with optional per-step counters or completion streaks stored in Room.
+6. **Dated Override Deletion Controls in Timetable Diff View (`MosqueEditorScreen.kt`):** Allow inspecting and clearing individual dated `ManualOverride` rows from a compact calendar/override list inside the Mosque Editor.
 
 ### 🎨 UI & Ecosystem Expansions
 7. **Per-Widget Configuration & Material Accent Sync (`widgets/`, `WidgetConfigurationActivity`):** Let users choose a pinned mosque/place and toggle Hijri/Iqamah visibility per home-screen widget instance at pin time.
@@ -369,8 +369,8 @@ NODE_PATH=/usr/local/lib/node_modules firebase emulators:exec \
 | Dependency wiring & singletons | `app/src/main/java/com/example/AppGraph.kt`, `NamazTimesApplication.kt` |
 | State models, tab/detail slices, ViewModel & coordinators | `app/src/main/java/com/example/ui/{AppUiModels,AppTabUiStates,AppDetailUiStates,AppViewModel,AppViewModelRoutines,App*Coordinator}.kt` |
 | Mosque priority vs. Adhan calculation merge rules | `app/src/main/java/com/example/prayer/{MosqueScheduleResolver,PrayerScheduleService,AdhanPrayerCalculator}.kt` |
-| Alarm scheduling, maintenance job, snooze, silence & boot | `app/src/main/java/com/example/prayer/{ScheduleRebuildCoordinator,ScheduleMaintenanceJobService,PrayerAlarmScheduler,NotificationActionReceiver,PrayerSilenceManager}.kt`, `receivers/BootReceiver.kt` |
-| 30-day timetable PDF, CSV & `.ics` exports | `app/src/main/java/com/example/prayer/{MonthlyTimetableBuilder,MonthlyTimetablePdfExporter,IcsCalendarExporter,HistoryCsvExporter}.kt` |
+| Alarm scheduling, maintenance job, snooze, silence & boot | `app/src/main/java/com/example/prayer/{ScheduleRebuildCoordinator,ScheduleMaintenanceJobService,PrayerAlarmScheduler,RoutineReminderOccurrenceBuilder,NotificationActionReceiver,PrayerSilenceManager}.kt`, `receivers/BootReceiver.kt` |
+| Mosque timetable diff & CSV/JSON/PDF/ICS exports | `app/src/main/java/com/example/prayer/{MosqueScheduleDiff,MonthlyTimetableBuilder,MonthlyTimetablePdfExporter,IcsCalendarExporter,HistoryCsvExporter}.kt`, `ui/screens/MosqueDiffPreviewCard.kt` |
 | Offline Mosque QR matrix & JSON import/export | `app/src/main/java/com/example/domain/model/QrMatrixEncoder.kt`, `ui/screens/MosqueShareDialogs.kt`, `data/repository/MosqueRepository.kt` |
 | Ramadan dashboard & Devotional routine builder | `app/src/main/java/com/example/domain/model/RamadanAndRoutineModels.kt`, `ui/screens/{RamadanDashboardScreen,DevotionalRoutinesScreen}.kt` |
 | Universal local search | `app/src/main/java/com/example/domain/model/UniversalSearchEngine.kt`, `ui/screens/UniversalSearchScreen.kt` |

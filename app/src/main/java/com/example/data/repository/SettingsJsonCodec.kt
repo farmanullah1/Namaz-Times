@@ -197,6 +197,8 @@ internal object SettingsJsonCodec {
                     put("title", routine.title)
                     put("windowLabel", routine.windowLabel)
                     put("steps", JSONArray(routine.steps))
+                    put("reminderAnchor", routine.reminderAnchor.key)
+                    put("reminderOffsetMinutes", routine.reminderOffsetMinutes)
                 })
             }
         })

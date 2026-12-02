@@ -24,6 +24,7 @@
 - `Phase6SearchOnboardingRtlTest.kt` — `UniversalSearchEngine`, `UniversalSearchScreen`, `SuggestedMethodPromptCard`, `ErrorBanner` `LiveRegionMode.Polite`, RTL `GlassBottomBar`, Arabic (`ar`) and Urdu (`ur`) string resolution.
 - `Phase7And8FeaturesTest.kt` — Ramadan & Routine `AppSettings` JSON round-trip, `RamadanSunnahHelper` Suhoor/Iftar transitions, `MonthlyTimetablePdfExporter.preparePages` pagination & `—` blank slots, `QrMatrixEncoder` ECC-L QR matrix & finder corners, `RamadanDashboardScreen`, `DevotionalRoutinesScreen`, and `MosqueJsonPasteImportDialog`.
 - `Phase10LocalizationPolishTest.kt` — `AppDetailUiStates` slice tick-isolation, `MosqueRepository.duplicateMosque` transactional cloning, `QuranScrollHelper` compact/tablet indices & filter logic, `ZakatScreen` currency formatting/persistence & snapshot standard reuse, and EN/AR/UR 122-key localization parity.
+- `Phase11DiffAndRoutineRemindersTest.kt` — `MosqueScheduleDiffCalculator` slot diffing (`ADDED`/`CHANGED`/`CLEARED`), `MosqueCsvImportDialog` diff preview UI, `DevotionalRoutine` reminder JSON backward-compatibility, `ScheduleRebuildCoordinator` + `PrayerNotificationFactory` custom routine alarm scheduling/redaction, `DevotionalRoutinesScreen` alarm picker UI, and 144-key EN/AR/UR string parity.
 - `Part13UiTests.kt` .. `Part17FeatureAndSyncTests.kt`, `DevotionalAndUiUpgradesTest.kt`, `DarkModeAndValidationTest.kt` — End-to-end screen rendering, widgets, Qada, Quran Ruku ledger, Tasbih, Adhkar, Zakat snapshots.
 
 ---

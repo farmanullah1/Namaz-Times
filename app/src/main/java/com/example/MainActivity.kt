@@ -241,6 +241,7 @@ class MainActivity : FragmentActivity() {
         const val DESTINATION_QURAN = "quran"
         const val DESTINATION_ADHKAR = "adhkar"
         const val DESTINATION_ZAKAT = "zakat"
+        const val DESTINATION_ROUTINES = "routines"
     }
 }
 

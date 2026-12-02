@@ -91,6 +91,13 @@ class PrayerNotificationDispatcher(
         val sourceLabel = com.example.domain.model.TimeSource.entries
             .firstOrNull { it.name == occurrence.source }?.label ?: occurrence.source
 
+        val routine = if (eventType == PrayerEventType.DEVOTIONAL_ROUTINE) {
+            val routineId = RoutineReminderOccurrenceBuilder.extractRoutineId(occurrence.id)
+            routineId?.let { id -> settings.devotionalRoutines.firstOrNull { it.id == id } }
+        } else {
+            null
+        }
+
         val copy = factory.copyFor(
             prayer = prayer,
             eventType = eventType,
@@ -100,14 +107,17 @@ class PrayerNotificationDispatcher(
             iqamahLabel = iqamahLabel,
             offsetMinutes = occurrence.offsetMinutes,
             inexact = !PrayerAlarmScheduler(context).canUseExactAlarms(),
-            redactDetails = settings.redactNotificationDetails
+            redactDetails = settings.redactNotificationDetails,
+            routineTitle = routine?.title,
+            routineAnchorLabel = routine?.reminderAnchor?.label
         )
 
         val isPrayerEvent = eventType != PrayerEventType.TAHAJJUD &&
             eventType != PrayerEventType.SUHOOR &&
             eventType != PrayerEventType.IFTAR &&
             eventType != PrayerEventType.ADHKAR_MORNING &&
-            eventType != PrayerEventType.ADHKAR_EVENING
+            eventType != PrayerEventType.ADHKAR_EVENING &&
+            eventType != PrayerEventType.DEVOTIONAL_ROUTINE
 
         val soundMode = resolveSoundMode(occurrence.mosqueId, prayer, settings.reminderSoundMode)
         val notification = factory.build(
@@ -147,6 +157,7 @@ class PrayerNotificationDispatcher(
                 PrayerEventType.ADHKAR_MORNING -> "Morning Adhkar reminder"
                 PrayerEventType.ADHKAR_EVENING -> "Evening Adhkar reminder"
                 PrayerEventType.TAHAJJUD -> "Last third of night, Tahajjud window"
+                PrayerEventType.DEVOTIONAL_ROUTINE -> "${routine?.title ?: "Devotional routine"} reminder"
                 else -> "${prayer.title} Adhan"
             }
             audioPlayer.speak(spokenText)

@@ -122,4 +122,26 @@
     <string name="privacy_delete_local_btn">اس ڈیوائس کا تمام مقامی ڈیٹا حذف کریں</string>
     <string name="privacy_unlock_btn">نماز کے اوقات ان لاک کریں</string>
     <string name="mosque_action_clone">نقل بنائیں</string>
+    <string name="not_entered_label">درج نہیں</string>
+    <string name="adhan_label">اذان</string>
+    <string name="iqamah_label">اقامت</string>
+    <string name="diff_summary_header">اوقاتِ کار میں تبدیلی کا پیش منظر</string>
+    <string name="diff_no_changes">محفوظ اوقات سے مطابقت رکھتا ہے (کوئی تبدیلی نہیں)۔</string>
+    <string name="diff_status_added">شامل</string>
+    <string name="diff_status_changed">تبدیل</string>
+    <string name="diff_status_cleared">حذف</string>
+    <string name="diff_more_changes">مزید تبدیلیاں</string>
+    <string name="routines_new_btn">نیا معمول</string>
+    <string name="routines_starter_btn">ابتدائی پیک</string>
+    <string name="routines_empty_msg">ابھی تک کوئی دینی معمول نہیں بنایا گیا۔ اپنی فہرست بنائیں یا ابتدائی پیک شامل کریں۔</string>
+    <string name="routines_empty_action">ابتدائی معمولات شامل کریں</string>
+    <string name="routines_info_banner">معمولات ہر مقامی دن خودکار طور پر نئے سرے سے شروع ہوتے ہیں جبکہ فہرستیں بیک اپ میں محفوظ رہتی ہیں۔</string>
+    <string name="routines_create_title">نیا معمول بنائیں</string>
+    <string name="routines_title_label">معمول کا عنوان</string>
+    <string name="routines_steps_label">فہرست کے مراحل (ہر سطر میں ایک)</string>
+    <string name="routines_reminder_section">نماز کے وقت سے منسلک اختیاری یاد دہانی</string>
+    <string name="routines_reminder_dialog_title">معمول کی یاد دہانی کا وقت</string>
+    <string name="routines_master_reminders_off_hint">اطلاعات اور اذان میں عمومی یاد دہانیاں بند ہیں؛ اس الارم کے لیے انہیں فعال کریں۔</string>
+    <string name="action_save">محفوظ کریں</string>
+    <string name="action_cancel">منسوخ کریں</string>
 </resources>

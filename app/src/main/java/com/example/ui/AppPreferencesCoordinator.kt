@@ -14,6 +14,7 @@ import com.example.domain.model.MosqueProfile
 import com.example.domain.model.MosqueSchedule
 import com.example.domain.model.PersonalDuaEntry
 import com.example.domain.model.QuickSettingsTileAction
+import com.example.domain.model.RoutineReminderAnchor
 import com.example.domain.model.SavedPlace
 import com.example.domain.model.ScheduleEntry
 import com.example.domain.model.ScheduleKind
@@ -275,12 +276,22 @@ internal class AppPreferencesCoordinator(private val ctx: AppCoordinatorContext)
     }
 
     fun saveDevotionalRoutine(routine: DevotionalRoutine) = ctx.lightweightAction(false) {
+        val previous = ctx.uiState.value.settings.devotionalRoutines.firstOrNull { it.id == routine.id }
         ctx.graph.settingsRepository.saveDevotionalRoutine(routine)
+        if (routine.reminderAnchor != RoutineReminderAnchor.NONE ||
+            (previous != null && previous.reminderAnchor != RoutineReminderAnchor.NONE)
+        ) {
+            ctx.graph.rebuildCoordinator.rebuild("Routine reminder updated")
+        }
         ctx.postMessage("Routine \"${routine.title}\" saved.", false, null, null)
     }
 
     fun deleteDevotionalRoutine(routineId: String) = ctx.lightweightAction(false) {
+        val previous = ctx.uiState.value.settings.devotionalRoutines.firstOrNull { it.id == routineId }
         ctx.graph.settingsRepository.deleteDevotionalRoutine(routineId)
+        if (previous != null && previous.reminderAnchor != RoutineReminderAnchor.NONE) {
+            ctx.graph.rebuildCoordinator.rebuild("Routine reminder removed")
+        }
         ctx.postMessage("Routine removed.", false, null, null)
     }
 

@@ -29,7 +29,8 @@ enum class PrayerEventType {
     SUHOOR,
     IFTAR,
     ADHKAR_MORNING,
-    ADHKAR_EVENING
+    ADHKAR_EVENING,
+    DEVOTIONAL_ROUTINE
 }
 
 /** Where a displayed time came from. Every UI surface must label it. */

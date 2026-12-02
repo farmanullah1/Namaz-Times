@@ -17,6 +17,7 @@ import com.example.domain.model.QuickSettingsTileAction
 import com.example.domain.model.QuranResetRule
 import com.example.domain.model.QuranSettings
 import com.example.domain.model.ReminderSoundMode
+import com.example.domain.model.RoutineReminderAnchor
 import com.example.domain.model.TasbihHapticMode
 import com.example.domain.model.WallClock
 import org.json.JSONArray
@@ -362,7 +363,9 @@ private fun parseDevotionalRoutines(array: JSONArray?): List<DevotionalRoutine> 
                     id = id,
                     title = title,
                     windowLabel = obj.optString("windowLabel", "Anytime"),
-                    steps = steps
+                    steps = steps,
+                    reminderAnchor = RoutineReminderAnchor.fromKey(obj.optString("reminderAnchor", "none")),
+                    reminderOffsetMinutes = obj.optInt("reminderOffsetMinutes", 15).coerceIn(0, 120)
                 )
             )
         }

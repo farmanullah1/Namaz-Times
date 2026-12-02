@@ -32,6 +32,7 @@ import com.example.domain.model.MosqueProfile
 import com.example.domain.model.MosqueSchedule
 import com.example.domain.model.ScheduleKind
 import com.example.navigation.LocalContentPadding
+import com.example.prayer.MosqueScheduleDiffCalculator
 import com.example.prayer.validatePrayerEntries
 import com.example.ui.AppUiState
 import com.example.ui.AppViewModel
@@ -238,28 +239,42 @@ fun MosqueEditorScreen(
         )
     }
 
+    val draftDiffReport = remember(selectedScheduleId, entries, state.snapshot.entries) {
+        val id = selectedScheduleId ?: return@remember null
+        val savedEntries = state.snapshot.entriesFor(id)
+        MosqueScheduleDiffCalculator.diffScheduleEntries(savedEntries, entries)
+    }
+
     val scheduleEditorCardBlock: @Composable () -> Unit = {
-        MosqueScheduleEditorCard(
-            selectedScheduleId = selectedScheduleId,
-            draftKind = draftKind,
-            draftLabel = draftLabel,
-            draftWeekday = draftWeekday,
-            draftFrom = draftFrom,
-            draftUntil = draftUntil,
-            entries = entries,
-            hasFixedSchedule = schedules.any { it.kind == ScheduleKind.FIXED },
-            saveError = saveError,
-            onDraftKindChange = { draftKind = it },
-            onDraftLabelChange = { draftLabel = it },
-            onDraftWeekdayChange = { draftWeekday = it },
-            onDraftFromChange = { draftFrom = it; saveError = null },
-            onDraftUntilChange = { draftUntil = it; saveError = null },
-            onEntriesChange = { entries = it },
-            onOpenIqamahOffset = { showIqamahOffsetDialog = true },
-            onOpenCopyFixed = { showCopyFixedDialog = true },
-            onDismissSaveError = { saveError = null },
-            onSaveSchedule = ::saveScheduleDraft
-        )
+        Column(verticalArrangement = Arrangement.spacedBy(AppLayout.CardGap)) {
+            MosqueScheduleEditorCard(
+                selectedScheduleId = selectedScheduleId,
+                draftKind = draftKind,
+                draftLabel = draftLabel,
+                draftWeekday = draftWeekday,
+                draftFrom = draftFrom,
+                draftUntil = draftUntil,
+                entries = entries,
+                hasFixedSchedule = schedules.any { it.kind == ScheduleKind.FIXED },
+                saveError = saveError,
+                onDraftKindChange = { draftKind = it },
+                onDraftLabelChange = { draftLabel = it },
+                onDraftWeekdayChange = { draftWeekday = it },
+                onDraftFromChange = { draftFrom = it; saveError = null },
+                onDraftUntilChange = { draftUntil = it; saveError = null },
+                onEntriesChange = { entries = it },
+                onOpenIqamahOffset = { showIqamahOffsetDialog = true },
+                onOpenCopyFixed = { showCopyFixedDialog = true },
+                onDismissSaveError = { saveError = null },
+                onSaveSchedule = ::saveScheduleDraft
+            )
+            if (draftDiffReport != null && draftDiffReport.hasChanges) {
+                MosqueDiffPreviewCard(
+                    report = draftDiffReport,
+                    modifier = Modifier.testTag("editor_unsaved_diff_preview")
+                )
+            }
+        }
     }
 
     val manualOverrideBlock: @Composable () -> Unit = {

@@ -122,4 +122,26 @@
     <string name="privacy_delete_local_btn">Delete all local data on this device</string>
     <string name="privacy_unlock_btn">Unlock Namaz Times</string>
     <string name="mosque_action_clone">Clone</string>
+    <string name="not_entered_label">Not entered</string>
+    <string name="adhan_label">Adhan</string>
+    <string name="iqamah_label">Iqamah</string>
+    <string name="diff_summary_header">Timetable change preview</string>
+    <string name="diff_no_changes">Matches saved timetable slots (no changes).</string>
+    <string name="diff_status_added">added</string>
+    <string name="diff_status_changed">changed</string>
+    <string name="diff_status_cleared">cleared</string>
+    <string name="diff_more_changes">more slot changes</string>
+    <string name="routines_new_btn">New routine</string>
+    <string name="routines_starter_btn">Starter pack</string>
+    <string name="routines_empty_msg">No devotional routines created yet. Build your own checklist or adopt the starter pack.</string>
+    <string name="routines_empty_action">Add starter routines</string>
+    <string name="routines_info_banner">Routines reset automatically each local day while keeping your checklist definitions backed up in local and optional encrypted exports.</string>
+    <string name="routines_create_title">Create routine</string>
+    <string name="routines_title_label">Routine title</string>
+    <string name="routines_steps_label">Checklist steps (one per line)</string>
+    <string name="routines_reminder_section">Optional prayer-window alarm</string>
+    <string name="routines_reminder_dialog_title">Routine alarm window</string>
+    <string name="routines_master_reminders_off_hint">Device reminders are currently off in Notifications &amp; Adhan; enable them to ring this alarm.</string>
+    <string name="action_save">Save</string>
+    <string name="action_cancel">Cancel</string>
 </resources>

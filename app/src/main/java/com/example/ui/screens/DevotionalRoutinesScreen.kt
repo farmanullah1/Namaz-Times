@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -16,11 +17,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -29,6 +33,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -56,6 +61,7 @@ import com.example.core.design.PrimaryGlassButton
 import com.example.core.design.ScreenHeader
 import com.example.core.design.SecondaryGlassButton
 import com.example.domain.model.DevotionalRoutine
+import com.example.domain.model.RoutineReminderAnchor
 import com.example.navigation.LocalContentPadding
 import com.example.ui.AppUiState
 import com.example.ui.AppViewModel
@@ -78,6 +84,7 @@ fun DevotionalRoutinesScreen(
     val routines = state.settings.devotionalRoutines
     val completedToday = state.settings.routineCompletedSteps[dateIso].orEmpty()
     var showCreateDialog by remember { mutableStateOf(false) }
+    var reminderTarget by remember { mutableStateOf<DevotionalRoutine?>(null) }
 
     Column(modifier = Modifier.fillMaxSize()) {
         ScreenHeader(
@@ -102,7 +109,7 @@ fun DevotionalRoutinesScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     PrimaryGlassButton(
-                        text = "New routine",
+                        text = stringResource(R.string.routines_new_btn),
                         icon = Icons.Outlined.Add,
                         onClick = { showCreateDialog = true },
                         modifier = Modifier
@@ -110,7 +117,7 @@ fun DevotionalRoutinesScreen(
                             .testTag("routines_new_button")
                     )
                     SecondaryGlassButton(
-                        text = "Starter pack",
+                        text = stringResource(R.string.routines_starter_btn),
                         icon = Icons.Outlined.AutoAwesome,
                         onClick = { viewModel.adoptRoutineTemplates() },
                         modifier = Modifier
@@ -125,8 +132,8 @@ fun DevotionalRoutinesScreen(
                     FrostedCard {
                         EmptyState(
                             icon = Icons.Outlined.AutoAwesome,
-                            message = "No devotional routines created yet. Build your own checklist or adopt the starter pack.",
-                            actionLabel = "Add starter routines",
+                            message = stringResource(R.string.routines_empty_msg),
+                            actionLabel = stringResource(R.string.routines_empty_action),
                             onAction = { viewModel.adoptRoutineTemplates() }
                         )
                     }
@@ -136,6 +143,7 @@ fun DevotionalRoutinesScreen(
                     val doneSteps = routine.steps.indices.count { idx ->
                         "${routine.id}::$idx" in completedToday
                     }
+                    val hasReminder = routine.reminderAnchor != RoutineReminderAnchor.NONE
                     FrostedCard(modifier = Modifier.testTag("routine_card_${routine.id}")) {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(
@@ -163,6 +171,18 @@ fun DevotionalRoutinesScreen(
                                     background = if (doneSteps == routine.steps.size && routine.steps.isNotEmpty()) c.success.copy(alpha = 0.16f) else c.accentSoft
                                 )
                                 IconButton(
+                                    onClick = { reminderTarget = routine },
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .testTag("routine_reminder_button_${routine.id}")
+                                ) {
+                                    Icon(
+                                        imageVector = if (hasReminder) Icons.Outlined.NotificationsActive else Icons.Outlined.NotificationsNone,
+                                        contentDescription = "${routine.title} alarm",
+                                        tint = if (hasReminder) c.accent else c.textSecondary
+                                    )
+                                }
+                                IconButton(
                                     onClick = { viewModel.deleteDevotionalRoutine(routine.id) },
                                     modifier = Modifier
                                         .size(48.dp)
@@ -172,6 +192,15 @@ fun DevotionalRoutinesScreen(
                                         imageVector = Icons.Outlined.DeleteOutline,
                                         contentDescription = "Delete ${routine.title}",
                                         tint = c.textSecondary
+                                    )
+                                }
+                            }
+                            if (hasReminder) {
+                                Box(modifier = Modifier.testTag("routine_reminder_badge_${routine.id}")) {
+                                    Pill(
+                                        text = "${routine.reminderAnchor.label} · ${routine.reminderOffsetMinutes}m",
+                                        color = c.accent,
+                                        background = c.accentSoft
                                     )
                                 }
                             }
@@ -210,10 +239,14 @@ fun DevotionalRoutinesScreen(
                 }
             }
 
+            if (!state.settings.remindersEnabled && routines.any { it.reminderAnchor != RoutineReminderAnchor.NONE }) {
+                item {
+                    InfoBanner(stringResource(R.string.routines_master_reminders_off_hint))
+                }
+            }
+
             item {
-                InfoBanner(
-                    "Routines reset automatically each local day while keeping your checklist definitions backed up in local and optional encrypted exports."
-                )
+                InfoBanner(stringResource(R.string.routines_info_banner))
             }
         }
     }
@@ -221,16 +254,35 @@ fun DevotionalRoutinesScreen(
     if (showCreateDialog) {
         CreateRoutineDialog(
             onDismiss = { showCreateDialog = false },
-            onSave = { title, window, steps ->
+            onSave = { title, window, steps, anchor, offsetMinutes ->
                 viewModel.saveDevotionalRoutine(
                     DevotionalRoutine(
                         id = "custom_${UUID.randomUUID().toString().take(8)}",
                         title = title,
                         windowLabel = window,
-                        steps = steps
+                        steps = steps,
+                        reminderAnchor = anchor,
+                        reminderOffsetMinutes = offsetMinutes
                     )
                 )
                 showCreateDialog = false
+            }
+        )
+    }
+
+    reminderTarget?.let { target ->
+        RoutineReminderDialog(
+            routine = target,
+            remindersMasterEnabled = state.settings.remindersEnabled,
+            onDismiss = { reminderTarget = null },
+            onSave = { anchor, offsetMinutes ->
+                viewModel.saveDevotionalRoutine(
+                    target.copy(
+                        reminderAnchor = anchor,
+                        reminderOffsetMinutes = offsetMinutes
+                    )
+                )
+                reminderTarget = null
             }
         )
     }
@@ -239,23 +291,28 @@ fun DevotionalRoutinesScreen(
 @Composable
 private fun CreateRoutineDialog(
     onDismiss: () -> Unit,
-    onSave: (title: String, windowLabel: String, steps: List<String>) -> Unit
+    onSave: (title: String, windowLabel: String, steps: List<String>, anchor: RoutineReminderAnchor, offsetMinutes: Int) -> Unit
 ) {
     val c = LocalAppColors.current
     var title by remember { mutableStateOf("") }
     var windowLabel by remember { mutableStateOf("After Fajr") }
     var stepsText by remember { mutableStateOf("") }
+    var anchor by remember { mutableStateOf(RoutineReminderAnchor.NONE) }
+    var offsetMinutes by remember { mutableIntStateOf(15) }
     val windows = listOf("After Fajr", "After Fard", "Evening", "Before Sleep", "Anytime")
 
     GlassAlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Create routine", color = c.textPrimary) },
+        title = { Text(stringResource(R.string.routines_create_title), color = c.textPrimary) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 GlassOutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
-                    label = { Text("Routine title") },
+                    label = { Text(stringResource(R.string.routines_title_label)) },
                     placeholder = { Text("Post-Fajr Focus") },
                     singleLine = true,
                     modifier = Modifier
@@ -277,12 +334,18 @@ private fun CreateRoutineDialog(
                 GlassOutlinedTextField(
                     value = stepsText,
                     onValueChange = { stepsText = it },
-                    label = { Text("Checklist steps (one per line)") },
+                    label = { Text(stringResource(R.string.routines_steps_label)) },
                     placeholder = { Text("Ayat al-Kursi\n100x Istighfar") },
                     minLines = 3,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("routine_steps_input")
+                )
+                RoutineReminderControls(
+                    anchor = anchor,
+                    offsetMinutes = offsetMinutes,
+                    onAnchorChange = { anchor = it },
+                    onOffsetChange = { offsetMinutes = it }
                 )
             }
         },
@@ -291,16 +354,112 @@ private fun CreateRoutineDialog(
                 onClick = {
                     val steps = stepsText.lines().map { it.trim() }.filter { it.isNotEmpty() }
                     if (title.isNotBlank() && steps.isNotEmpty()) {
-                        onSave(title.trim(), windowLabel, steps)
+                        onSave(title.trim(), windowLabel, steps, anchor, offsetMinutes)
                     }
                 },
                 modifier = Modifier.testTag("routine_save_dialog_button")
             ) {
-                Text("Save", color = c.accent)
+                Text(stringResource(R.string.action_save), color = c.accent)
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel", color = c.textSecondary) }
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel), color = c.textSecondary) }
         }
     )
+}
+
+@Composable
+private fun RoutineReminderDialog(
+    routine: DevotionalRoutine,
+    remindersMasterEnabled: Boolean,
+    onDismiss: () -> Unit,
+    onSave: (RoutineReminderAnchor, Int) -> Unit
+) {
+    val c = LocalAppColors.current
+    var anchor by remember(routine.id) { mutableStateOf(routine.reminderAnchor) }
+    var offsetMinutes by remember(routine.id) { mutableIntStateOf(routine.reminderOffsetMinutes) }
+
+    GlassAlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.routines_reminder_dialog_title), color = c.textPrimary) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = routine.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = c.textPrimary
+                )
+                RoutineReminderControls(
+                    anchor = anchor,
+                    offsetMinutes = offsetMinutes,
+                    onAnchorChange = { anchor = it },
+                    onOffsetChange = { offsetMinutes = it }
+                )
+                if (!remindersMasterEnabled && anchor != RoutineReminderAnchor.NONE) {
+                    Text(
+                        text = stringResource(R.string.routines_master_reminders_off_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = c.warning
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onSave(anchor, offsetMinutes) },
+                modifier = Modifier.testTag("routine_reminder_save_button")
+            ) {
+                Text(stringResource(R.string.action_save), color = c.accent)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel), color = c.textSecondary) }
+        }
+    )
+}
+
+@Composable
+private fun RoutineReminderControls(
+    anchor: RoutineReminderAnchor,
+    offsetMinutes: Int,
+    onAnchorChange: (RoutineReminderAnchor) -> Unit,
+    onOffsetChange: (Int) -> Unit
+) {
+    val c = LocalAppColors.current
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            text = stringResource(R.string.routines_reminder_section),
+            style = MaterialTheme.typography.labelLarge,
+            color = c.textPrimary
+        )
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            RoutineReminderAnchor.entries.forEach { option ->
+                GlassFilterChip(
+                    label = option.label,
+                    selected = anchor == option,
+                    onClick = { onAnchorChange(option) },
+                    modifier = Modifier.testTag("routine_anchor_${option.key}")
+                )
+            }
+        }
+        if (anchor != RoutineReminderAnchor.NONE) {
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                listOf(5, 10, 15, 30).forEach { mins ->
+                    GlassFilterChip(
+                        label = "${mins}m",
+                        selected = offsetMinutes == mins,
+                        onClick = { onOffsetChange(mins) },
+                        modifier = Modifier.testTag("routine_offset_$mins")
+                    )
+                }
+            }
+        }
+    }
 }

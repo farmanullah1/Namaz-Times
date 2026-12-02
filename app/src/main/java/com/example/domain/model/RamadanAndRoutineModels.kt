@@ -4,12 +4,34 @@ import androidx.compose.runtime.Immutable
 import java.time.Duration
 import java.time.Instant
 
+enum class RoutineReminderAnchor(
+    val key: String,
+    val label: String,
+    val prayer: PrayerName,
+    val isBefore: Boolean
+) {
+    NONE("none", "No alarm", PrayerName.FAJR, false),
+    BEFORE_FAJR("before_fajr", "Before Fajr", PrayerName.FAJR, true),
+    AFTER_FAJR("after_fajr", "After Fajr", PrayerName.FAJR, false),
+    AFTER_DHUHR("after_dhuhr", "After Dhuhr", PrayerName.DHUHR, false),
+    AFTER_ASR("after_asr", "After Asr", PrayerName.ASR, false),
+    AFTER_MAGHRIB("after_maghrib", "After Maghrib", PrayerName.MAGHRIB, false),
+    AFTER_ISHA("after_isha", "After Isha", PrayerName.ISHA, false);
+
+    companion object {
+        fun fromKey(key: String?): RoutineReminderAnchor =
+            entries.firstOrNull { it.key == key || it.name == key } ?: NONE
+    }
+}
+
 @Immutable
 data class DevotionalRoutine(
     val id: String,
     val title: String,
     val windowLabel: String = "Anytime",
-    val steps: List<String> = emptyList()
+    val steps: List<String> = emptyList(),
+    val reminderAnchor: RoutineReminderAnchor = RoutineReminderAnchor.NONE,
+    val reminderOffsetMinutes: Int = 15
 )
 
 object DevotionalRoutineTemplates {

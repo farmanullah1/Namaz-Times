@@ -1,4 +1,4 @@
-# Namaz Times — Implementation Changelog (Phases 0–10)
+# Namaz Times — Implementation Changelog (Phases 0–11)
 
 ## Phase 0 — Repository Audit & Baseline
 - Verified debug build and full JVM + Robolectric baseline test suite (`136` tests) and initial Firestore rules emulator tests (`4/4`).
@@ -51,3 +51,9 @@
 - Added optional Zakat currency code persistence/formatting (`AppSettings.zakatCurrencyCode`, preset chips & field in `ZakatFormCards.kt`, formatted amounts & `"Use latest snapshot standard"` shortcut in `ZakatSnapshotSection.kt`).
 - Expanded synchronized EN/AR/UR string resources to `122` matching keys (`values`, `values-ar`, `values-ur`) and wired `stringResource` headers/labels across 13+ screen and card files (`Qibla`, `Quran`, `More`, `History`, `Mosques`, `Zakat`, `Calculation/Hijri`, `Location/About`, `Notifications`, `Reliability`, `Appearance`, `Backup`, `Privacy`).
 - Removed unused `androidx-core` alias from `gradle/libs.versions.toml` and added `Phase10LocalizationPolishTest.kt`.
+
+## Phase 11 — Timetable Diff Preview, Devotional Routine Reminders & Dialog Localization
+- Added `MosqueScheduleDiffCalculator` (`prayer/MosqueScheduleDiff.kt`) and `MosqueDiffPreviewCard` (`ui/screens/MosqueDiffPreviewCard.kt`) to compute and display transparent slot-by-slot `added`, `changed`, and `cleared` (`Not entered`) diffs inside both `MosqueCsvImportDialog` and unsaved timetable drafts in `MosqueEditorScreen`.
+- Added optional prayer-window alarm anchors (`RoutineReminderAnchor` + `reminderOffsetMinutes`) to `DevotionalRoutine`, backward-compatible serialization in `SettingsJsonCodec`/`SettingsJsonParser`, and scheduled local delivery via `RoutineReminderOccurrenceBuilder`, `ScheduleRebuildCoordinator`, `PrayerNotificationFactory` (`DEVOTIONAL_ROUTINE` respecting redaction and deep-linking to `DetailRoutes.ROUTINES`), and `PrayerNotificationDispatcher`.
+- Updated `DevotionalRoutinesScreen` with routine alarm badges, 48dp bell icon triggers, and create/edit reminder window pickers, backed by alarm rebuilds in `AppPreferencesCoordinator`.
+- Expanded synchronized EN/AR/UR string resources to `144` matching keys covering diff preview and devotional routine dialogs, verified with `Phase11DiffAndRoutineRemindersTest.kt`.

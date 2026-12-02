@@ -33,7 +33,9 @@ class PrayerNotificationFactory(private val context: Context) {
         iqamahLabel: String?,
         offsetMinutes: Int,
         inexact: Boolean,
-        redactDetails: Boolean = false
+        redactDetails: Boolean = false,
+        routineTitle: String? = null,
+        routineAnchorLabel: String? = null
     ): ReminderCopy {
         if (redactDetails) {
             val precision = if (inexact) {
@@ -62,6 +64,7 @@ class PrayerNotificationFactory(private val context: Context) {
             PrayerEventType.IFTAR -> "Iftar Time — Maghrib"
             PrayerEventType.ADHKAR_MORNING -> "Morning Adhkar"
             PrayerEventType.ADHKAR_EVENING -> "Evening Adhkar"
+            PrayerEventType.DEVOTIONAL_ROUTINE -> routineTitle?.takeIf { it.isNotBlank() } ?: "Devotional Routine"
         }
         val place = mosqueName ?: "Calculated times"
         val body = when (eventType) {
@@ -80,6 +83,11 @@ class PrayerNotificationFactory(private val context: Context) {
             PrayerEventType.IFTAR -> "Maghrib has entered · $timeLabel · $place"
             PrayerEventType.ADHKAR_MORNING -> "Morning remembrance ($offsetMinutes min after Fajr) · $timeLabel"
             PrayerEventType.ADHKAR_EVENING -> "Evening remembrance ($offsetMinutes min after Asr) · $timeLabel"
+            PrayerEventType.DEVOTIONAL_ROUTINE -> if (!routineAnchorLabel.isNullOrBlank()) {
+                "$routineAnchorLabel ($offsetMinutes min) · $timeLabel"
+            } else {
+                "Devotional routine window · $timeLabel"
+            }
         }
         val precision = if (inexact) "\nAndroid may delay this reminder because exact alarm access is unavailable." else ""
         val footerArabic = when (eventType) {
@@ -88,6 +96,7 @@ class PrayerNotificationFactory(private val context: Context) {
             PrayerEventType.IFTAR -> "الإفطار"
             PrayerEventType.ADHKAR_MORNING -> "أذكار الصباح"
             PrayerEventType.ADHKAR_EVENING -> "أذكار المساء"
+            PrayerEventType.DEVOTIONAL_ROUTINE -> "الورد اليومي"
             else -> arabic
         }
         return ReminderCopy(
@@ -113,6 +122,7 @@ class PrayerNotificationFactory(private val context: Context) {
         val notificationId = PrayerAlarmScheduler.stableRequestCode("notification|$occurrenceId")
         val destination = when (eventType) {
             PrayerEventType.ADHKAR_MORNING, PrayerEventType.ADHKAR_EVENING -> MainActivity.DESTINATION_ADHKAR
+            PrayerEventType.DEVOTIONAL_ROUTINE -> MainActivity.DESTINATION_ROUTINES
             else -> MainActivity.DESTINATION_TODAY
         }
         val contentIntent = PendingIntent.getActivity(
@@ -134,6 +144,7 @@ class PrayerNotificationFactory(private val context: Context) {
                 PrayerEventType.IFTAR -> "الإفطار"
                 PrayerEventType.ADHKAR_MORNING -> "أذكار الصباح"
                 PrayerEventType.ADHKAR_EVENING -> "أذكار المساء"
+                PrayerEventType.DEVOTIONAL_ROUTINE -> "الورد اليومي"
                 else -> prayer.arabicTitle
             }
         }
@@ -169,7 +180,8 @@ class PrayerNotificationFactory(private val context: Context) {
         val showPrayerActions = eventType != PrayerEventType.ADHKAR_MORNING &&
             eventType != PrayerEventType.ADHKAR_EVENING &&
             eventType != PrayerEventType.SUHOOR &&
-            eventType != PrayerEventType.IFTAR
+            eventType != PrayerEventType.IFTAR &&
+            eventType != PrayerEventType.DEVOTIONAL_ROUTINE
         if (showPrayerActions) {
             val cleanSnooze = snoozeMinutes.coerceIn(1, 60)
             builder.addAction(
@@ -203,6 +215,12 @@ class PrayerNotificationFactory(private val context: Context) {
             builder.addAction(
                 0,
                 "Open Adhkar",
+                contentIntent
+            )
+        } else if (!redactDetails && eventType == PrayerEventType.DEVOTIONAL_ROUTINE) {
+            builder.addAction(
+                0,
+                "Open Routines",
                 contentIntent
             )
         }

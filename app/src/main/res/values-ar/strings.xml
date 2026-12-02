@@ -122,4 +122,26 @@
     <string name="privacy_delete_local_btn">حذف جميع البيانات المحلية على هذا الجهاز</string>
     <string name="privacy_unlock_btn">فتح قفل مواقيت الصلاة</string>
     <string name="mosque_action_clone">نسخ</string>
+    <string name="not_entered_label">غير مدخل</string>
+    <string name="adhan_label">الأذان</string>
+    <string name="iqamah_label">الإقامة</string>
+    <string name="diff_summary_header">معاينة تغييرات الجدول</string>
+    <string name="diff_no_changes">يطابق الأوقات المحفوظة حالياً (لا توجد تغييرات).</string>
+    <string name="diff_status_added">مضاف</string>
+    <string name="diff_status_changed">متغير</string>
+    <string name="diff_status_cleared">مُزال</string>
+    <string name="diff_more_changes">تغييرات أخرى</string>
+    <string name="routines_new_btn">وِرد جديد</string>
+    <string name="routines_starter_btn">الحزمة التمهيدية</string>
+    <string name="routines_empty_msg">لم يتم إنشاء أي أوراد بعد. أنشئ قائمتك أو أضف الحزمة التمهيدية.</string>
+    <string name="routines_empty_action">إضافة الأوراد التمهيدية</string>
+    <string name="routines_info_banner">تُعاد الأوراد يومياً حسب توقيتك المحلي مع حفظ تعاريفها في النسخ الاحتياطي المحلي والمشفّر.</string>
+    <string name="routines_create_title">إنشاء وِرد</string>
+    <string name="routines_title_label">عنوان الوِرد</string>
+    <string name="routines_steps_label">خطوات القائمة (سطر لكل خطوة)</string>
+    <string name="routines_reminder_section">تنبيه اختياري مرتبط بوقت الصلاة</string>
+    <string name="routines_reminder_dialog_title">نافذة تنبيه الوِرد</string>
+    <string name="routines_master_reminders_off_hint">التنبيهات العامة متوقفة حالياً في الإشعارات والأذان؛ فعّلها لتشغيل هذا المنبّه.</string>
+    <string name="action_save">حفظ</string>
+    <string name="action_cancel">إلغاء</string>
 </resources>

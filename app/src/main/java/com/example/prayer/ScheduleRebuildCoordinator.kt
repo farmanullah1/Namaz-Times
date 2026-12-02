@@ -174,6 +174,17 @@ class ScheduleRebuildCoordinator(
                     output = desiredOccurrences
                 )
             }
+
+            if (settings.devotionalRoutines.isNotEmpty()) {
+                RoutineReminderOccurrenceBuilder.appendForDay(
+                    build = build,
+                    routines = settings.devotionalRoutines,
+                    mosque = mosque,
+                    place = place,
+                    now = now,
+                    output = desiredOccurrences
+                )
+            }
         }
 
         // Occurrences are a derived cache; history and logs are separate and unaffected.

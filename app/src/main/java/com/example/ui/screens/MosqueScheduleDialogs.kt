@@ -33,12 +33,14 @@ import com.example.core.design.GlassOutlinedTextField
 import com.example.core.design.JetBrainsMonoFamily
 import com.example.core.design.LocalAppColors
 import com.example.core.design.SecondaryButton
+import com.example.domain.model.ManualOverride
 import com.example.domain.model.MosqueSchedule
 import com.example.domain.model.PrayerName
 import com.example.domain.model.ScheduleEntry
 import com.example.domain.model.ScheduleKind
 import com.example.prayer.CsvImportPreview
 import com.example.prayer.MosqueCsvParser
+import com.example.prayer.MosqueScheduleDiffCalculator
 import java.util.UUID
 
 @Composable
@@ -98,7 +100,9 @@ internal fun MosqueCsvImportDialog(
     mosqueId: String,
     targetSchedule: MosqueSchedule?,
     onDismiss: () -> Unit,
-    onImport: (CsvImportPreview) -> Unit
+    onImport: (CsvImportPreview) -> Unit,
+    existingEntries: List<ScheduleEntry> = emptyList(),
+    existingOverrides: List<ManualOverride> = emptyList()
 ) {
     val c = LocalAppColors.current
     val context = LocalContext.current
@@ -125,6 +129,13 @@ internal fun MosqueCsvImportDialog(
     val preview = remember(rawText, mosqueId, scheduleId) {
         if (rawText.isBlank()) null
         else MosqueCsvParser.parse(rawText = rawText, mosqueId = mosqueId, scheduleId = scheduleId)
+    }
+    val diffReport = remember(preview, existingEntries, existingOverrides) {
+        if (preview == null || preview.isEmpty) null
+        else MosqueScheduleDiffCalculator.combine(
+            entryReport = MosqueScheduleDiffCalculator.diffScheduleEntries(existingEntries, preview.entries),
+            overrideReport = MosqueScheduleDiffCalculator.diffOverrides(existingOverrides, preview.overrides)
+        )
     }
 
     GlassAlertDialog(
@@ -222,6 +233,12 @@ internal fun MosqueCsvImportDialog(
                                 )
                             }
                         }
+                    }
+                    if (diffReport != null) {
+                        MosqueDiffPreviewCard(
+                            report = diffReport,
+                            modifier = Modifier.testTag("csv_diff_preview")
+                        )
                     }
                 }
             }

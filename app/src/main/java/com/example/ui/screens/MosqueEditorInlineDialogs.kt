@@ -71,9 +71,13 @@ internal fun MosqueEditorDialogsHost(
     if (showCsvImportDialog && savedId != null) {
         val selectedSchedule = schedules.firstOrNull { it.id == selectedScheduleId }
             ?: schedules.firstOrNull { it.kind == ScheduleKind.FIXED }
+        val existingEntries = selectedSchedule?.let { state.snapshot.entriesFor(it.id) }.orEmpty()
+        val existingOverrides = state.snapshot.overrides.filter { it.mosqueId == savedId }
         MosqueCsvImportDialog(
             mosqueId = savedId,
             targetSchedule = selectedSchedule,
+            existingEntries = existingEntries,
+            existingOverrides = existingOverrides,
             onDismiss = onDismissCsvImport,
             onImport = { preview ->
                 viewModel.importMosqueCsv(

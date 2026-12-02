@@ -95,6 +95,7 @@ internal class AppRefreshLoader(
                 PrayerEventType.ADHKAR_EVENING -> "Evening Adhkar"
                 PrayerEventType.SUHOOR -> "Suhoor"
                 PrayerEventType.IFTAR -> "Iftar"
+                PrayerEventType.DEVOTIONAL_ROUTINE -> "Routine (${occ.offsetMinutes}m)"
                 null -> occ.eventType
             }
             val timeStr = formatClock(Instant.ofEpochMilli(occ.instantMillis), today.zone, settings.use24HourClock)

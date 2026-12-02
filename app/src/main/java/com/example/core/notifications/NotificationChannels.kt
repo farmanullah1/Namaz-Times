@@ -71,7 +71,7 @@ object NotificationChannels {
 
     fun channelIdFor(eventType: String): String = when (eventType) {
         "IQAMAH", "PRE_IQAMAH" -> PrayerChannel.IQAMAH.id
-        "PRE_ADHAN", "TAHAJJUD", "ADHKAR_MORNING", "ADHKAR_EVENING", "SUHOOR", "IFTAR" -> PrayerChannel.PRE_REMINDER.id
+        "PRE_ADHAN", "TAHAJJUD", "ADHKAR_MORNING", "ADHKAR_EVENING", "SUHOOR", "IFTAR", "DEVOTIONAL_ROUTINE" -> PrayerChannel.PRE_REMINDER.id
         "KHUTBAH", "JUMUAH" -> PrayerChannel.FRIDAY.id
         else -> PrayerChannel.ADHAN.id
     }
