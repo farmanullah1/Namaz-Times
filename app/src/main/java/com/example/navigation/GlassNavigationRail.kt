@@ -75,8 +75,8 @@ fun GlassNavigationRail(
                         }
                         .testTag("nav_${dest.route}"),
                     colors = NavigationRailItemDefaults.colors(
-                        selectedIconColor = c.accent,
-                        selectedTextColor = c.textPrimary,
+                        selectedIconColor = c.accentInk,
+                        selectedTextColor = c.accentInk,
                         indicatorColor = c.accentSoft,
                         unselectedIconColor = c.textSecondary,
                         unselectedTextColor = c.textSecondary

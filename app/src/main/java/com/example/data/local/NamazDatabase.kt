@@ -10,6 +10,7 @@ import com.example.data.local.dao.MosqueDao
 import com.example.data.local.dao.PlaceDao
 import com.example.data.local.dao.PrayerDao
 import com.example.data.local.dao.QuranDao
+import com.example.data.local.dao.TombstoneDao
 import com.example.data.local.dao.ZakatDao
 import com.example.data.local.entity.ManualOverrideEntity
 import com.example.data.local.entity.MosqueProfileEntity
@@ -23,15 +24,14 @@ import com.example.data.local.entity.ReminderPreferenceEntity
 import com.example.data.local.entity.SavedPlaceEntity
 import com.example.data.local.entity.ScheduledAlarmEntity
 import com.example.data.local.entity.ScheduleEntryEntity
+import com.example.data.local.entity.SyncTombstoneEntity
 import com.example.data.local.entity.ZakatSnapshotEntity
 
 /**
  * Local-only Room database. All data stays in app-private storage.
  *
- * Schema note: this is version 1 of the Namaz Times schema. The earlier AI Studio prototype used a
- * separate database file seeded with fabricated mosque timings, which must never be presented as
- * real data, so it is deliberately not migrated. Every future schema change must add an explicit
- * migration here; destructive fallback is never used.
+ * Schema note: every schema change must add an explicit migration here; destructive fallback is
+ * never used and schema JSONs are exported to app/schemas/.
  */
 @Database(
     entities = [
@@ -47,10 +47,11 @@ import com.example.data.local.entity.ZakatSnapshotEntity
         QadaRecordEntity::class,
         QuranSessionEntity::class,
         QuranGoalEntity::class,
-        ZakatSnapshotEntity::class
+        ZakatSnapshotEntity::class,
+        SyncTombstoneEntity::class
     ],
-    version = 3,
-    exportSchema = false
+    version = 4,
+    exportSchema = true
 )
 abstract class NamazDatabase : RoomDatabase() {
     abstract fun placeDao(): PlaceDao
@@ -58,6 +59,7 @@ abstract class NamazDatabase : RoomDatabase() {
     abstract fun prayerDao(): PrayerDao
     abstract fun quranDao(): QuranDao
     abstract fun zakatDao(): ZakatDao
+    abstract fun tombstoneDao(): TombstoneDao
 
     companion object {
         @Volatile
@@ -103,12 +105,47 @@ abstract class NamazDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE `manual_overrides` ADD COLUMN `updatedAt` INTEGER NOT NULL DEFAULT 0"
+                )
+                db.execSQL(
+                    "ALTER TABLE `reminder_preferences` ADD COLUMN `updatedAt` INTEGER NOT NULL DEFAULT 0"
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `sync_tombstones` (
+                        `id` TEXT NOT NULL,
+                        `entityType` TEXT NOT NULL,
+                        `docId` TEXT NOT NULL,
+                        `deletedAtMillis` INTEGER NOT NULL,
+                        `syncedAtMillis` INTEGER,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS `index_sync_tombstones_entityType_docId` " +
+                        "ON `sync_tombstones` (`entityType`, `docId`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_sync_tombstones_deletedAtMillis` " +
+                        "ON `sync_tombstones` (`deletedAtMillis`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_sync_tombstones_syncedAtMillis` " +
+                        "ON `sync_tombstones` (`syncedAtMillis`)"
+                )
+            }
+        }
+
         fun get(context: Context): NamazDatabase = INSTANCE ?: synchronized(this) {
             INSTANCE ?: Room.databaseBuilder(
                 context.applicationContext,
                 NamazDatabase::class.java,
                 "namaz_times.db"
-            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { INSTANCE = it }
+            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build().also { INSTANCE = it }
         }
     }
 }

@@ -343,6 +343,7 @@ internal fun MonthlyTimetableDialog(
     onShare: () -> Unit,
     onExportCsv: (() -> Unit)? = null,
     onExportIcs: ((IcsCalendarScope) -> Unit)? = null,
+    onExportPdf: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val c = LocalAppColors.current
@@ -383,8 +384,17 @@ internal fun MonthlyTimetableDialog(
                     style = MaterialTheme.typography.labelSmall,
                     color = c.textSecondary
                 )
-                if (onExportCsv != null || onExportIcs != null) {
+                if (onExportCsv != null || onExportIcs != null || onExportPdf != null) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (onExportPdf != null) {
+                            SecondaryGlassButton(
+                                text = "Export 30-day PDF",
+                                onClick = onExportPdf,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("monthly_export_pdf_button")
+                            )
+                        }
                         if (onExportCsv != null) {
                             SecondaryGlassButton(
                                 text = "Export 30-day CSV",

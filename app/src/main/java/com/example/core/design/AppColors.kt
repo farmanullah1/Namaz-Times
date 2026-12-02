@@ -13,7 +13,9 @@ enum class AccentPreset(
     val lightAccent: Color,
     val lightOnAccent: Color,
     val darkAccent: Color,
-    val darkOnAccent: Color
+    val darkOnAccent: Color,
+    val lightAccentInk: Color = lightAccent,
+    val darkAccentInk: Color = darkAccent
 ) {
     GOLD(
         key = "gold",
@@ -21,15 +23,19 @@ enum class AccentPreset(
         lightAccent = Color(0xFFF5B700),
         lightOnAccent = Color(0xFF1C1500),
         darkAccent = Color(0xFFFFCB2E),
-        darkOnAccent = Color(0xFF1C1500)
+        darkOnAccent = Color(0xFF1C1500),
+        lightAccentInk = Color(0xFF7D5700),
+        darkAccentInk = Color(0xFFFFD55A)
     ),
     EMERALD(
         key = "emerald",
         label = "Mosque Emerald",
-        lightAccent = Color(0xFF0D9464),
+        lightAccent = Color(0xFF0A7D53),
         lightOnAccent = Color(0xFFFFFFFF),
         darkAccent = Color(0xFF34D399),
-        darkOnAccent = Color(0xFF032317)
+        darkOnAccent = Color(0xFF032317),
+        lightAccentInk = Color(0xFF086945),
+        darkAccentInk = Color(0xFF5EEAD4)
     ),
     SAPPHIRE(
         key = "sapphire",
@@ -37,7 +43,9 @@ enum class AccentPreset(
         lightAccent = Color(0xFF2563EB),
         lightOnAccent = Color(0xFFFFFFFF),
         darkAccent = Color(0xFF60A5FA),
-        darkOnAccent = Color(0xFF091B3A)
+        darkOnAccent = Color(0xFF091B3A),
+        lightAccentInk = Color(0xFF1D4ED8),
+        darkAccentInk = Color(0xFF93C5FD)
     );
 
     companion object {
@@ -51,11 +59,12 @@ enum class GlassDepthPreset(
     val label: String,
     val subtitle: String,
     val surfaceOpacityBoost: Float,
-    val rimBoost: Float
+    val rimBoost: Float,
+    val sheenAlpha: Float = 0.14f
 ) {
-    SOFT("soft", "Soft Mist", "Lighter translucent frost", -0.10f, 0.75f),
-    BALANCED("balanced", "Balanced Frost", "Crisp frosted legibility", 0.0f, 1.0f),
-    CRYSTAL("crystal", "Deep Crystal", "Rich frosted card rims", 0.09f, 1.38f);
+    SOFT("soft", "Soft Mist", "Lighter translucent frost", -0.10f, 0.78f, 0.08f),
+    BALANCED("balanced", "Balanced Frost", "Crisp frosted legibility", 0.0f, 1.0f, 0.14f),
+    CRYSTAL("crystal", "Deep Crystal", "Rich frosted card rims", 0.09f, 1.38f, 0.22f);
 
     companion object {
         fun fromPref(value: String?): GlassDepthPreset =
@@ -79,7 +88,9 @@ data class AppColors(
     val textSecondary: Color,
     val success: Color,
     val warning: Color,
-    val error: Color
+    val error: Color,
+    val glassHighlight: Color = if (isDark) Color(0x45FFFFFF) else Color(0xE0FFFFFF),
+    val accentInk: Color = accent
 )
 
 val LightAppColors = AppColors(
@@ -87,8 +98,8 @@ val LightAppColors = AppColors(
     background = Color(0xFFF7F5EF),
     glowA = Color(0x8CFFE9A8),
     glowB = Color(0xB3FFF6DA),
-    glassSurface = Color(0xB3FFFFFF),
-    glassSurfaceStrong = Color(0xEBFFFFFF),
+    glassSurface = Color(0xB8FFFFFF),
+    glassSurfaceStrong = Color(0xEEFFFFFF),
     glassBorder = Color(0x3017140A),
     accent = Color(0xFFF5B700),
     accentSoft = Color(0x2EF5B700),
@@ -97,7 +108,9 @@ val LightAppColors = AppColors(
     textSecondary = Color(0xFF56503C),
     success = Color(0xFF1F8A4C),
     warning = Color(0xFFB56A00),
-    error = Color(0xFFC93A2E)
+    error = Color(0xFFC93A2E),
+    glassHighlight = Color(0xF0FFFFFF),
+    accentInk = Color(0xFF8C6200)
 )
 
 val DarkAppColors = AppColors(
@@ -115,7 +128,9 @@ val DarkAppColors = AppColors(
     textSecondary = Color(0xFFD0CAB5),
     success = Color(0xFF4CC983),
     warning = Color(0xFFFFB347),
-    error = Color(0xFFFF6B5E)
+    error = Color(0xFFFF6B5E),
+    glassHighlight = Color(0x52FFFFFF),
+    accentInk = Color(0xFFFFD55A)
 )
 
 val AmoledAppColors = AppColors(
@@ -133,7 +148,9 @@ val AmoledAppColors = AppColors(
     textSecondary = Color(0xFFD2CDBA),
     success = Color(0xFF4CC983),
     warning = Color(0xFFFFB347),
-    error = Color(0xFFFF6B5E)
+    error = Color(0xFFFF6B5E),
+    glassHighlight = Color(0x3DFFFFFF),
+    accentInk = Color(0xFFFFD55A)
 )
 
 fun resolveSkyPhaseGlows(phase: com.example.domain.model.SolarSkyPhase, isDark: Boolean): Pair<Color, Color> =
@@ -171,6 +188,13 @@ fun resolveAppColors(
     }
     val resolvedAccent = dynamicAccent?.first ?: if (isDark) accentPreset.darkAccent else accentPreset.lightAccent
     val resolvedOnAccent = dynamicAccent?.second ?: if (isDark) accentPreset.darkOnAccent else accentPreset.lightOnAccent
+    val resolvedAccentInk = if (dynamicAccent != null) {
+        dynamicAccent.first
+    } else if (isDark) {
+        accentPreset.darkAccentInk
+    } else {
+        accentPreset.lightAccentInk
+    }
     val glowAlphaMult = if (isAmoled || highContrast) 0f else 1f
     val withContrast = if (!highContrast) {
         base
@@ -181,6 +205,7 @@ fun resolveAppColors(
             glassSurface = if (isAmoled) Color(0xFF14141A) else Color(0xFA1B1B22),
             glassSurfaceStrong = if (isAmoled) Color(0xFF1D1D26) else Color(0xFF262630),
             glassBorder = Color(0x66FFFFFF),
+            glassHighlight = Color(0x66FFFFFF),
             textPrimary = Color(0xFFFFFFFF),
             textSecondary = Color(0xFFE3DEC9)
         )
@@ -192,6 +217,7 @@ fun resolveAppColors(
             glassSurface = Color(0xFAFFFFFF),
             glassSurfaceStrong = Color(0xFFFFFFFF),
             glassBorder = Color(0x6B17140A),
+            glassHighlight = Color(0xFFFFFFFF),
             textPrimary = Color(0xFF0A0803),
             textSecondary = Color(0xFF2F2A1C)
         )
@@ -206,6 +232,7 @@ fun resolveAppColors(
             glassSurface = if (isAmoled) Color(0xFF120E09) else Color(0xB31F1810),
             glassSurfaceStrong = if (isAmoled) Color(0xFF1C160E) else Color(0xE8281E14),
             glassBorder = Color(0x45FFD39B),
+            glassHighlight = Color(0x40FFD39B),
             textPrimary = Color(0xFFFFEBD0),
             textSecondary = Color(0xFFD6B995)
         )
@@ -214,6 +241,7 @@ fun resolveAppColors(
             background = Color(0xFFF6EFE0),
             glassSurface = Color(0xC7FFF7E6),
             glassSurfaceStrong = Color(0xF2FFFDF7),
+            glassHighlight = Color(0xEAFFFDF8),
             textPrimary = Color(0xFF221808),
             textSecondary = Color(0xFF634E31)
         )
@@ -230,6 +258,9 @@ fun resolveAppColors(
             ),
             glassBorder = withWarmNight.glassBorder.copy(
                 alpha = (withWarmNight.glassBorder.alpha * glassDepth.rimBoost).coerceIn(0.10f, 0.65f)
+            ),
+            glassHighlight = withWarmNight.glassHighlight.copy(
+                alpha = (withWarmNight.glassHighlight.alpha * glassDepth.rimBoost).coerceIn(0.16f, 0.96f)
             )
         )
     }
@@ -246,7 +277,8 @@ fun resolveAppColors(
         glowB = updatedGlowB,
         accent = resolvedAccent,
         accentSoft = accentTintSoft,
-        onAccent = resolvedOnAccent
+        onAccent = resolvedOnAccent,
+        accentInk = resolvedAccentInk
     )
 }
 
@@ -272,6 +304,8 @@ fun animateAppColors(target: AppColors, durationMillis: Int): AppColors {
         textSecondary = c(target.textSecondary),
         success = c(target.success),
         warning = c(target.warning),
-        error = c(target.error)
+        error = c(target.error),
+        glassHighlight = c(target.glassHighlight),
+        accentInk = c(target.accentInk)
     )
 }

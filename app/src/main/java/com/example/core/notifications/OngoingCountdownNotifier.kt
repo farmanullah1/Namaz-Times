@@ -33,7 +33,7 @@ class OngoingCountdownNotifier(private val context: Context) {
         }
         NotificationChannels.ensureChannels(context)
         val next = today.next
-        val copy = buildCopy(today, settings.use24HourClock) ?: run {
+        val copy = buildCopy(today, settings.use24HourClock, settings.redactNotificationDetails) ?: run {
             manager.cancel(NOTIFICATION_ID)
             return
         }
@@ -62,7 +62,10 @@ class OngoingCountdownNotifier(private val context: Context) {
             .setSilent(true)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
             .setPriority(NotificationCompat.PRIORITY_LOW)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setVisibility(
+                if (settings.redactNotificationDetails) NotificationCompat.VISIBILITY_PRIVATE
+                else NotificationCompat.VISIBILITY_PUBLIC
+            )
             .setContentIntent(contentIntent)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
@@ -79,9 +82,20 @@ class OngoingCountdownNotifier(private val context: Context) {
     companion object {
         const val NOTIFICATION_ID = 4107
 
-        fun buildCopy(today: TodayContext, use24Hour: Boolean): OngoingCountdownCopy? {
+        fun buildCopy(
+            today: TodayContext,
+            use24Hour: Boolean,
+            redactDetails: Boolean = false
+        ): OngoingCountdownCopy? {
             val next = today.next ?: return null
             val adhan = formatClock(next.instant, today.zone, use24Hour)
+            if (redactDetails) {
+                return OngoingCountdownCopy(
+                    title = "Namaz Times",
+                    body = "Next reminder · $adhan",
+                    subText = "Private mode"
+                )
+            }
             val iqamah = next.iqamah?.let { formatClock(it, today.zone, use24Hour) }
             val iqamahText = iqamah?.let { "Iqamah $it" } ?: "Iqamah not entered"
             val tomorrowPrefix = if (next.isTomorrow) "Tomorrow · " else ""

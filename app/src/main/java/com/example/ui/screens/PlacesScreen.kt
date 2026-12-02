@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -15,8 +14,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -27,9 +26,7 @@ import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -37,28 +34,22 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.core.design.AppLayout
 import com.example.core.design.EmptyState
 import com.example.core.design.ErrorBanner
 import com.example.core.design.FrostedCard
-import com.example.core.design.GlassAlertDialog
 import com.example.core.design.GlassOutlinedTextField
 import com.example.core.design.GlassSegmentedTabs
 import com.example.core.design.GlassTabItem
 import com.example.core.design.InfoBanner
-import com.example.core.design.LabeledValue
 import com.example.core.design.LocalAppColors
-import com.example.core.design.Pill
 import com.example.core.design.PrimaryGlassButton
 import com.example.core.design.SecondaryButton
 import com.example.core.design.SecondaryGlassButton
 import com.example.core.design.SectionTitle
-import com.example.core.design.SettingSwitchRow
 import com.example.core.design.TabHeader
 import com.example.domain.model.LocationMode
 import com.example.domain.model.MosqueProfile
@@ -133,6 +124,38 @@ fun PlacesScreen(
     val topStatus = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val isCompact = widthSizeClass == WindowWidthSizeClass.Compact
 
+    fun requestAutomaticSwitching() {
+        if (!state.locationPermissionGranted) {
+            permissions.requestForegroundLocation()
+        } else if (!state.backgroundLocationGranted) {
+            showBackgroundExplanation = true
+        } else {
+            viewModel.enableAutomaticSwitching()
+        }
+    }
+
+    fun exportMosque(mosque: MosqueProfile) {
+        scope.launch {
+            val json = viewModel.exportMosqueJson(mosque.id)
+            if (json == null) {
+                importFeedback = "That mosque could not be exported."
+            } else {
+                val intent = Intent(Intent.ACTION_SEND)
+                    .setType("text/plain")
+                    .putExtra(Intent.EXTRA_SUBJECT, "${mosque.name} timetable")
+                    .putExtra(Intent.EXTRA_TEXT, json)
+                runCatching {
+                    context.startActivity(Intent.createChooser(intent, "Export mosque profile"))
+                }.onFailure { err ->
+                    viewModel.reportError(
+                        area = "Export",
+                        message = err.message ?: "No app available to export this mosque profile."
+                    )
+                }
+            }
+        }
+    }
+
     val headerBlock: @Composable () -> Unit = {
         Column(verticalArrangement = Arrangement.spacedBy(AppLayout.CardGap)) {
             TabHeader(
@@ -179,63 +202,6 @@ fun PlacesScreen(
         }
     }
 
-    val activeSelectionCard: @Composable () -> Unit = {
-        FrostedCard {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        "Active selection",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = c.textPrimary
-                    )
-                    Spacer(Modifier.weight(1f))
-                    Pill(modeLabel(state.settings))
-                }
-                LabeledValue("Mosque", state.today?.mosque?.name ?: "Calculated times")
-                LabeledValue("Place", state.today?.place?.displayName ?: "No saved place matched")
-                if (state.settings.lastSelectionReason.isNotBlank()) {
-                    LabeledValue("Reason", state.settings.lastSelectionReason)
-                }
-                state.settings.lastDecision?.let { decision ->
-                    LabeledValue(
-                        "Last location decision",
-                        "${decision.reason} · ${decision.confidence.lowercase()} confidence"
-                    )
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SecondaryButton("Manual", onClick = { viewModel.setConvenienceMode(LocationMode.MANUAL) }, modifier = Modifier.weight(1f))
-                    SecondaryButton("Temporary", onClick = { showTemporaryDialog = true }, modifier = Modifier.weight(1f))
-                }
-                SecondaryButton(
-                    "Use automatic switching",
-                    onClick = {
-                        if (!state.locationPermissionGranted) {
-                            permissions.requestForegroundLocation()
-                        } else if (!state.backgroundLocationGranted) {
-                            showBackgroundExplanation = true
-                        } else {
-                            viewModel.enableAutomaticSwitching()
-                        }
-                    }
-                )
-                SecondaryButton("Refresh current location", onClick = { viewModel.refreshLocation() })
-                Text(
-                    if (!state.locationPermissionGranted) {
-                        "Location permission is not granted. Manual selection and saved places still work."
-                    } else if (!state.locationServicesEnabled) {
-                        "Location services are turned off on this device."
-                    } else {
-                        "GPS accuracy ${state.settings.lastLocation?.accuracyMeters?.toInt() ?: 0} m · " +
-                            "threshold ${state.settings.accuracyThresholdMeters.toInt()} m"
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = c.textSecondary
-                )
-            }
-        }
-    }
-
     val placeActionsBlock: @Composable () -> Unit = {
         Column(verticalArrangement = Arrangement.spacedBy(AppLayout.CardGap)) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -254,47 +220,6 @@ fun PlacesScreen(
                 "Use calculated times for current location",
                 onClick = { viewModel.useCalculatedForCurrentLocation() }
             )
-        }
-    }
-
-    val automaticSwitchingCard: @Composable () -> Unit = {
-        FrostedCard {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Automatic switching", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = c.textPrimary)
-                SettingSwitchRow(
-                    title = "Enable automatic place switching",
-                    subtitle = "Uses saved geofence boundaries and requires background location. Never runs a continuous GPS service.",
-                    checked = state.settings.automaticLocationEnabled,
-                    onCheckedChange = { enabled ->
-                        if (enabled) {
-                            if (!state.locationPermissionGranted) {
-                                permissions.requestForegroundLocation()
-                            } else if (!state.backgroundLocationGranted) {
-                                showBackgroundExplanation = true
-                            } else {
-                                viewModel.enableAutomaticSwitching()
-                            }
-                        } else {
-                            viewModel.setConvenienceMode(LocationMode.MANUAL)
-                        }
-                    }
-                )
-                Text(
-                    when {
-                        state.backgroundLocationGranted -> "Background location granted. Up to 95 highest-priority boundaries are registered."
-                        state.locationPermissionGranted -> "Foreground location granted. Background access is needed only for automatic switching."
-                        else -> "Location permission not granted. Manual place and mosque selection still work."
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = c.textSecondary
-                )
-                if (state.locationPermissionGranted && !state.backgroundLocationGranted) {
-                    SecondaryButton("Grant background location", onClick = { showBackgroundExplanation = true })
-                }
-                if (state.backgroundLocationGranted) {
-                    SecondaryButton("Re-register boundaries", onClick = { viewModel.syncGeofences() })
-                }
-            }
         }
     }
 
@@ -325,6 +250,79 @@ fun PlacesScreen(
         }
     }
 
+    fun LazyListScope.placeItems() {
+        if (state.snapshot.places.isEmpty()) {
+            item {
+                FrostedCard {
+                    EmptyState(
+                        title = "No saved places",
+                        body = "Add Defence, Clifton, Hala New City, Home or Office. Link any area to a mosque profile with its own timetable.",
+                        actionLabel = "Add your first place",
+                        onAction = { showEditor = true }
+                    )
+                }
+            }
+        } else if (filteredPlaces.isEmpty()) {
+            item {
+                EmptyState(
+                    title = "No matching places",
+                    body = "No saved place or linked mosque matches \"$search\".",
+                    actionLabel = "Clear search",
+                    onAction = { search = "" }
+                )
+            }
+        } else {
+            items(filteredPlaces, key = { it.id }) { place ->
+                PlaceCard(
+                    place = place,
+                    mosqueName = state.snapshot.mosque(place.mosqueProfileId)?.name,
+                    onEdit = { editorTarget = place; showEditor = true },
+                    onDelete = { deletePlaceTarget = place },
+                    onSelect = { viewModel.selectManual(place.mosqueProfileId, place.id) },
+                    onToggle = { enabled -> viewModel.savePlace(place.copy(isEnabled = enabled)) },
+                    onEditMosque = { place.mosqueProfileId?.let(onOpenMosqueEditor) }
+                )
+            }
+        }
+    }
+
+    fun LazyListScope.mosqueItems() {
+        if (state.snapshot.mosques.isEmpty()) {
+            item {
+                FrostedCard {
+                    EmptyState(
+                        title = "No mosques yet",
+                        body = "Add Defence Mosque, Clifton Mosque or your local masjid, then enter its Adhan and Iqamah timetable.",
+                        actionLabel = "Add mosque",
+                        onAction = { onOpenMosqueEditor(null) }
+                    )
+                }
+            }
+        } else if (filteredMosques.isEmpty()) {
+            item {
+                EmptyState(
+                    title = "No matching mosques",
+                    body = "No profile name, address or note matches \"$search\".",
+                    actionLabel = "Clear search",
+                    onAction = { search = "" }
+                )
+            }
+        } else {
+            items(filteredMosques, key = { it.id }) { mosque ->
+                PlacesMosqueProfileCard(
+                    mosque = mosque,
+                    schedules = state.snapshot.schedulesFor(mosque.id),
+                    linkedPlaceCount = state.snapshot.places.count { it.mosqueProfileId == mosque.id },
+                    onOpenTimetable = { onOpenMosqueEditor(mosque.id) },
+                    onUseMosque = { viewModel.selectManual(mosque.id, null) },
+                    onExportMosque = { exportMosque(mosque) },
+                    onDeleteMosque = { deleteMosqueTarget = mosque },
+                    onToggleEnabled = { enabled -> viewModel.saveMosque(mosque.copy(isEnabled = enabled)) }
+                )
+            }
+        }
+    }
+
     if (isCompact) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
@@ -338,43 +336,30 @@ fun PlacesScreen(
         ) {
             item { headerBlock() }
             if (segment == PlacesSegment.PLACES) {
-                item { activeSelectionCard() }
+                item {
+                    PlacesActiveSelectionCard(
+                        state = state,
+                        onSelectManualMode = { viewModel.setConvenienceMode(LocationMode.MANUAL) },
+                        onOpenTemporaryDialog = { showTemporaryDialog = true },
+                        onUseAutomaticSwitching = ::requestAutomaticSwitching,
+                        onRefreshLocation = { viewModel.refreshLocation() },
+                        onExtendTemporary = { hours -> viewModel.extendTemporarySelection(hours) },
+                        onClearTemporary = { viewModel.clearTemporarySelection() }
+                    )
+                }
                 item { placeActionsBlock() }
                 item { SectionTitle("Saved places") }
-                if (state.snapshot.places.isEmpty()) {
-                    item {
-                        FrostedCard {
-                            EmptyState(
-                                title = "No saved places",
-                                body = "Add Defence, Clifton, Hala New City, Home or Office. Link any area to a mosque profile with its own timetable.",
-                                actionLabel = "Add your first place",
-                                onAction = { showEditor = true }
-                            )
-                        }
-                    }
-                } else if (filteredPlaces.isEmpty()) {
-                    item {
-                        EmptyState(
-                            title = "No matching places",
-                            body = "No saved place or linked mosque matches \"$search\".",
-                            actionLabel = "Clear search",
-                            onAction = { search = "" }
-                        )
-                    }
-                } else {
-                    items(filteredPlaces, key = { it.id }) { place ->
-                        PlaceCard(
-                            place = place,
-                            mosqueName = state.snapshot.mosque(place.mosqueProfileId)?.name,
-                            onEdit = { editorTarget = place; showEditor = true },
-                            onDelete = { deletePlaceTarget = place },
-                            onSelect = { viewModel.selectManual(place.mosqueProfileId, place.id) },
-                            onToggle = { enabled -> viewModel.savePlace(place.copy(isEnabled = enabled)) },
-                            onEditMosque = { place.mosqueProfileId?.let(onOpenMosqueEditor) }
-                        )
-                    }
+                placeItems()
+                item {
+                    PlacesAutomaticSwitchingCard(
+                        state = state,
+                        onToggleAutomatic = { enabled ->
+                            if (enabled) requestAutomaticSwitching() else viewModel.setConvenienceMode(LocationMode.MANUAL)
+                        },
+                        onRequestBackground = { showBackgroundExplanation = true },
+                        onSyncGeofences = { viewModel.syncGeofences() }
+                    )
                 }
-                item { automaticSwitchingCard() }
                 item {
                     InfoBanner(
                         "When you are outside every saved place, the app shows calculated times instead of guessing a nearby mosque."
@@ -382,80 +367,7 @@ fun PlacesScreen(
                 }
             } else {
                 item { mosqueActionsBlock() }
-                if (state.snapshot.mosques.isEmpty()) {
-                    item {
-                        FrostedCard {
-                            EmptyState(
-                                title = "No mosques yet",
-                                body = "Add Defence Mosque, Clifton Mosque or your local masjid, then enter its Adhan and Iqamah timetable.",
-                                actionLabel = "Add mosque",
-                                onAction = { onOpenMosqueEditor(null) }
-                            )
-                        }
-                    }
-                } else if (filteredMosques.isEmpty()) {
-                    item {
-                        EmptyState(
-                            title = "No matching mosques",
-                            body = "No profile name, address or note matches \"$search\".",
-                            actionLabel = "Clear search",
-                            onAction = { search = "" }
-                        )
-                    }
-                } else {
-                    items(filteredMosques, key = { it.id }) { mosque ->
-                        val schedules = state.snapshot.schedulesFor(mosque.id)
-                        FrostedCard {
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(mosque.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = c.textPrimary)
-                                    Spacer(Modifier.width(8.dp))
-                                    if (!mosque.isEnabled) Pill("Disabled")
-                                    if (mosque.isArchived) Pill("Archived")
-                                    Spacer(Modifier.weight(1f))
-                                    Text("v${mosque.scheduleRevision}", style = MaterialTheme.typography.labelSmall, color = c.textSecondary)
-                                }
-                                if (mosque.addressLabel.isNotBlank()) {
-                                    Text(mosque.addressLabel, style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
-                                }
-                                LabeledValue("Timetables", if (schedules.isEmpty()) "None entered" else schedules.joinToString(", ") { it.kind.title })
-                                LabeledValue("Linked places", "${state.snapshot.places.count { it.mosqueProfileId == mosque.id }}")
-                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    TextButton(onClick = { onOpenMosqueEditor(mosque.id) }) { Text("Timetable", color = c.accent) }
-                                    TextButton(onClick = { viewModel.selectManual(mosque.id, null) }) { Text("Use", color = c.accent) }
-                                    TextButton(onClick = {
-                                        scope.launch {
-                                            val json = viewModel.exportMosqueJson(mosque.id)
-                                            if (json == null) {
-                                                importFeedback = "That mosque could not be exported."
-                                            } else {
-                                                val intent = Intent(Intent.ACTION_SEND)
-                                                    .setType("text/plain")
-                                                    .putExtra(Intent.EXTRA_SUBJECT, "${mosque.name} timetable")
-                                                    .putExtra(Intent.EXTRA_TEXT, json)
-                                                runCatching {
-                                                    context.startActivity(Intent.createChooser(intent, "Export mosque profile"))
-                                                }.onFailure { err ->
-                                                    viewModel.reportError(
-                                                        area = "Export",
-                                                        message = err.message ?: "No app available to export this mosque profile."
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }) { Text("Export", color = c.accent) }
-                                    TextButton(onClick = { deleteMosqueTarget = mosque }) { Text("Delete", color = c.error) }
-                                }
-                                SettingSwitchRow(
-                                    title = "Enabled",
-                                    subtitle = "Disabled mosques stop reminders while keeping saved data.",
-                                    checked = mosque.isEnabled,
-                                    onCheckedChange = { enabled -> viewModel.saveMosque(mosque.copy(isEnabled = enabled)) }
-                                )
-                            }
-                        }
-                    }
-                }
+                mosqueItems()
             }
         }
     } else {
@@ -479,9 +391,24 @@ fun PlacesScreen(
             ) {
                 headerBlock()
                 if (segment == PlacesSegment.PLACES) {
-                    activeSelectionCard()
+                    PlacesActiveSelectionCard(
+                        state = state,
+                        onSelectManualMode = { viewModel.setConvenienceMode(LocationMode.MANUAL) },
+                        onOpenTemporaryDialog = { showTemporaryDialog = true },
+                        onUseAutomaticSwitching = ::requestAutomaticSwitching,
+                        onRefreshLocation = { viewModel.refreshLocation() },
+                        onExtendTemporary = { hours -> viewModel.extendTemporarySelection(hours) },
+                        onClearTemporary = { viewModel.clearTemporarySelection() }
+                    )
                     placeActionsBlock()
-                    automaticSwitchingCard()
+                    PlacesAutomaticSwitchingCard(
+                        state = state,
+                        onToggleAutomatic = { enabled ->
+                            if (enabled) requestAutomaticSwitching() else viewModel.setConvenienceMode(LocationMode.MANUAL)
+                        },
+                        onRequestBackground = { showBackgroundExplanation = true },
+                        onSyncGeofences = { viewModel.syncGeofences() }
+                    )
                     InfoBanner(
                         "When you are outside every saved place, the app shows calculated times instead of guessing a nearby mosque."
                     )
@@ -498,115 +425,10 @@ fun PlacesScreen(
             ) {
                 if (segment == PlacesSegment.PLACES) {
                     item { SectionTitle("Saved places", Modifier.padding(top = 0.dp)) }
-                    if (state.snapshot.places.isEmpty()) {
-                        item {
-                            FrostedCard {
-                                EmptyState(
-                                    title = "No saved places",
-                                    body = "Add Defence, Clifton, Hala New City, Home or Office. Link any area to a mosque profile with its own timetable.",
-                                    actionLabel = "Add your first place",
-                                    onAction = { showEditor = true }
-                                )
-                            }
-                        }
-                    } else if (filteredPlaces.isEmpty()) {
-                        item {
-                            EmptyState(
-                                title = "No matching places",
-                                body = "No saved place or linked mosque matches \"$search\".",
-                                actionLabel = "Clear search",
-                                onAction = { search = "" }
-                            )
-                        }
-                    } else {
-                        items(filteredPlaces, key = { it.id }) { place ->
-                            PlaceCard(
-                                place = place,
-                                mosqueName = state.snapshot.mosque(place.mosqueProfileId)?.name,
-                                onEdit = { editorTarget = place; showEditor = true },
-                                onDelete = { deletePlaceTarget = place },
-                                onSelect = { viewModel.selectManual(place.mosqueProfileId, place.id) },
-                                onToggle = { enabled -> viewModel.savePlace(place.copy(isEnabled = enabled)) },
-                                onEditMosque = { place.mosqueProfileId?.let(onOpenMosqueEditor) }
-                            )
-                        }
-                    }
+                    placeItems()
                 } else {
                     item { SectionTitle("Mosque profiles", Modifier.padding(top = 0.dp)) }
-                    if (state.snapshot.mosques.isEmpty()) {
-                        item {
-                            FrostedCard {
-                                EmptyState(
-                                    title = "No mosques yet",
-                                    body = "Add Defence Mosque, Clifton Mosque or your local masjid, then enter its Adhan and Iqamah timetable.",
-                                    actionLabel = "Add mosque",
-                                    onAction = { onOpenMosqueEditor(null) }
-                                )
-                            }
-                        }
-                    } else if (filteredMosques.isEmpty()) {
-                        item {
-                            EmptyState(
-                                title = "No matching mosques",
-                                body = "No profile name, address or note matches \"$search\".",
-                                actionLabel = "Clear search",
-                                onAction = { search = "" }
-                            )
-                        }
-                    } else {
-                        items(filteredMosques, key = { it.id }) { mosque ->
-                            val schedules = state.snapshot.schedulesFor(mosque.id)
-                            FrostedCard {
-                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text(mosque.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = c.textPrimary)
-                                        Spacer(Modifier.width(8.dp))
-                                        if (!mosque.isEnabled) Pill("Disabled")
-                                        if (mosque.isArchived) Pill("Archived")
-                                        Spacer(Modifier.weight(1f))
-                                        Text("v${mosque.scheduleRevision}", style = MaterialTheme.typography.labelSmall, color = c.textSecondary)
-                                    }
-                                    if (mosque.addressLabel.isNotBlank()) {
-                                        Text(mosque.addressLabel, style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
-                                    }
-                                    LabeledValue("Timetables", if (schedules.isEmpty()) "None entered" else schedules.joinToString(", ") { it.kind.title })
-                                    LabeledValue("Linked places", "${state.snapshot.places.count { it.mosqueProfileId == mosque.id }}")
-                                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        TextButton(onClick = { onOpenMosqueEditor(mosque.id) }) { Text("Timetable", color = c.accent) }
-                                        TextButton(onClick = { viewModel.selectManual(mosque.id, null) }) { Text("Use", color = c.accent) }
-                                        TextButton(onClick = {
-                                            scope.launch {
-                                                val json = viewModel.exportMosqueJson(mosque.id)
-                                                if (json == null) {
-                                                    importFeedback = "That mosque could not be exported."
-                                                } else {
-                                                    val intent = Intent(Intent.ACTION_SEND)
-                                                        .setType("text/plain")
-                                                        .putExtra(Intent.EXTRA_SUBJECT, "${mosque.name} timetable")
-                                                        .putExtra(Intent.EXTRA_TEXT, json)
-                                                    runCatching {
-                                                        context.startActivity(Intent.createChooser(intent, "Export mosque profile"))
-                                                    }.onFailure { err ->
-                                                        viewModel.reportError(
-                                                            area = "Export",
-                                                            message = err.message ?: "No app available to export this mosque profile."
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        }) { Text("Export", color = c.accent) }
-                                        TextButton(onClick = { deleteMosqueTarget = mosque }) { Text("Delete", color = c.error) }
-                                    }
-                                    SettingSwitchRow(
-                                        title = "Enabled",
-                                        subtitle = "Disabled mosques stop reminders while keeping saved data.",
-                                        checked = mosque.isEnabled,
-                                        onCheckedChange = { enabled -> viewModel.saveMosque(mosque.copy(isEnabled = enabled)) }
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    mosqueItems()
                 }
             }
         }
@@ -641,54 +463,24 @@ fun PlacesScreen(
         )
     }
 
-    deletePlaceTarget?.let { place ->
-        GlassAlertDialog(
-            onDismissRequest = { deletePlaceTarget = null },
-            title = { Text("Delete ${place.displayName}?", color = c.textPrimary) },
-            text = { Text("This removes the saved place. Prayer history and mosque timetables are kept (and you can Undo).", color = c.textSecondary) },
-            confirmButton = {
-                TextButton(onClick = {
-                    viewModel.deletePlace(place.id)
-                    deletePlaceTarget = null
-                }) { Text("Delete", color = c.error) }
-            },
-            dismissButton = { TextButton(onClick = { deletePlaceTarget = null }) { Text("Cancel", color = c.textSecondary) } }
-        )
-    }
-
-    deleteMosqueTarget?.let { mosque ->
-        GlassAlertDialog(
-            onDismissRequest = { deleteMosqueTarget = null },
-            title = { Text("Delete ${mosque.name}?", color = c.textPrimary) },
-            text = { Text("Its timetables and overrides are deleted. Saved places are unlinked, and prayer history is kept.", color = c.textSecondary) },
-            confirmButton = {
-                TextButton(onClick = {
-                    viewModel.deleteMosque(mosque.id)
-                    deleteMosqueTarget = null
-                }) { Text("Delete", color = c.error) }
-            },
-            dismissButton = { TextButton(onClick = { deleteMosqueTarget = null }) { Text("Cancel", color = c.textSecondary) } }
-        )
-    }
-
-    if (showBackgroundExplanation) {
-        GlassAlertDialog(
-            onDismissRequest = { showBackgroundExplanation = false },
-            title = { Text("Why background location is needed", color = c.textPrimary) },
-            text = {
-                Text(
-                    "Automatic mosque switching needs background location so Android can notify the app when you enter or leave a saved place boundary. " +
-                        "The app keeps only your latest selection decision, never a location history trail. Manual selection works fully without it.",
-                    color = c.textSecondary
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    showBackgroundExplanation = false
-                    permissions.requestBackgroundLocation()
-                }) { Text("Continue", color = c.accent) }
-            },
-            dismissButton = { TextButton(onClick = { showBackgroundExplanation = false }) { Text("Not now", color = c.textSecondary) } }
-        )
-    }
+    PlacesConfirmationDialogs(
+        deletePlaceTarget = deletePlaceTarget,
+        deleteMosqueTarget = deleteMosqueTarget,
+        showBackgroundExplanation = showBackgroundExplanation,
+        onConfirmDeletePlace = { place ->
+            viewModel.deletePlace(place.id)
+            deletePlaceTarget = null
+        },
+        onDismissDeletePlace = { deletePlaceTarget = null },
+        onConfirmDeleteMosque = { mosque ->
+            viewModel.deleteMosque(mosque.id)
+            deleteMosqueTarget = null
+        },
+        onDismissDeleteMosque = { deleteMosqueTarget = null },
+        onConfirmBackgroundLocation = {
+            showBackgroundExplanation = false
+            permissions.requestBackgroundLocation()
+        },
+        onDismissBackgroundExplanation = { showBackgroundExplanation = false }
+    )
 }

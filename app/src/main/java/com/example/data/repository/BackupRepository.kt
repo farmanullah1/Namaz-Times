@@ -3,22 +3,11 @@ package com.example.data.repository
 import android.content.Context
 import androidx.room.withTransaction
 import com.example.data.local.NamazDatabase
-import com.example.data.local.entity.ManualOverrideEntity
-import com.example.data.local.entity.MosqueProfileEntity
-import com.example.data.local.entity.MosqueScheduleEntity
-import com.example.data.local.entity.PrayerHistoryEntity
-import com.example.data.local.entity.QadaRecordEntity
-import com.example.data.local.entity.QuranGoalEntity
-import com.example.data.local.entity.QuranSessionEntity
-import com.example.data.local.entity.ReminderPreferenceEntity
-import com.example.data.local.entity.SavedPlaceEntity
-import com.example.data.local.entity.ScheduleEntryEntity
-import com.example.data.local.entity.ZakatSnapshotEntity
-import org.json.JSONArray
+import com.example.domain.model.AppSettings
 import org.json.JSONObject
 import java.io.File
-import java.time.Instant
-import java.util.UUID
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 
 data class BackupPreview(
     val valid: Boolean,
@@ -41,6 +30,18 @@ data class BackupPreview(
         get() = places + mosques + schedules + entries + overrides + history + qada + quranSessions + zakatSnapshots
 }
 
+enum class BackupImportMode { MERGE, REPLACE }
+
+data class BackupRestoreOutcome(
+    val preview: BackupPreview,
+    val mode: BackupImportMode,
+    val settingsApplied: Boolean,
+    val settingsSkipped: Boolean,
+    val safetyBackupPath: String?,
+    val restoredCategories: Map<String, Int>,
+    val skippedCategories: List<String>
+)
+
 /**
  * Local backup/restore. No code from a backup is ever executed, no audio binaries are imported, and
  * a Replace import writes a safety backup of the current data before touching live tables.
@@ -51,192 +52,7 @@ class BackupRepository(
     private val settingsRepository: SettingsRepository
 ) {
 
-    suspend fun exportJson(): String {
-        val snapshot = MosqueRepository(database).snapshot()
-        val dao = database.mosqueDao()
-        val prayerDao = database.prayerDao()
-        val quranDao = database.quranDao()
-        val zakatDao = database.zakatDao()
-
-        val json = JSONObject().apply {
-            put("schemaVersion", SCHEMA_VERSION)
-            put("app", "Namaz Times")
-            put("exportedAt", Instant.now().toString())
-            put("settings", JSONObject(settingsRepository.encode(settingsRepository.current())))
-            put("places", JSONArray().apply {
-                snapshot.places.forEach { place ->
-                    put(JSONObject().apply {
-                        put("id", place.id)
-                        put("displayName", place.displayName)
-                        putNullable("latitude", place.latitude)
-                        putNullable("longitude", place.longitude)
-                        put("geofenceRadiusMeters", place.geofenceRadiusMeters)
-                        put("timezoneId", place.timezoneId)
-                        putNullable("mosqueProfileId", place.mosqueProfileId)
-                        put("priorityRank", place.priorityRank)
-                        put("isEnabled", place.isEnabled)
-                        put("isPriorityLocation", place.isPriorityLocation)
-                        put("createdAt", place.createdAt)
-                        put("updatedAt", place.updatedAt)
-                    })
-                }
-            })
-            put("mosques", JSONArray().apply {
-                snapshot.mosques.forEach { mosque ->
-                    put(JSONObject().apply {
-                        put("id", mosque.id)
-                        put("name", mosque.name)
-                        put("addressLabel", mosque.addressLabel)
-                        putNullable("latitude", mosque.latitude)
-                        putNullable("longitude", mosque.longitude)
-                        put("timezoneId", mosque.timezoneId)
-                        put("isEnabled", mosque.isEnabled)
-                        put("isArchived", mosque.isArchived)
-                        put("userPriority", mosque.userPriority)
-                        put("notes", mosque.notes)
-                        put("scheduleRevision", mosque.scheduleRevision)
-                        putNullable("defaultReminderProfileId", mosque.defaultReminderProfileId)
-                        put("createdAt", mosque.createdAt)
-                        put("updatedAt", mosque.updatedAt)
-                    })
-                }
-            })
-            put("schedules", JSONArray().apply {
-                snapshot.schedules.forEach { schedule ->
-                    put(JSONObject().apply {
-                        put("id", schedule.id)
-                        put("mosqueId", schedule.mosqueId)
-                        put("kind", schedule.kind.name)
-                        put("label", schedule.label)
-                        putNullable("weekday", schedule.weekday)
-                        putNullable("effectiveFrom", schedule.effectiveFrom?.toString())
-                        putNullable("effectiveUntil", schedule.effectiveUntil?.toString())
-                        put("revision", schedule.revision)
-                        put("isActive", schedule.isActive)
-                        put("createdAt", schedule.createdAt)
-                        put("updatedAt", schedule.updatedAt)
-                    })
-                }
-            })
-            put("entries", JSONArray().apply {
-                snapshot.entries.forEach { entry ->
-                    put(JSONObject().apply {
-                        put("scheduleId", entry.scheduleId)
-                        put("prayer", entry.prayer.name)
-                        putNullable("adhan", entry.adhan)
-                        putNullable("iqamah", entry.iqamah)
-                        put("adhanReminder", entry.adhanReminder)
-                        put("iqamahReminder", entry.iqamahReminder)
-                        put("note", entry.note)
-                        putNullable("khutbah", entry.khutbah)
-                        putNullable("jumuah", entry.jumuah)
-                        putNullable("secondJumuah", entry.secondJumuah)
-                        put("fridayNote", entry.fridayNote)
-                    })
-                }
-            })
-            put("overrides", JSONArray().apply {
-                snapshot.overrides.forEach { override ->
-                    put(JSONObject().apply {
-                        put("mosqueId", override.mosqueId)
-                        put("date", override.date.toString())
-                        put("prayer", override.prayer.name)
-                        putNullable("adhan", override.adhan)
-                        putNullable("iqamah", override.iqamah)
-                    })
-                }
-            })
-            put("reminderPreferences", JSONArray().apply {
-                snapshot.reminderPreferences.forEach { preference ->
-                    put(JSONObject().apply {
-                        put("mosqueId", preference.mosqueId)
-                        put("prayer", preference.prayer.name)
-                        put("adhanEnabled", preference.adhanEnabled)
-                        put("iqamahEnabled", preference.iqamahEnabled)
-                        putNullable("preAdhanMinutes", preference.preAdhanMinutes)
-                        putNullable("preIqamahMinutes", preference.preIqamahMinutes)
-                        put("soundMode", preference.soundMode.name)
-                        putNullable("customSoundUri", preference.customSoundUri)
-                    })
-                }
-            })
-            put("history", JSONArray().apply {
-                prayerDao.getHistoryBetween("0001-01-01", "9999-12-31").forEach { record ->
-                    put(JSONObject().apply {
-                        put("id", record.id)
-                        put("prayer", record.prayer)
-                        put("trackingDate", record.trackingDate)
-                        putNullable("scheduledAdhanMillis", record.scheduledAdhanMillis)
-                        putNullable("scheduledIqamahMillis", record.scheduledIqamahMillis)
-                        put("completedAtMillis", record.completedAtMillis)
-                        putNullable("mosqueId", record.mosqueId)
-                        putNullable("placeId", record.placeId)
-                        putNullable("scheduleRevision", record.scheduleRevision)
-                        put("context", record.context)
-                        put("tags", record.tags)
-                        put("note", record.note)
-                        put("createdAt", record.createdAt)
-                        put("updatedAt", record.updatedAt)
-                    })
-                }
-            })
-            put("qada", JSONArray().apply {
-                prayerDao.getQada().forEach { record ->
-                    put(JSONObject().apply {
-                        put("id", record.id)
-                        put("prayer", record.prayer)
-                        put("performedDate", record.performedDate)
-                        put("note", record.note)
-                        put("createdAt", record.createdAt)
-                    })
-                }
-            })
-            put("quranSessions", JSONArray().apply {
-                quranDao.getSessions().forEach { session ->
-                    put(JSONObject().apply {
-                        put("id", session.id)
-                        put("dateKey", session.dateKey)
-                        put("occurredAtMillis", session.occurredAtMillis)
-                        put("rukus", session.rukus)
-                        putNullable("surah", session.surah)
-                        putNullable("rukuNumber", session.rukuNumber)
-                        put("note", session.note)
-                        put("isCorrection", session.isCorrection)
-                        putNullable("correctionReason", session.correctionReason)
-                        put("createdAt", session.createdAt)
-                    })
-                }
-            })
-            put("quranGoals", JSONArray().apply {
-                quranDao.getGoals().forEach { goal ->
-                    put(JSONObject().apply {
-                        put("effectiveFrom", goal.effectiveFrom)
-                        put("dailyGoal", goal.dailyGoal)
-                    })
-                }
-            })
-            put("zakatSnapshots", JSONArray().apply {
-                zakatDao.getAll().forEach { snap ->
-                    put(JSONObject().apply {
-                        put("id", snap.id)
-                        put("label", snap.label)
-                        put("hijriYear", snap.hijriYear)
-                        put("gregorianDate", snap.gregorianDate)
-                        put("nisabStandard", snap.nisabStandard)
-                        put("nisabThresholdAmount", snap.nisabThresholdAmount)
-                        put("totalAssets", snap.totalAssets)
-                        put("totalLiabilities", snap.totalLiabilities)
-                        put("netZakatableWealth", snap.netZakatableWealth)
-                        put("zakatDue", snap.zakatDue)
-                        put("aboveNisab", snap.aboveNisab)
-                        put("note", snap.note)
-                        put("savedAtMillis", snap.savedAtMillis)
-                    })
-                }
-            })
-        }
-        return json.toString(2)
-    }
+    suspend fun exportJson(): String = BackupJsonCodec.exportJson(database, settingsRepository)
 
     suspend fun exportEncryptedJson(passphrase: String): Result<String> {
         val plain = exportJson()
@@ -296,7 +112,10 @@ class BackupRepository(
         )
     }
 
-    suspend fun import(raw: String, replaceExisting: Boolean): Result<BackupPreview> {
+    suspend fun import(raw: String, replaceExisting: Boolean): Result<BackupPreview> =
+        importWithOutcome(raw, replaceExisting).map { it.preview }
+
+    suspend fun importWithOutcome(raw: String, replaceExisting: Boolean): Result<BackupRestoreOutcome> {
         val preview = preview(raw)
         if (!preview.valid) {
             return Result.failure(IllegalArgumentException(preview.errors.firstOrNull() ?: "Invalid backup."))
@@ -307,26 +126,39 @@ class BackupRepository(
             return Result.failure(IllegalArgumentException("The selected file is not valid JSON."))
         }
 
-        var safetyBackupPath: String? = null
-        if (replaceExisting) {
-            safetyBackupPath = writeSafetyBackup(exportJson())
+        val rawSettingsObj = json.optJSONObject("settings")
+        val validatedSettings: AppSettings? = if (replaceExisting && rawSettingsObj != null) {
+            val check = settingsRepository.validateEncoded(rawSettingsObj.toString())
+            if (check.isFailure) {
+                return Result.failure(
+                    IllegalArgumentException(
+                        check.exceptionOrNull()?.message
+                            ?: "The settings section in this backup is invalid; nothing was changed."
+                    )
+                )
+            }
+            check.getOrNull()
+        } else {
+            null
         }
 
-        try {
-            database.withTransaction {
-                if (replaceExisting) wipeAll()
-                importPlaces(json.optJSONArray("places"))
-                importMosques(json.optJSONArray("mosques"))
-                importSchedules(json.optJSONArray("schedules"))
-                importEntries(json.optJSONArray("entries"))
-                importOverrides(json.optJSONArray("overrides"))
-                importReminderPreferences(json.optJSONArray("reminderPreferences"))
-                importHistory(json.optJSONArray("history"))
-                importQada(json.optJSONArray("qada"))
-                importQuranSessions(json.optJSONArray("quranSessions"))
-                importQuranGoals(json.optJSONArray("quranGoals"))
-                importZakatSnapshots(json.optJSONArray("zakatSnapshots"))
+        var safetyJson: String? = null
+        var safetyBackupPath: String? = null
+        if (replaceExisting) {
+            safetyJson = exportJson()
+            safetyBackupPath = writeSafetyBackup(safetyJson)
+            if (safetyBackupPath == null) {
+                return Result.failure(
+                    IllegalStateException(
+                        "Could not write a verified safety backup before Replace. Existing data was not modified."
+                    )
+                )
             }
+        }
+
+        val previousSettings = settingsRepository.current()
+        try {
+            applyJsonToDatabase(json, replaceExisting)
         } catch (error: Exception) {
             return Result.failure(
                 IllegalArgumentException(
@@ -336,19 +168,112 @@ class BackupRepository(
             )
         }
 
-        if (replaceExisting) {
-            json.optJSONObject("settings")?.let { settingsRepository.applyEncoded(it.toString()) }
+        var settingsApplied = false
+        var settingsSkipped = false
+        if (replaceExisting && validatedSettings != null) {
+            try {
+                settingsRepository.save(validatedSettings)
+                settingsApplied = true
+            } catch (error: Exception) {
+                runCatching {
+                    safetyJson?.let { applyJsonToDatabase(JSONObject(it), replaceExisting = true) }
+                    settingsRepository.save(previousSettings)
+                }
+                return Result.failure(
+                    IllegalStateException(
+                        "Could not apply settings from the backup; restored previous local data cleanly.",
+                        error
+                    )
+                )
+            }
+        } else if (!replaceExisting && rawSettingsObj != null) {
+            settingsSkipped = true
         }
-        return Result.success(preview)
+
+        val restoredCategories = linkedMapOf<String, Int>().apply {
+            if (preview.places > 0) put("Places", preview.places)
+            if (preview.mosques > 0) put("Mosques", preview.mosques)
+            if (preview.schedules > 0) put("Timetables", preview.schedules)
+            if (preview.entries > 0) put("Timetable entries", preview.entries)
+            if (preview.overrides > 0) put("Overrides", preview.overrides)
+            if (preview.reminderPreferences > 0) put("Reminder rules", preview.reminderPreferences)
+            if (preview.history > 0) put("Prayer logs", preview.history)
+            if (preview.qada > 0) put("Qada records", preview.qada)
+            if (preview.quranSessions > 0) put("Quran sessions", preview.quranSessions)
+            if (preview.quranGoals > 0) put("Quran goals", preview.quranGoals)
+            if (preview.zakatSnapshots > 0) put("Zakat snapshots", preview.zakatSnapshots)
+        }
+        val skippedCategories = buildList {
+            if (settingsSkipped) add("App settings (kept existing in Merge mode)")
+            if (!preview.hasSettings) add("App settings (not present in file)")
+        }
+        return Result.success(
+            BackupRestoreOutcome(
+                preview = preview,
+                mode = if (replaceExisting) BackupImportMode.REPLACE else BackupImportMode.MERGE,
+                settingsApplied = settingsApplied,
+                settingsSkipped = settingsSkipped,
+                safetyBackupPath = safetyBackupPath,
+                restoredCategories = restoredCategories,
+                skippedCategories = skippedCategories
+            )
+        )
     }
 
-    /** Real snapshot of current data, written before a Replace import touches live tables. */
-    private fun writeSafetyBackup(currentExport: String): String? = try {
-        val file = File(context.cacheDir, "namaz-times-safety-${System.currentTimeMillis()}.json")
-        file.writeText(currentExport)
-        file.absolutePath
-    } catch (error: Exception) {
-        null
+    suspend fun clearAllLocalData(autoBackupManager: AutoBackupManager): Result<Unit> = runCatching {
+        database.withTransaction { wipeAll() }
+        settingsRepository.resetLocalSettings(keepOnboardingComplete = true)
+        autoBackupManager.clearAllSnapshots()
+        safetyBackupDir().listFiles()?.forEach { runCatching { it.delete() } }
+        Unit
+    }
+
+    private suspend fun applyJsonToDatabase(json: JSONObject, replaceExisting: Boolean) {
+        database.withTransaction {
+            if (replaceExisting) wipeAll()
+            BackupJsonCodec.importAllTables(database, json)
+        }
+    }
+
+    fun safetyBackupDir(): File = File(context.filesDir, "safety_backups").apply { mkdirs() }
+
+    /**
+     * Durable snapshot of current data in app-private filesDir, written atomically and verified
+     * before a Replace import touches live tables.
+     */
+    private fun writeSafetyBackup(currentExport: String): String? {
+        return try {
+            val dir = safetyBackupDir()
+            val stamp = System.currentTimeMillis()
+            val target = File(dir, "namaz-times-safety-$stamp.json")
+            val tmp = File(dir, "namaz-times-safety-$stamp.json.tmp")
+            tmp.writeText(currentExport)
+            val verified = preview(tmp.readText())
+            if (!verified.valid) {
+                tmp.delete()
+                return null
+            }
+            try {
+                Files.move(
+                    tmp.toPath(),
+                    target.toPath(),
+                    StandardCopyOption.REPLACE_EXISTING,
+                    StandardCopyOption.ATOMIC_MOVE
+                )
+            } catch (_: Exception) {
+                if (!tmp.renameTo(target)) {
+                    tmp.copyTo(target, overwrite = true)
+                    tmp.delete()
+                }
+            }
+            dir.listFiles { f -> f.isFile && f.name.endsWith(".json") }
+                ?.sortedByDescending { it.lastModified() }
+                ?.drop(3)
+                ?.forEach { runCatching { it.delete() } }
+            target.absolutePath
+        } catch (error: Exception) {
+            null
+        }
     }
 
     private suspend fun wipeAll() {
@@ -365,270 +290,10 @@ class BackupRepository(
         database.mosqueDao().deleteAllSchedules()
         database.mosqueDao().deleteAllProfiles()
         database.placeDao().deleteAll()
-    }
-
-    private suspend fun importPlaces(array: JSONArray?) {
-        for (index in 0 until (array?.length() ?: 0)) {
-            val row = array?.optJSONObject(index) ?: continue
-            val id = row.optString("id").takeIf { it.isNotBlank() } ?: continue
-            database.placeDao().upsert(
-                SavedPlaceEntity(
-                    id = id,
-                    displayName = row.optString("displayName", "Imported place"),
-                    latitude = row.optDoubleOrNull("latitude"),
-                    longitude = row.optDoubleOrNull("longitude"),
-                    geofenceRadiusMeters = row.optInt("geofenceRadiusMeters", 250).coerceAtLeast(100),
-                    timezoneId = row.optString("timezoneId", java.time.ZoneId.systemDefault().id),
-                    mosqueProfileId = row.optStringOrNull("mosqueProfileId"),
-                    priorityRank = row.optInt("priorityRank", 100),
-                    isEnabled = row.optBoolean("isEnabled", true),
-                    isPriorityLocation = row.optBoolean("isPriorityLocation", false),
-                    createdAt = row.optLong("createdAt", System.currentTimeMillis()),
-                    updatedAt = System.currentTimeMillis()
-                )
-            )
-        }
-    }
-
-    private suspend fun importMosques(array: JSONArray?) {
-        for (index in 0 until (array?.length() ?: 0)) {
-            val row = array?.optJSONObject(index) ?: continue
-            val id = row.optString("id").takeIf { it.isNotBlank() } ?: continue
-            database.mosqueDao().upsertProfile(
-                MosqueProfileEntity(
-                    id = id,
-                    name = row.optString("name", "Imported mosque"),
-                    addressLabel = row.optString("addressLabel", ""),
-                    latitude = row.optDoubleOrNull("latitude"),
-                    longitude = row.optDoubleOrNull("longitude"),
-                    timezoneId = row.optString("timezoneId", java.time.ZoneId.systemDefault().id),
-                    isEnabled = row.optBoolean("isEnabled", true),
-                    isArchived = row.optBoolean("isArchived", false),
-                    userPriority = row.optInt("userPriority", 100),
-                    notes = row.optString("notes", ""),
-                    scheduleRevision = row.optLong("scheduleRevision", 0L),
-                    defaultReminderProfileId = row.optStringOrNull("defaultReminderProfileId"),
-                    createdAt = row.optLong("createdAt", System.currentTimeMillis()),
-                    updatedAt = System.currentTimeMillis()
-                )
-            )
-        }
-    }
-
-    private suspend fun importSchedules(array: JSONArray?) {
-        for (index in 0 until (array?.length() ?: 0)) {
-            val row = array?.optJSONObject(index) ?: continue
-            val id = row.optString("id").takeIf { it.isNotBlank() } ?: continue
-            val mosqueId = row.optString("mosqueId").takeIf { it.isNotBlank() } ?: continue
-            database.mosqueDao().upsertSchedule(
-                MosqueScheduleEntity(
-                    id = id,
-                    mosqueId = mosqueId,
-                    kind = row.optString("kind", "FIXED"),
-                    label = row.optString("label", ""),
-                    weekday = row.optIntOrNull("weekday"),
-                    effectiveFrom = row.optStringOrNull("effectiveFrom"),
-                    effectiveUntil = row.optStringOrNull("effectiveUntil"),
-                    revision = row.optLong("revision", 1L),
-                    isActive = row.optBoolean("isActive", true),
-                    createdAt = row.optLong("createdAt", System.currentTimeMillis()),
-                    updatedAt = System.currentTimeMillis()
-                )
-            )
-        }
-    }
-
-    private suspend fun importEntries(array: JSONArray?) {
-        val entries = mutableListOf<ScheduleEntryEntity>()
-        for (index in 0 until (array?.length() ?: 0)) {
-            val row = array?.optJSONObject(index) ?: continue
-            val scheduleId = row.optString("scheduleId").takeIf { it.isNotBlank() } ?: continue
-            val prayer = row.optString("prayer").takeIf { it.isNotBlank() } ?: continue
-            entries += ScheduleEntryEntity(
-                scheduleId = scheduleId,
-                prayer = prayer,
-                adhan = row.optStringOrNull("adhan"),
-                iqamah = row.optStringOrNull("iqamah"),
-                adhanReminder = row.optBoolean("adhanReminder", true),
-                iqamahReminder = row.optBoolean("iqamahReminder", true),
-                note = row.optString("note", ""),
-                khutbah = row.optStringOrNull("khutbah"),
-                jumuah = row.optStringOrNull("jumuah"),
-                secondJumuah = row.optStringOrNull("secondJumuah"),
-                fridayNote = row.optString("fridayNote", "")
-            )
-        }
-        if (entries.isNotEmpty()) database.mosqueDao().upsertEntries(entries)
-    }
-
-    private suspend fun importOverrides(array: JSONArray?) {
-        for (index in 0 until (array?.length() ?: 0)) {
-            val row = array?.optJSONObject(index) ?: continue
-            val mosqueId = row.optString("mosqueId").takeIf { it.isNotBlank() } ?: continue
-            val date = row.optString("date").takeIf { it.isNotBlank() } ?: continue
-            val prayer = row.optString("prayer").takeIf { it.isNotBlank() } ?: continue
-            database.mosqueDao().upsertOverride(
-                ManualOverrideEntity(
-                    mosqueId = mosqueId,
-                    date = date,
-                    prayer = prayer,
-                    adhan = row.optStringOrNull("adhan"),
-                    iqamah = row.optStringOrNull("iqamah")
-                )
-            )
-        }
-    }
-
-    private suspend fun importReminderPreferences(array: JSONArray?) {
-        val preferences = mutableListOf<ReminderPreferenceEntity>()
-        for (index in 0 until (array?.length() ?: 0)) {
-            val row = array?.optJSONObject(index) ?: continue
-            val mosqueId = row.optString("mosqueId").takeIf { it.isNotBlank() } ?: continue
-            val prayer = row.optString("prayer").takeIf { it.isNotBlank() } ?: continue
-            preferences += ReminderPreferenceEntity(
-                mosqueId = mosqueId,
-                prayer = prayer,
-                adhanEnabled = row.optBoolean("adhanEnabled", true),
-                iqamahEnabled = row.optBoolean("iqamahEnabled", true),
-                preAdhanMinutes = row.optIntOrNull("preAdhanMinutes"),
-                preIqamahMinutes = row.optIntOrNull("preIqamahMinutes"),
-                soundMode = row.optString("soundMode", "SYSTEM"),
-                customSoundUri = row.optStringOrNull("customSoundUri")
-            )
-        }
-        if (preferences.isNotEmpty()) database.mosqueDao().upsertReminderPreferences(preferences)
-    }
-
-    private suspend fun importHistory(array: JSONArray?) {
-        for (index in 0 until (array?.length() ?: 0)) {
-            val row = array?.optJSONObject(index) ?: continue
-            val prayer = row.optString("prayer").takeIf { it.isNotBlank() } ?: continue
-            val trackingDate = row.optString("trackingDate").takeIf { it.isNotBlank() } ?: continue
-            val existing = database.prayerDao().findHistory(prayer, trackingDate)
-            database.prayerDao().upsertHistory(
-                PrayerHistoryEntity(
-                    id = existing?.id ?: row.optString("id", UUID.randomUUID().toString()),
-                    prayer = prayer,
-                    trackingDate = trackingDate,
-                    scheduledAdhanMillis = row.optLongOrNull("scheduledAdhanMillis"),
-                    scheduledIqamahMillis = row.optLongOrNull("scheduledIqamahMillis"),
-                    completedAtMillis = row.optLong("completedAtMillis", System.currentTimeMillis()),
-                    mosqueId = row.optStringOrNull("mosqueId"),
-                    placeId = row.optStringOrNull("placeId"),
-                    scheduleRevision = row.optLongOrNull("scheduleRevision"),
-                    context = row.optString("context", ""),
-                    tags = row.optString("tags", ""),
-                    note = row.optString("note", ""),
-                    createdAt = row.optLong("createdAt", System.currentTimeMillis()),
-                    updatedAt = System.currentTimeMillis()
-                )
-            )
-        }
-    }
-
-    private suspend fun importQada(array: JSONArray?) {
-        for (index in 0 until (array?.length() ?: 0)) {
-            val row = array?.optJSONObject(index) ?: continue
-            val prayer = row.optString("prayer").takeIf { it.isNotBlank() } ?: continue
-            val date = row.optString("performedDate").takeIf { it.isNotBlank() } ?: continue
-            database.prayerDao().upsertQada(
-                QadaRecordEntity(
-                    id = row.optString("id", UUID.randomUUID().toString()),
-                    prayer = prayer,
-                    performedDate = date,
-                    note = row.optString("note", ""),
-                    createdAt = row.optLong("createdAt", System.currentTimeMillis())
-                )
-            )
-        }
-    }
-
-    private suspend fun importQuranSessions(array: JSONArray?) {
-        for (index in 0 until (array?.length() ?: 0)) {
-            val row = array?.optJSONObject(index) ?: continue
-            val dateKey = row.optString("dateKey").takeIf { it.isNotBlank() } ?: continue
-            val rukus = row.optInt("rukus", 0)
-            if (rukus == 0) continue
-            database.quranDao().upsertSession(
-                QuranSessionEntity(
-                    id = row.optString("id", UUID.randomUUID().toString()),
-                    dateKey = dateKey,
-                    occurredAtMillis = row.optLong("occurredAtMillis", System.currentTimeMillis()),
-                    rukus = rukus,
-                    surah = row.optStringOrNull("surah"),
-                    rukuNumber = row.optIntOrNull("rukuNumber"),
-                    note = row.optString("note", ""),
-                    isCorrection = row.optBoolean("isCorrection", false),
-                    correctionReason = row.optStringOrNull("correctionReason"),
-                    createdAt = row.optLong("createdAt", System.currentTimeMillis())
-                )
-            )
-        }
-    }
-
-    private suspend fun importQuranGoals(array: JSONArray?) {
-        for (index in 0 until (array?.length() ?: 0)) {
-            val row = array?.optJSONObject(index) ?: continue
-            val effectiveFrom = row.optString("effectiveFrom").takeIf { it.isNotBlank() } ?: continue
-            database.quranDao().upsertGoal(
-                QuranGoalEntity(
-                    effectiveFrom = effectiveFrom,
-                    dailyGoal = row.optInt("dailyGoal", 1).coerceIn(0, 50)
-                )
-            )
-        }
-    }
-
-    private suspend fun importZakatSnapshots(array: JSONArray?) {
-        val entities = mutableListOf<ZakatSnapshotEntity>()
-        for (index in 0 until (array?.length() ?: 0)) {
-            val row = array?.optJSONObject(index) ?: continue
-            val id = row.optString("id").takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString()
-            val label = row.optString("label").takeIf { it.isNotBlank() } ?: continue
-            entities += ZakatSnapshotEntity(
-                id = id,
-                label = label,
-                hijriYear = row.optString("hijriYear", "1447 AH"),
-                gregorianDate = row.optString("gregorianDate", java.time.LocalDate.now().toString()),
-                nisabStandard = row.optString("nisabStandard", "GOLD"),
-                nisabThresholdAmount = row.optDouble("nisabThresholdAmount", 0.0).coerceAtLeast(0.0),
-                totalAssets = row.optDouble("totalAssets", 0.0).coerceAtLeast(0.0),
-                totalLiabilities = row.optDouble("totalLiabilities", 0.0).coerceAtLeast(0.0),
-                netZakatableWealth = row.optDouble("netZakatableWealth", 0.0),
-                zakatDue = row.optDouble("zakatDue", 0.0).coerceAtLeast(0.0),
-                aboveNisab = row.optBoolean("aboveNisab", false),
-                note = row.optString("note", ""),
-                savedAtMillis = row.optLong("savedAtMillis", System.currentTimeMillis())
-            )
-        }
-        if (entities.isNotEmpty()) database.zakatDao().upsertAll(entities)
+        database.tombstoneDao().deleteAll()
     }
 
     companion object {
         const val SCHEMA_VERSION = 1
     }
-}
-
-private fun JSONObject.putNullable(key: String, value: Any?) {
-    if (value == null) put(key, JSONObject.NULL) else put(key, value)
-}
-
-private fun JSONObject.optStringOrNull(key: String): String? {
-    if (!has(key) || isNull(key)) return null
-    return optString(key).takeIf { it.isNotBlank() }
-}
-
-private fun JSONObject.optDoubleOrNull(key: String): Double? {
-    if (!has(key) || isNull(key)) return null
-    return optDouble(key)
-}
-
-private fun JSONObject.optLongOrNull(key: String): Long? {
-    if (!has(key) || isNull(key)) return null
-    return optLong(key)
-}
-
-private fun JSONObject.optIntOrNull(key: String): Int? {
-    if (!has(key) || isNull(key)) return null
-    return optInt(key)
 }

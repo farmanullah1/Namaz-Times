@@ -1,78 +1,31 @@
 package com.example.ui.screens
 
-import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.MenuBook
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Explore
-import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.unit.dp
-import com.example.core.design.AppLayout
-import com.example.core.design.ErrorBanner
-import com.example.core.design.LocalAppColors
 import com.example.core.design.LocalUse24HourClock
-import com.example.core.design.QuickActionGrid
-import com.example.core.design.StatusBanner
 import com.example.core.time.formatClock
 import com.example.domain.model.AppSettings
 import com.example.domain.model.LocationMode
 import com.example.domain.model.MosqueProfile
 import com.example.domain.model.PrayerName
-import com.example.navigation.LocalContentPadding
 import com.example.navigation.PermissionActions
 import com.example.prayer.IcsCalendarScope
-import com.example.prayer.MonthlyTimetableBuilder
 import com.example.prayer.TodayContext
 import com.example.ui.AppUiState
 import com.example.ui.AppViewModel
 import com.example.ui.ClockTick
-import com.example.ui.computePrayerLoggingStreak
-import com.example.ui.computeWeeklyPrayerCounts
-import com.example.ui.components.FiqhGuideDialog
-import com.example.ui.components.SoundSelectorSheet
-import com.example.ui.today.DailyPrayerRhythmCard
-import com.example.ui.today.DailyToolsDrawerCard
-import com.example.ui.today.DevotionalQuickRow
-import com.example.ui.today.FastingCompanionCard
-import com.example.ui.today.JumuahChecklistCard
-import com.example.ui.today.MultiMosqueComparisonStrip
-import com.example.ui.today.NextPrayerHero
+import com.example.ui.exportTimetablePdf
 import com.example.ui.today.PrayerRowState
 import com.example.ui.today.PrayerRowUi
-import com.example.ui.today.PrayerTimelineCard
 import com.example.ui.today.PriorityBanner
-import com.example.ui.today.SetupChecklistCard
-import com.example.ui.today.ShareTimetableSheet
-import com.example.ui.today.SunnahWindowsCard
-import com.example.ui.today.TimetableCardSharer
-import com.example.ui.today.TodayHeader
-import com.example.ui.today.TodayQasrCard
 import com.example.ui.today.buildPriorityBanner
-import com.example.ui.today.buildShareTimetableText
 import com.example.ui.today.iconForPrayer
 import kotlinx.coroutines.flow.StateFlow
 import java.time.DayOfWeek
@@ -94,10 +47,10 @@ fun TodayScreen(
     onOpenHijri: () -> Unit = {},
     onOpenTasbih: () -> Unit = {},
     onOpenAdhkar: () -> Unit = {},
-    onOpenNames99: () -> Unit = {}
+    onOpenNames99: () -> Unit = {},
+    onOpenSearch: () -> Unit = {}
 ) {
     val context = LocalContext.current
-    val c = LocalAppColors.current
     val today = state.today
     val completed = remember(state.history) { state.history.associateBy { it.prayer } }
     var showMarkDialog by remember { mutableStateOf(false) }
@@ -141,6 +94,20 @@ fun TodayScreen(
             viewModel.reportInfo("$scopeText (.ics) exported.")
         }.onFailure { err ->
             viewModel.reportError("Calendar Export", err.message ?: "Could not write .ics calendar file.")
+        }
+    }
+    val pdfExportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/pdf")
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        runCatching {
+            val stream = context.contentResolver.openOutputStream(uri)
+                ?: error("Android did not provide write access to this location.")
+            stream.use { out -> viewModel.exportTimetablePdf(out, days = 30) }
+        }.onSuccess {
+            viewModel.reportInfo("30-day timetable PDF exported.")
+        }.onFailure { err ->
+            viewModel.reportError("PDF Export", err.message ?: "Could not generate PDF timetable.")
         }
     }
     val prayerRows = remember(today, completed, state.nowMillis, use24Hour) {
@@ -220,6 +187,7 @@ fun TodayScreen(
         onOpenMonthlyTimetable = { showMonthlyTimetable = true },
         onOpenAdhkar = onOpenAdhkar,
         onOpenNames99 = onOpenNames99,
+        onOpenSearch = onOpenSearch,
         onToggleFastingMode = { viewModel.setFastingModeEnabled(!state.settings.fastingModeEnabled) },
         onToggleFastedToday = { viewModel.toggleFastingDate(dateIso) },
         onToggleJumuahItem = { itemId -> viewModel.toggleJumuahItem(dateIso, itemId) },
@@ -236,170 +204,46 @@ fun TodayScreen(
         onDismissErrorBanner = { viewModel.clearErrorBanner() }
     )
 
-    if (showMonthlyTimetable) {
-        val monthlyDays = remember(state.today, state.snapshot, state.settings) {
-            viewModel.buildMonthlyTimetable()
-        }
-        MonthlyTimetableDialog(
-            days = monthlyDays,
-            mosqueName = today?.mosque?.name ?: "Calculated Prayer Schedule",
-            zone = zone,
-            use24Hour = use24Hour,
-            onShare = {
-                val text = MonthlyTimetableBuilder.formatShareText(
-                    days = monthlyDays,
-                    title = today?.mosque?.name ?: "Calculated Prayer Schedule",
-                    zone = zone,
-                    use24Hour = use24Hour
-                )
-                val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                    type = "text/plain"
-                    putExtra(Intent.EXTRA_TEXT, text)
-                }
-                runCatching {
-                    context.startActivity(Intent.createChooser(sendIntent, "Share 30-day timetable"))
-                }.onFailure { err ->
-                    viewModel.reportError("Share", err.message ?: "No app available to share this 30-day schedule.")
-                }
-            },
-            onExportCsv = {
-                showMonthlyTimetable = false
-                csvExportLauncher.launch("namaz-times-30-days.csv")
-            },
-            onExportIcs = { scope ->
-                showMonthlyTimetable = false
-                pendingIcsScope = scope
-                val file = if (scope == IcsCalendarScope.JUMUAH_ONLY) "namaz-times-jumuah.ics" else "namaz-times-30-days.ics"
-                icsExportLauncher.launch(file)
-            },
-            onDismiss = { showMonthlyTimetable = false }
-        )
-    }
-
-    if (showShareSheet) {
-        ShareTimetableSheet(
-            onDismiss = { showShareSheet = false },
-            onShareImage = {
-                showShareSheet = false
-                val sunriseLabel = today?.sunrise?.let { formatClock(it, zone, use24Hour) }
-                TimetableCardSharer.shareAsImageCard(
-                    context = context,
-                    colors = c,
-                    today = today,
-                    prayerRows = prayerRows,
-                    hijriFormatted = state.hijri?.formatted,
-                    sunriseLabel = sunriseLabel
-                ).onFailure { err ->
-                    viewModel.reportError(
-                        area = "Share",
-                        message = err.message ?: "Could not render timetable card for sharing."
-                    )
-                }
-            },
-            onShareText = {
-                showShareSheet = false
-                val text = buildShareTimetableText(today, prayerRows, state.hijri?.formatted)
-                val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                    type = "text/plain"
-                    putExtra(Intent.EXTRA_TEXT, text)
-                }
-                runCatching {
-                    context.startActivity(Intent.createChooser(sendIntent, "Share prayer schedule"))
-                }.onFailure { err ->
-                    viewModel.reportError(
-                        area = "Share",
-                        message = err.message ?: "No app available to share this prayer schedule."
-                    )
-                }
-            },
-            onExportCsv = {
-                showShareSheet = false
-                csvExportLauncher.launch("namaz-times-30-days.csv")
-            },
-            onExportIcs = { scope ->
-                showShareSheet = false
-                pendingIcsScope = scope
-                val file = if (scope == IcsCalendarScope.JUMUAH_ONLY) "namaz-times-jumuah.ics" else "namaz-times-30-days.ics"
-                icsExportLauncher.launch(file)
-            }
-        )
-    }
-
-    if (showQuickSwitch) {
-        SmartQuickSwitchSheet(
-            state = state,
-            mosques = state.snapshot.mosques.filter { it.isEnabled && !it.isArchived },
-            onSelectMosque = { mosque ->
-                val linkedPlace = state.snapshot.places.firstOrNull { it.mosqueProfileId == mosque.id }
-                viewModel.selectManual(mosque.id, linkedPlace?.id)
-                showQuickSwitch = false
-            },
-            onSelectTemporary = { mosque, hours ->
-                val linkedPlace = state.snapshot.places.firstOrNull { it.mosqueProfileId == mosque.id }
-                viewModel.selectTemporary(mosque.id, linkedPlace?.id, hours)
-                showQuickSwitch = false
-            },
-            onReturnToAutomatic = {
-                viewModel.returnToAutomatic()
-                showQuickSwitch = false
-            },
-            onUseCalculated = {
-                viewModel.useCalculatedForCurrentLocation()
-                showQuickSwitch = false
-            },
-            onManagePlaces = {
-                showQuickSwitch = false
-                onOpenPlaces()
-            },
-            onDismiss = { showQuickSwitch = false }
-        )
-    }
-
-    if (showMarkDialog) {
-        MarkPrayedDialog(
-            defaultPrayer = today?.next?.prayer ?: PrayerName.FAJR,
-            onDismiss = { showMarkDialog = false },
-            onSave = { prayer, context, tags, note ->
-                viewModel.markPrayed(prayer, context, tags, note)
-                showMarkDialog = false
-            }
-        )
-    }
-
-    detailPrayer?.let { prayer ->
-        val resolved = today?.resolved?.get(prayer)
-        PrayerDetailDialog(
-            prayer = prayer,
-            resolved = resolved,
-            record = completed[prayer],
-            zone = zone,
-            mosqueName = today?.mosque?.name,
-            onDismiss = { detailPrayer = null },
-            onMarkPrayed = {
-                viewModel.markPrayed(prayer, "Mosque", "", "")
-                detailPrayer = null
-            },
-            onUndo = { record ->
-                record?.let { viewModel.undoPrayed(it.id) }
-                detailPrayer = null
-            }
-        )
-    }
-
-    if (showSoundSheet) {
-        SoundSelectorSheet(
-            settings = state.settings,
-            onSetSoundMode = { mode, uri -> viewModel.setReminderSound(mode, uri) },
-            onSetSpokenAnnouncement = { enabled -> viewModel.setSpokenAnnouncements(enabled) },
-            onTestSound = { viewModel.testReminderSound() },
-            onDismiss = { showSoundSheet = false },
-            isPlaying = state.isAudioPreviewPlaying
-        )
-    }
-
-    if (showFiqhGuide) {
-        FiqhGuideDialog(onDismiss = { showFiqhGuide = false })
-    }
+    TodayScreenModalsHost(
+        state = state,
+        viewModel = viewModel,
+        today = today,
+        zone = zone,
+        prayerRows = prayerRows,
+        completed = completed,
+        showMonthlyTimetable = showMonthlyTimetable,
+        showShareSheet = showShareSheet,
+        showQuickSwitch = showQuickSwitch,
+        showMarkDialog = showMarkDialog,
+        detailPrayer = detailPrayer,
+        showSoundSheet = showSoundSheet,
+        showFiqhGuide = showFiqhGuide,
+        onDismissMonthlyTimetable = { showMonthlyTimetable = false },
+        onDismissShareSheet = { showShareSheet = false },
+        onDismissQuickSwitch = { showQuickSwitch = false },
+        onDismissMarkDialog = { showMarkDialog = false },
+        onDismissDetailPrayer = { detailPrayer = null },
+        onDismissSoundSheet = { showSoundSheet = false },
+        onDismissFiqhGuide = { showFiqhGuide = false },
+        onExportCsv = {
+            showMonthlyTimetable = false
+            showShareSheet = false
+            csvExportLauncher.launch("namaz-times-30-days.csv")
+        },
+        onExportIcs = { scope ->
+            showMonthlyTimetable = false
+            showShareSheet = false
+            pendingIcsScope = scope
+            val file = if (scope == IcsCalendarScope.JUMUAH_ONLY) "namaz-times-jumuah.ics" else "namaz-times-30-days.ics"
+            icsExportLauncher.launch(file)
+        },
+        onExportPdf = {
+            showMonthlyTimetable = false
+            showShareSheet = false
+            pdfExportLauncher.launch("namaz-times-30-days.pdf")
+        },
+        onOpenPlaces = onOpenPlaces
+    )
 }
 
 @Composable
@@ -438,7 +282,8 @@ fun TodayContent(
     onRetryErrorBanner: () -> Unit = {},
     onDismissErrorBanner: () -> Unit = {},
     onOpenMonthlyTimetable: () -> Unit = {},
-    onToggleTahajjudReminder: (Boolean) -> Unit = {}
+    onToggleTahajjudReminder: (Boolean) -> Unit = {},
+    onOpenSearch: () -> Unit = {}
 ) = TodayContent(
     state = state,
     today = today,
@@ -468,6 +313,7 @@ fun TodayContent(
     onOpenMonthlyTimetable = onOpenMonthlyTimetable,
     onOpenAdhkar = onOpenAdhkar,
     onOpenNames99 = onOpenNames99,
+    onOpenSearch = onOpenSearch,
     onToggleFastingMode = onToggleFastingMode,
     onToggleFastedToday = onToggleFastedToday,
     onToggleJumuahItem = onToggleJumuahItem,
@@ -509,6 +355,7 @@ private fun TodayContent(
     onOpenMonthlyTimetable: () -> Unit,
     onOpenAdhkar: () -> Unit,
     onOpenNames99: () -> Unit,
+    onOpenSearch: () -> Unit,
     onToggleFastingMode: () -> Unit,
     onToggleFastedToday: () -> Unit,
     onToggleJumuahItem: (String) -> Unit,
@@ -519,349 +366,61 @@ private fun TodayContent(
     onRetryErrorBanner: () -> Unit,
     onDismissErrorBanner: () -> Unit
 ) {
-    val outerBottom = LocalContentPadding.current.calculateBottomPadding()
-    val topStatus = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    val isCompact = widthSizeClass == WindowWidthSizeClass.Compact
+    val actions = remember(
+        onOpenPlaces, onOpenQuickSwitch, onOpenMosques, onOpenQibla, onOpenQuran,
+        onOpenMarkDialog, onQuickAddRuku, onOpenSoundSheet, onOpenFiqhGuide,
+        onOpenReliability, onDismissChecklist, onChecklistNotifications,
+        onPrayerRowClick, onTogglePrayed, onCycleTheme, onOpenHijri, onOpenTasbih,
+        onShareTimetable, onOpenMonthlyTimetable, onOpenAdhkar, onOpenNames99, onOpenSearch,
+        onToggleFastingMode, onToggleFastedToday, onToggleJumuahItem,
+        onToggleCompactRows, onToggleTahajjudReminder, onSelectComparisonMosque,
+        onToggleToolsDrawer, onRetryErrorBanner, onDismissErrorBanner
+    ) {
+        TodayContentActions(
+            onOpenPlaces = onOpenPlaces,
+            onOpenQuickSwitch = onOpenQuickSwitch,
+            onOpenMosques = onOpenMosques,
+            onOpenQibla = onOpenQibla,
+            onOpenQuran = onOpenQuran,
+            onOpenMarkDialog = onOpenMarkDialog,
+            onQuickAddRuku = onQuickAddRuku,
+            onOpenSoundSheet = onOpenSoundSheet,
+            onOpenFiqhGuide = onOpenFiqhGuide,
+            onOpenReliability = onOpenReliability,
+            onDismissChecklist = onDismissChecklist,
+            onChecklistNotifications = onChecklistNotifications,
+            onPrayerRowClick = onPrayerRowClick,
+            onTogglePrayed = onTogglePrayed,
+            onCycleTheme = onCycleTheme,
+            onOpenHijri = onOpenHijri,
+            onOpenTasbih = onOpenTasbih,
+            onShareTimetable = onShareTimetable,
+            onOpenMonthlyTimetable = onOpenMonthlyTimetable,
+            onOpenAdhkar = onOpenAdhkar,
+            onOpenNames99 = onOpenNames99,
+            onOpenSearch = onOpenSearch,
+            onToggleFastingMode = onToggleFastingMode,
+            onToggleFastedToday = onToggleFastedToday,
+            onToggleJumuahItem = onToggleJumuahItem,
+            onToggleCompactRows = onToggleCompactRows,
+            onToggleTahajjudReminder = onToggleTahajjudReminder,
+            onSelectComparisonMosque = onSelectComparisonMosque,
+            onToggleToolsDrawer = onToggleToolsDrawer,
+            onRetryErrorBanner = onRetryErrorBanner,
+            onDismissErrorBanner = onDismissErrorBanner
+        )
+    }
 
-    val date = today?.today ?: LocalDate.now()
-    val dateIso = date.toString()
-    val isFriday = date.dayOfWeek == DayOfWeek.FRIDAY
-    val showFridayHighlight = isFriday && state.settings.fridayModeHighlightEnabled
-    val isRamadan = state.hijri?.month == 9
-    val isMonThu = date.dayOfWeek == DayOfWeek.MONDAY || date.dayOfWeek == DayOfWeek.THURSDAY
-    val isWhiteDays = state.hijri?.day in 13..15
-    val fastingReason = when {
-        isRamadan -> "Ramadan Mubarak · الشهر المبارك"
-        isWhiteDays -> "Ayyam al-Beed (White Days)"
-        isMonThu -> "Sunnah Fast · ${date.dayOfWeek.name.lowercase().replaceFirstChar { it.uppercase() }}"
-        else -> "Suhoor & Iftar tracker"
-    }
-    val showFastingBanner = state.settings.fastingModeEnabled || isRamadan || isMonThu || isWhiteDays
-    val enabledMosques = remember(state.snapshot.mosques) {
-        state.snapshot.mosques.filter { it.isEnabled && !it.isArchived }
-    }
-    val jumuahCheckedForDate = remember(state.settings.jumuahCheckedDate, state.settings.jumuahCheckedIds, dateIso) {
-        if (state.settings.jumuahCheckedDate == dateIso) state.settings.jumuahCheckedIds else emptySet()
-    }
-    val toolsExpanded = state.settings.todayToolsExpanded
-
-    if (isCompact) {
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .testTag("today_list"),
-            contentPadding = PaddingValues(
-                start = AppLayout.ScreenMargin,
-                end = AppLayout.ScreenMargin,
-                top = topStatus + AppLayout.TopHeaderGap,
-                bottom = outerBottom + AppLayout.BottomClearance
-            ),
-            verticalArrangement = Arrangement.spacedBy(AppLayout.CardGap)
-        ) {
-            item {
-                TodayHeader(
-                    state = state,
-                    today = today,
-                    showFridayHighlight = showFridayHighlight,
-                    onOpenQuickSwitch = onOpenQuickSwitch,
-                    onOpenSoundSheet = onOpenSoundSheet,
-                    onOpenFiqhGuide = onOpenFiqhGuide,
-                    onCycleTheme = onCycleTheme,
-                    onOpenHijri = onOpenHijri,
-                    onShareTimetable = onShareTimetable,
-                    onOpenMonthlyTimetable = onOpenMonthlyTimetable,
-                    onToggleFastingMode = onToggleFastingMode
-                )
-            }
-            state.activeErrorBanner?.let { err ->
-                item {
-                    ErrorBanner(
-                        title = err.title,
-                        message = err.message,
-                        actionLabel = err.actionLabel,
-                        onAction = err.onRetry?.let { { onRetryErrorBanner() } },
-                        onDismiss = onDismissErrorBanner
-                    )
-                }
-            }
-            if (banner != null) {
-                item {
-                    StatusBanner(
-                        message = banner.message,
-                        actionLabel = banner.actionLabel,
-                        onAction = banner.onAction,
-                        icon = banner.icon,
-                        secondaryNote = if (banner.extraIssueCount > 0) "+ ${banner.extraIssueCount} more · Reliability" else null,
-                        onSecondaryClick = if (banner.extraIssueCount > 0) onOpenReliability else null
-                    )
-                }
-            }
-            item {
-                NextPrayerHero(
-                    state = state,
-                    today = today,
-                    clockTickFlow = clockTickFlow,
-                    onOpenMosques = onOpenMosques
-                )
-            }
-            if (state.qasrStatus.isTraveling) {
-                item {
-                    TodayQasrCard(
-                        status = state.qasrStatus,
-                        onOpenPlaces = onOpenPlaces
-                    )
-                }
-            }
-            item {
-                SetupChecklistCard(
-                    state = state,
-                    onOpenMosques = onOpenMosques,
-                    onOpenPlaces = onOpenPlaces,
-                    onOpenNotifications = onChecklistNotifications,
-                    onDismiss = onDismissChecklist
-                )
-            }
-            item {
-                PrayerTimelineCard(
-                    today = today,
-                    prayerRows = prayerRows,
-                    markedPrayers = markedPrayers,
-                    hapticsEnabled = state.settings.hapticsEnabled,
-                    onPrayerRowClick = onPrayerRowClick,
-                    onTogglePrayed = onTogglePrayed,
-                    onToggleCompactRows = onToggleCompactRows,
-                    onOpenMonthlyTimetable = onOpenMonthlyTimetable
-                )
-            }
-            if (showFastingBanner) {
-                item {
-                    FastingCompanionCard(
-                        today = today,
-                        state = state,
-                        reasonLabel = fastingReason,
-                        onToggleFastedToday = onToggleFastedToday,
-                        onHideFastingMode = if (state.settings.fastingModeEnabled) onToggleFastingMode else null,
-                        clockTickFlow = clockTickFlow
-                    )
-                }
-            }
-            if (isFriday) {
-                item {
-                    JumuahChecklistCard(
-                        dateIso = dateIso,
-                        checkedIds = jumuahCheckedForDate,
-                        onToggleItem = onToggleJumuahItem
-                    )
-                }
-            }
-            item {
-                DailyToolsDrawerCard(
-                    expanded = toolsExpanded,
-                    onToggle = onToggleToolsDrawer,
-                    markedCount = markedPrayers.size
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(AppLayout.CardGap)) {
-                        QuickActionGrid(
-                            actions = listOf(
-                                Triple(Icons.Filled.CheckCircle, "Mark prayed", onOpenMarkDialog),
-                                Triple(Icons.Filled.Explore, "Qibla", onOpenQibla),
-                                Triple(Icons.AutoMirrored.Filled.MenuBook, "Add Ruku", onQuickAddRuku),
-                                Triple(Icons.Filled.TouchApp, "Tasbih", onOpenTasbih)
-                            )
-                        )
-                        DevotionalQuickRow(
-                            onOpenAdhkar = onOpenAdhkar,
-                            onOpenNames99 = onOpenNames99
-                        )
-                        DailyPrayerRhythmCard(
-                            today = today,
-                            markedPrayers = markedPrayers,
-                            nowMillis = state.nowMillis,
-                            streakDays = computePrayerLoggingStreak(state.recentHistory, date),
-                            weeklyCounts = computeWeeklyPrayerCounts(state.recentHistory, date),
-                            colorBlindSafe = state.settings.colorBlindSafeMarkers,
-                            clockTickFlow = clockTickFlow
-                        )
-                        if (enabledMosques.size >= 2) {
-                            MultiMosqueComparisonStrip(
-                                mosques = enabledMosques,
-                                activeMosqueId = today?.mosque?.id,
-                                nextPrayer = today?.next?.prayer,
-                                entries = state.snapshot.entries,
-                                schedules = state.snapshot.schedules,
-                                onSelectMosque = onSelectComparisonMosque
-                            )
-                        }
-                        SunnahWindowsCard(
-                            today = today,
-                            nowMillis = state.nowMillis,
-                            tahajjudReminderEnabled = state.settings.tahajjudReminderEnabled,
-                            tahajjudMinutesBeforeFajr = state.settings.tahajjudMinutesBeforeFajr,
-                            onToggleTahajjudReminder = onToggleTahajjudReminder,
-                            clockTickFlow = clockTickFlow
-                        )
-                    }
-                }
-            }
-        }
-    } else {
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(
-                    start = AppLayout.ScreenMargin,
-                    end = AppLayout.ScreenMargin,
-                    top = topStatus + AppLayout.TopHeaderGap
-                ),
-            horizontalArrangement = Arrangement.spacedBy(AppLayout.ScreenMargin)
-        ) {
-            Column(
-                modifier = Modifier
-                    .weight(0.46f)
-                    .fillMaxHeight()
-                    .verticalScroll(rememberScrollState())
-                    .padding(bottom = outerBottom + AppLayout.BottomClearance),
-                verticalArrangement = Arrangement.spacedBy(AppLayout.CardGap)
-            ) {
-                TodayHeader(
-                    state = state,
-                    today = today,
-                    showFridayHighlight = showFridayHighlight,
-                    onOpenQuickSwitch = onOpenQuickSwitch,
-                    onOpenSoundSheet = onOpenSoundSheet,
-                    onOpenFiqhGuide = onOpenFiqhGuide,
-                    onCycleTheme = onCycleTheme,
-                    onOpenHijri = onOpenHijri,
-                    onShareTimetable = onShareTimetable,
-                    onOpenMonthlyTimetable = onOpenMonthlyTimetable,
-                    onToggleFastingMode = onToggleFastingMode
-                )
-                state.activeErrorBanner?.let { err ->
-                    ErrorBanner(
-                        title = err.title,
-                        message = err.message,
-                        actionLabel = err.actionLabel,
-                        onAction = err.onRetry?.let { { onRetryErrorBanner() } },
-                        onDismiss = onDismissErrorBanner
-                    )
-                }
-                NextPrayerHero(
-                    state = state,
-                    today = today,
-                    clockTickFlow = clockTickFlow,
-                    onOpenMosques = onOpenMosques
-                )
-                if (state.qasrStatus.isTraveling) {
-                    TodayQasrCard(
-                        status = state.qasrStatus,
-                        onOpenPlaces = onOpenPlaces
-                    )
-                }
-                if (banner != null) {
-                    StatusBanner(
-                        message = banner.message,
-                        actionLabel = banner.actionLabel,
-                        onAction = banner.onAction,
-                        icon = banner.icon,
-                        secondaryNote = if (banner.extraIssueCount > 0) "+ ${banner.extraIssueCount} more · Reliability" else null,
-                        onSecondaryClick = if (banner.extraIssueCount > 0) onOpenReliability else null
-                    )
-                }
-                DailyToolsDrawerCard(
-                    expanded = toolsExpanded,
-                    onToggle = onToggleToolsDrawer,
-                    markedCount = markedPrayers.size
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(AppLayout.CardGap)) {
-                        QuickActionGrid(
-                            actions = listOf(
-                                Triple(Icons.Filled.CheckCircle, "Mark prayed", onOpenMarkDialog),
-                                Triple(Icons.Filled.Explore, "Qibla", onOpenQibla),
-                                Triple(Icons.AutoMirrored.Filled.MenuBook, "Add Ruku", onQuickAddRuku),
-                                Triple(Icons.Filled.TouchApp, "Tasbih", onOpenTasbih)
-                            )
-                        )
-                        DevotionalQuickRow(
-                            onOpenAdhkar = onOpenAdhkar,
-                            onOpenNames99 = onOpenNames99
-                        )
-                    }
-                }
-            }
-            Column(
-                modifier = Modifier
-                    .weight(0.54f)
-                    .fillMaxHeight()
-                    .verticalScroll(rememberScrollState())
-                    .padding(bottom = outerBottom + AppLayout.BottomClearance),
-                verticalArrangement = Arrangement.spacedBy(AppLayout.CardGap)
-            ) {
-                SetupChecklistCard(
-                    state = state,
-                    onOpenMosques = onOpenMosques,
-                    onOpenPlaces = onOpenPlaces,
-                    onOpenNotifications = onChecklistNotifications,
-                    onDismiss = onDismissChecklist
-                )
-                PrayerTimelineCard(
-                    today = today,
-                    prayerRows = prayerRows,
-                    markedPrayers = markedPrayers,
-                    hapticsEnabled = state.settings.hapticsEnabled,
-                    onPrayerRowClick = onPrayerRowClick,
-                    onTogglePrayed = onTogglePrayed,
-                    onToggleCompactRows = onToggleCompactRows,
-                    onOpenMonthlyTimetable = onOpenMonthlyTimetable
-                )
-                if (showFastingBanner) {
-                    FastingCompanionCard(
-                        today = today,
-                        state = state,
-                        reasonLabel = fastingReason,
-                        onToggleFastedToday = onToggleFastedToday,
-                        onHideFastingMode = if (state.settings.fastingModeEnabled) onToggleFastingMode else null,
-                        clockTickFlow = clockTickFlow
-                    )
-                }
-                if (isFriday) {
-                    JumuahChecklistCard(
-                        dateIso = dateIso,
-                        checkedIds = jumuahCheckedForDate,
-                        onToggleItem = onToggleJumuahItem
-                    )
-                }
-                if (toolsExpanded) {
-                    DailyPrayerRhythmCard(
-                        today = today,
-                        markedPrayers = markedPrayers,
-                        nowMillis = state.nowMillis,
-                        streakDays = computePrayerLoggingStreak(state.recentHistory, date),
-                        weeklyCounts = computeWeeklyPrayerCounts(state.recentHistory, date),
-                        colorBlindSafe = state.settings.colorBlindSafeMarkers,
-                        clockTickFlow = clockTickFlow
-                    )
-                    if (enabledMosques.size >= 2) {
-                        MultiMosqueComparisonStrip(
-                            mosques = enabledMosques,
-                            activeMosqueId = today?.mosque?.id,
-                            nextPrayer = today?.next?.prayer,
-                            entries = state.snapshot.entries,
-                            schedules = state.snapshot.schedules,
-                            onSelectMosque = onSelectComparisonMosque
-                        )
-                    }
-                    SunnahWindowsCard(
-                        today = today,
-                        nowMillis = state.nowMillis,
-                        tahajjudReminderEnabled = state.settings.tahajjudReminderEnabled,
-                        tahajjudMinutesBeforeFajr = state.settings.tahajjudMinutesBeforeFajr,
-                        onToggleTahajjudReminder = onToggleTahajjudReminder,
-                        clockTickFlow = clockTickFlow
-                    )
-                }
-            }
-        }
-    }
+    TodayResponsiveColumns(
+        state = state,
+        today = today,
+        prayerRows = prayerRows,
+        markedPrayers = markedPrayers,
+        banner = banner,
+        clockTickFlow = clockTickFlow,
+        isCompact = widthSizeClass == WindowWidthSizeClass.Compact,
+        actions = actions
+    )
 }
 
 fun modeLabel(settings: AppSettings): String {
@@ -873,5 +432,3 @@ fun modeLabel(settings: AppSettings): String {
         settings.locationMode.title
     }
 }
-
-

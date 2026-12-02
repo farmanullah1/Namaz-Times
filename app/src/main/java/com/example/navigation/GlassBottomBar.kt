@@ -79,10 +79,27 @@ fun GlassBottomBar(
             Modifier
                 .fillMaxWidth()
                 .height(BottomBarHeight)
-                .shadow(14.dp, shape, ambientColor = Color.Black.copy(alpha = 0.14f))
+                .shadow(16.dp, shape, ambientColor = Color.Black.copy(alpha = if (c.isDark) 0.28f else 0.14f))
                 .clip(shape)
-                .background(c.glassSurfaceStrong)
-                .border(1.dp, c.glassBorder, shape)
+                .background(
+                    androidx.compose.ui.graphics.Brush.verticalGradient(
+                        listOf(
+                            c.glassSurfaceStrong,
+                            c.glassSurface
+                        )
+                    )
+                )
+                .border(
+                    width = 1.dp,
+                    brush = androidx.compose.ui.graphics.Brush.linearGradient(
+                        listOf(
+                            c.glassHighlight.copy(alpha = if (c.isDark) 0.38f else 0.75f),
+                            c.glassBorder,
+                            c.glassBorder.copy(alpha = 0.35f)
+                        )
+                    ),
+                    shape = shape
+                )
                 .padding(horizontal = 6.dp)
         ) {
             val tabWidth = maxWidth / destinations.size.coerceAtLeast(1)
@@ -99,7 +116,7 @@ fun GlassBottomBar(
                     .fillMaxHeight()
                     .clip(RoundedCornerShape(24.dp))
                     .background(c.accentSoft)
-                    .border(1.dp, c.accent.copy(alpha = 0.35f), RoundedCornerShape(24.dp))
+                    .border(1.dp, c.accent.copy(alpha = 0.42f), RoundedCornerShape(24.dp))
             )
             Row(Modifier.fillMaxSize()) {
                 destinations.forEach { dest ->
@@ -131,7 +148,7 @@ fun GlassBottomBar(
                             Icon(
                                 imageVector = if (isSelected) dest.selectedIcon else dest.icon,
                                 contentDescription = null,
-                                tint = if (isSelected) c.accent else c.textSecondary,
+                                tint = if (isSelected) c.accentInk else c.textSecondary,
                                 modifier = Modifier.size(if (isSelected) 23.dp else 24.dp)
                             )
                             if (hasAttention) {
@@ -148,7 +165,7 @@ fun GlassBottomBar(
                             Spacer(Modifier.height(2.dp))
                             Text(
                                 label,
-                                color = c.accent,
+                                color = c.accentInk,
                                 style = MaterialTheme.typography.labelSmall.copy(
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.SemiBold

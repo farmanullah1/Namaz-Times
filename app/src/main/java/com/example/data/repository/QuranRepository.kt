@@ -1,10 +1,14 @@
 package com.example.data.repository
 
+import androidx.room.withTransaction
 import com.example.data.local.Mappers.toDomain
 import com.example.data.local.NamazDatabase
 import com.example.data.local.QuranSession
 import com.example.data.local.entity.QuranGoalEntity
 import com.example.data.local.entity.QuranSessionEntity
+import com.example.data.local.entity.SyncEntityType
+import com.example.data.local.entity.SyncTombstoneEntity
+import com.example.data.local.entity.TombstoneIds
 import com.example.domain.model.QuranDayBoundary
 import com.example.domain.model.QuranDayInput
 import com.example.domain.model.QuranLedgerEngine
@@ -56,13 +60,39 @@ class QuranRepository(private val database: NamazDatabase) {
         return Result.success(Unit)
     }
 
-    suspend fun undoLast(): QuranSession? {
-        val latest = database.quranDao().latestSession() ?: return null
+    suspend fun undoLast(): QuranSession? = database.withTransaction {
+        val latest = database.quranDao().latestSession() ?: return@withTransaction null
+        val docId = TombstoneIds.docId(SyncEntityType.QURAN_SESSION, latest.id)
+        database.tombstoneDao().upsert(
+            SyncTombstoneEntity(
+                id = TombstoneIds.tombstoneDocId(SyncEntityType.QURAN_SESSION, docId),
+                entityType = SyncEntityType.QURAN_SESSION.name,
+                docId = docId,
+                deletedAtMillis = System.currentTimeMillis(),
+                syncedAtMillis = null
+            )
+        )
         database.quranDao().deleteSession(latest.id)
-        return latest.toDomain()
+        latest.toDomain()
     }
 
-    suspend fun deleteRukuSession(surah: String, rukuNumber: Int) {
+    suspend fun deleteRukuSession(surah: String, rukuNumber: Int) = database.withTransaction {
+        val now = System.currentTimeMillis()
+        val matching = database.quranDao().getSessionsBySurahAndRuku(surah, rukuNumber)
+        if (matching.isNotEmpty()) {
+            database.tombstoneDao().upsertAll(
+                matching.map { session ->
+                    val docId = TombstoneIds.docId(SyncEntityType.QURAN_SESSION, session.id)
+                    SyncTombstoneEntity(
+                        id = TombstoneIds.tombstoneDocId(SyncEntityType.QURAN_SESSION, docId),
+                        entityType = SyncEntityType.QURAN_SESSION.name,
+                        docId = docId,
+                        deletedAtMillis = now,
+                        syncedAtMillis = null
+                    )
+                }
+            )
+        }
         database.quranDao().deleteSessionBySurahAndRuku(surah, rukuNumber)
     }
 

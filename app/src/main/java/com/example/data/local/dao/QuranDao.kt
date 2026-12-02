@@ -31,6 +31,9 @@ interface QuranDao {
     @Query("SELECT * FROM quran_sessions ORDER BY occurredAtMillis DESC LIMIT 1")
     suspend fun latestSession(): QuranSessionEntity?
 
+    @Query("SELECT * FROM quran_sessions WHERE surah = :surah AND rukuNumber = :rukuNumber")
+    suspend fun getSessionsBySurahAndRuku(surah: String, rukuNumber: Int): List<QuranSessionEntity>
+
     @Query("DELETE FROM quran_sessions WHERE surah = :surah AND rukuNumber = :rukuNumber")
     suspend fun deleteSessionBySurahAndRuku(surah: String, rukuNumber: Int)
 

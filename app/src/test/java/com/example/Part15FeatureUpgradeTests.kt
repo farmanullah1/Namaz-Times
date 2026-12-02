@@ -267,35 +267,47 @@ class Part15FeatureUpgradeTests {
         val base = 1_780_000_000_000L
 
         // Disabled -> no snapshot created
-        assertNull(
+        assertEquals(
+            null,
             manager.maybeRunPeriodicBackup(
                 backupRepository = backupRepo,
                 enabled = false,
                 intervalDays = 1,
                 lastBackupMillis = null,
                 nowMillis = base
-            )
+            ).getOrNull()
         )
         assertTrue(manager.listSnapshots().isEmpty())
 
         // Create snapshot 1
-        val stamp1 = manager.maybeRunPeriodicBackup(backupRepo, enabled = true, intervalDays = 3, lastBackupMillis = null, nowMillis = base)
+        val stamp1 = manager.maybeRunPeriodicBackup(
+            backupRepo, enabled = true, intervalDays = 3, lastBackupMillis = null, nowMillis = base
+        ).getOrThrow()?.timestampMillis
         assertEquals(base, stamp1)
 
         // Too soon (only 1 day elapsed for 3-day interval)
-        assertNull(
-            manager.maybeRunPeriodicBackup(backupRepo, enabled = true, intervalDays = 3, lastBackupMillis = stamp1, nowMillis = base + dayMs)
+        assertEquals(
+            null,
+            manager.maybeRunPeriodicBackup(
+                backupRepo, enabled = true, intervalDays = 3, lastBackupMillis = stamp1, nowMillis = base + dayMs
+            ).getOrNull()
         )
 
         // Create 3 more backups sequentially so total attempts = 4 -> rolling max 3 kept
         Thread.sleep(20)
-        val stamp2 = manager.maybeRunPeriodicBackup(backupRepo, enabled = true, intervalDays = 1, lastBackupMillis = stamp1, nowMillis = base + 3 * dayMs)
+        val stamp2 = manager.maybeRunPeriodicBackup(
+            backupRepo, enabled = true, intervalDays = 1, lastBackupMillis = stamp1, nowMillis = base + 3 * dayMs
+        ).getOrThrow()?.timestampMillis
         assertNotNull(stamp2)
         Thread.sleep(20)
-        val stamp3 = manager.maybeRunPeriodicBackup(backupRepo, enabled = true, intervalDays = 1, lastBackupMillis = stamp2, nowMillis = base + 5 * dayMs)
+        val stamp3 = manager.maybeRunPeriodicBackup(
+            backupRepo, enabled = true, intervalDays = 1, lastBackupMillis = stamp2, nowMillis = base + 5 * dayMs
+        ).getOrThrow()?.timestampMillis
         assertNotNull(stamp3)
         Thread.sleep(20)
-        val stamp4 = manager.maybeRunPeriodicBackup(backupRepo, enabled = true, intervalDays = 1, lastBackupMillis = stamp3, nowMillis = base + 7 * dayMs)
+        val stamp4 = manager.maybeRunPeriodicBackup(
+            backupRepo, enabled = true, intervalDays = 1, lastBackupMillis = stamp3, nowMillis = base + 7 * dayMs
+        ).getOrThrow()?.timestampMillis
         assertNotNull(stamp4)
 
         val listed = manager.listSnapshots()

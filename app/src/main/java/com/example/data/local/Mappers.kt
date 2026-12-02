@@ -155,7 +155,8 @@ object Mappers {
         date = LocalDate.parse(date),
         prayer = PrayerName.fromKey(prayer) ?: PrayerName.FAJR,
         adhan = adhan,
-        iqamah = iqamah
+        iqamah = iqamah,
+        updatedAt = updatedAt
     )
 
     fun ReminderPreferenceEntity.toDomain(): ReminderPreference = ReminderPreference(
@@ -166,7 +167,8 @@ object Mappers {
         preAdhanMinutes = preAdhanMinutes,
         preIqamahMinutes = preIqamahMinutes,
         soundMode = ReminderSoundMode.entries.firstOrNull { it.name == soundMode } ?: ReminderSoundMode.SYSTEM,
-        customSoundUri = customSoundUri
+        customSoundUri = customSoundUri,
+        updatedAt = updatedAt
     )
 
     fun ReminderPreference.toEntity(): ReminderPreferenceEntity = ReminderPreferenceEntity(
@@ -177,7 +179,8 @@ object Mappers {
         preAdhanMinutes = preAdhanMinutes,
         preIqamahMinutes = preIqamahMinutes,
         soundMode = soundMode.name,
-        customSoundUri = customSoundUri
+        customSoundUri = customSoundUri,
+        updatedAt = updatedAt
     )
 
     fun PrayerOccurrenceEntity.toDomain(): PrayerOccurrence = PrayerOccurrence(

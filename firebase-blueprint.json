@@ -351,6 +351,27 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "CloudSyncTombstone": {
+      "title": "CloudSyncTombstone",
+      "description": "Deletion tombstone preventing deleted records from resurrecting across devices.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "entityType": { "type": "string" },
+        "docId": { "type": "string" },
+        "deletedAtMillis": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "entityType",
+        "docId",
+        "deletedAtMillis",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -401,6 +422,10 @@
     "/users/{userId}/zakatSnapshots/{snapshotId}": {
       "schema": { "$ref": "#/entities/CloudZakatSnapshot" },
       "description": "Saved annual Zakat wealth snapshots."
+    },
+    "/users/{userId}/tombstones/{tombstoneId}": {
+      "schema": { "$ref": "#/entities/CloudSyncTombstone" },
+      "description": "Deletion tombstones for deterministic multi-device delete propagation."
     }
   }
 }

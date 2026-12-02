@@ -94,7 +94,8 @@ data class ManualOverrideEntity(
     val date: String,
     val prayer: String,
     val adhan: String?,
-    val iqamah: String?
+    val iqamah: String?,
+    val updatedAt: Long = 0L
 )
 
 @Entity(
@@ -118,5 +119,6 @@ data class ReminderPreferenceEntity(
     val preAdhanMinutes: Int?,
     val preIqamahMinutes: Int?,
     val soundMode: String,
-    val customSoundUri: String?
+    val customSoundUri: String?,
+    val updatedAt: Long = 0L
 )

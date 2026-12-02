@@ -1,46 +1,18 @@
 package com.example.ui.screens
 
-import android.content.Intent
-import android.net.Uri
-import androidx.activity.compose.BackHandler
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Explore
-import androidx.compose.material.icons.filled.Fullscreen
-import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.outlined.Mosque
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -51,35 +23,21 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
-import com.example.core.design.AmiriFontFamily
+import com.example.R
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.example.core.design.AppLayout
-import com.example.core.design.ErrorBanner
-import com.example.core.design.FrostedCard
-import com.example.core.design.GlassCard
-import com.example.core.design.GlassChip
-import com.example.core.design.GlassOutlinedTextField
-import com.example.core.design.InfoBanner
-import com.example.core.design.JetBrainsMonoFamily
-import com.example.core.design.LabeledValue
-import com.example.core.design.LocalAppColors
-import com.example.core.design.LocalMotion
-import com.example.core.design.LocalUse24HourClock
-import com.example.core.design.SecondaryGlassButton
 import com.example.core.design.SectionTitle
-import com.example.core.design.SourceChip
 import com.example.core.design.SourceKind
 import com.example.core.design.TabHeader
-import com.example.core.time.formatClock
 import com.example.domain.model.GeoMath
 import com.example.navigation.LocalContentPadding
 import com.example.navigation.PermissionActions
@@ -90,23 +48,18 @@ import com.example.qibla.QiblaCalculator
 import com.example.ui.AppUiState
 import kotlinx.coroutines.delay
 import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import kotlin.math.abs
-import kotlin.math.roundToInt
 
 @Composable
 fun QiblaScreen(
     state: AppUiState,
     permissions: PermissionActions,
-    widthSizeClass: WindowWidthSizeClass = WindowWidthSizeClass.Compact
+    widthSizeClass: WindowWidthSizeClass = WindowWidthSizeClass.Compact,
+    compassOverride: CompassSensorManager? = null
 ) {
-    val c = LocalAppColors.current
-    val motion = LocalMotion.current
-    val use24Hour = LocalUse24HourClock.current
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
-    val compass = remember { CompassSensorManager(context) }
+    val compass = compassOverride ?: remember { CompassSensorManager(context) }
     val heading by compass.headingDegrees.collectAsState()
     val accuracy by compass.accuracy.collectAsState()
     val sensorAvailable by compass.sensorAvailable.collectAsState()
@@ -115,9 +68,23 @@ fun QiblaScreen(
 
     var fullScreenCompass by remember { mutableStateOf(false) }
 
-    DisposableEffect(compass) {
-        compass.start()
-        onDispose { compass.stop() }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(compass, lifecycleOwner) {
+        if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+            compass.start()
+        }
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START -> compass.start()
+                Lifecycle.Event.ON_STOP -> compass.stop()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            compass.stop()
+        }
     }
 
     val mosque = state.today?.mosque
@@ -147,10 +114,12 @@ fun QiblaScreen(
         runCatching { QiblaCalculator.distanceToKaabaKm(latitude, longitude) }.getOrNull()
     } else null
 
-    val epochMinute by produceState(System.currentTimeMillis() / 60_000L) {
-        while (true) {
-            delay(30_000L)
-            value = System.currentTimeMillis() / 60_000L
+    val epochMinute by produceState(System.currentTimeMillis() / 60_000L, lifecycleOwner) {
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                value = System.currentTimeMillis() / 60_000L
+                delay(30_000L)
+            }
         }
     }
     var showCelestialMarkers by remember { mutableStateOf(true) }
@@ -217,300 +186,77 @@ fun QiblaScreen(
 
     @Composable
     fun CompassHeroCard() {
-        GlassCard(strong = true, modifier = Modifier.fillMaxWidth()) {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (bearing == null) {
-                    Text("Location needed", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = c.textPrimary)
-                    Text(
-                        "Choose a mosque or saved place with coordinates, allow location, or enter your position below to find Qibla.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = c.textSecondary
-                    )
-                    SecondaryGlassButton(
-                        text = "Use current location",
-                        onClick = { permissions.requestForegroundLocation() },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("qibla_use_location_button")
-                    )
-                } else {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column {
-                            Text(
-                                "${bearing.roundToInt()}°",
-                                style = MaterialTheme.typography.displayMedium.copy(
-                                    fontFamily = JetBrainsMonoFamily,
-                                    fontFeatureSettings = "tnum"
-                                ),
-                                fontWeight = FontWeight.Bold,
-                                color = if (isAligned) c.success else c.accent
-                            )
-                            Text(
-                                "Angle toward Makkah · مكة المكرمة",
-                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = AmiriFontFamily),
-                                color = c.textSecondary
-                            )
-                        }
-                        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                GlassChip(QiblaCalculator.cardinalDirection(bearing), selected = isAligned)
-                                IconButton(
-                                    onClick = { fullScreenCompass = true },
-                                    modifier = Modifier
-                                        .size(48.dp)
-                                        .testTag("qibla_fullscreen_button")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Fullscreen,
-                                        contentDescription = "Open full-screen Qibla compass",
-                                        tint = c.accent
-                                    )
-                                }
-                            }
-                            Text(
-                                distanceKm?.let { "%,.0f km to Makkah".format(it) } ?: "",
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontFamily = JetBrainsMonoFamily,
-                                    fontFeatureSettings = "tnum"
-                                ),
-                                color = c.textSecondary
-                            )
-                        }
-                    }
-
-                    if (effectiveGuideMode != CelestialGuideMode.SENSOR) {
-                        val refBody = if (effectiveGuideMode == CelestialGuideMode.SUN_TOP) celestial?.sun else celestial?.moon
-                        InfoBanner(
-                            text = "${effectiveGuideMode.label} active: aim top of phone toward ${refBody?.name ?: "sky marker"} " +
-                                "(${refBody?.azimuthDegrees?.roundToInt() ?: 0}°). ${refBody?.directionalCue.orEmpty()}."
-                        )
-                    } else if (sensorAvailable) {
-                        val bannerColor by animateColorAsState(
-                            targetValue = if (isAligned) c.success.copy(alpha = 0.16f) else c.glassSurfaceStrong,
-                            animationSpec = tween(motion.ms(250)),
-                            label = "bannerColor"
-                        )
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = bannerColor,
-                            border = BorderStroke(1.dp, if (isAligned) c.success else c.glassBorder),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    imageVector = if (isAligned) Icons.Default.CheckCircle else Icons.Default.Explore,
-                                    contentDescription = null,
-                                    tint = if (isAligned) c.success else c.accent,
-                                    modifier = Modifier.size(22.dp)
-                                )
-                                Spacer(Modifier.width(10.dp))
-                                Column(Modifier.weight(1f)) {
-                                    Text(
-                                        if (isAligned) "Facing Qibla"
-                                        else {
-                                            val turnDirection = if (((heading - bearing + 360) % 360) > 180) "Turn right" else "Turn left"
-                                            "$turnDirection · ${difference?.roundToInt()}° to go"
-                                        },
-                                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                                        color = if (isAligned) c.success else c.textPrimary
-                                    )
-                                    Text(
-                                        buildString {
-                                            append(if (isAligned) "Center bubble level keeps reading steady" else "Phone heading ${heading.roundToInt()}° · Qibla ${bearing.roundToInt()}°")
-                                            if (!isLevel) append(" · Hold phone flat")
-                                        },
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            fontFamily = JetBrainsMonoFamily,
-                                            fontFeatureSettings = "tnum"
-                                        ),
-                                        color = c.textSecondary
-                                    )
-                                }
-                            }
-                        }
-                    } else {
-                        ErrorBanner(
-                            title = "Compass sensor unavailable",
-                            message = "This device has no magnetometer sensor. Use Point dial by Sun/Moon below or face ${bearing.roundToInt()}° from true north.",
-                            isWarningOnly = true
-                        )
-                    }
-
-                    QiblaCompassCanvas(
-                        bearing = bearing,
-                        heading = effectiveHeading.toDouble(),
-                        pitchDegrees = pitchDegrees,
-                        rollDegrees = rollDegrees,
-                        showQiblaNeedle = needleActive,
-                        isAligned = effectiveGuideMode == CelestialGuideMode.SENSOR && isAligned,
-                        isLevel = isLevel,
-                        dialHeight = 290.dp,
-                        celestial = celestial,
-                        showCelestialMarkers = showCelestialMarkers || effectiveGuideMode != CelestialGuideMode.SENSOR
-                    )
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        LabeledValue("Facing", "${heading.roundToInt()}°")
-                        LabeledValue("Turn", "${difference?.roundToInt() ?: 0}°")
-                        LabeledValue("Tilt", if (isLevel) "Level" else "Hold flat", valueColor = if (isLevel) c.success else c.textPrimary)
-                        LabeledValue("Compass", accuracy.label)
-                    }
-                }
-            }
-        }
+        QiblaHeroCompassCard(
+            bearing = bearing,
+            distanceKm = distanceKm,
+            heading = heading,
+            effectiveHeading = effectiveHeading,
+            difference = difference,
+            pitchDegrees = pitchDegrees,
+            rollDegrees = rollDegrees,
+            needleActive = needleActive,
+            isAligned = isAligned,
+            isLevel = isLevel,
+            sensorAvailable = sensorAvailable,
+            accuracy = accuracy,
+            celestial = celestial,
+            showCelestialMarkers = showCelestialMarkers,
+            effectiveGuideMode = effectiveGuideMode,
+            onRequestLocation = { permissions.requestForegroundLocation() },
+            onOpenFullscreen = { fullScreenCompass = true }
+        )
     }
 
     @Composable
     fun CoordinatesAndCalibrationSection() {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (sensorAvailable && (accuracy == CompassAccuracy.LOW || accuracy == CompassAccuracy.MODERATE)) {
-                CalibrationGuidanceCard(accuracy = accuracy)
-            }
-
-            FrostedCard {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("Your location", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = c.textPrimary)
-                        SourceChip(
-                            kind = locationSourceKind,
-                            label = locationSourceLabel,
-                            icon = if (mosque?.latitude != null) Icons.Outlined.Mosque else Icons.Filled.LocationOn
-                        )
-                    }
-                    if (latitude != null && longitude != null) {
-                        LabeledValue("Coordinates", String.format("%.5f, %.5f", latitude, longitude))
-                    }
-                    if (lastKnown != null) {
-                        val localDateTime = Instant.ofEpochMilli(lastKnown.timestampMillis).atZone(ZoneId.systemDefault())
-                        val dayStr = localDateTime.format(DateTimeFormatter.ofPattern("d MMM"))
-                        val clockStr = formatClock(localDateTime.toLocalTime(), use24Hour)
-                        Text(
-                            "Last GPS check $dayStr, $clockStr · within ${lastKnown.accuracyMeters.roundToInt()} m",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = c.textSecondary
-                        )
-                    }
-                    SecondaryGlassButton("Update location", onClick = { permissions.requestForegroundLocation() }, modifier = Modifier.fillMaxWidth())
-                    val latParsed = manualLatitudeText.trim().toDoubleOrNull()
-                    val lonParsed = manualLongitudeText.trim().toDoubleOrNull()
-                    val latInvalid = (manualLatitudeText.isNotBlank() && (latParsed == null || !GeoMath.isValidLatitude(latParsed))) ||
-                        (manualError != null && manualLatitudeText.isBlank())
-                    val lonInvalid = (manualLongitudeText.isNotBlank() && (lonParsed == null || !GeoMath.isValidLongitude(lonParsed))) ||
-                        (manualError != null && manualLongitudeText.isBlank())
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        GlassOutlinedTextField(
-                            value = manualLatitudeText,
-                            onValueChange = {
-                                manualLatitudeText = it
-                                manualError = null
-                            },
-                            label = { Text("Latitude") },
-                            isError = latInvalid,
-                            supportingText = if (latInvalid) { { Text("-90 to 90") } } else null,
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
-                        )
-                        GlassOutlinedTextField(
-                            value = manualLongitudeText,
-                            onValueChange = {
-                                manualLongitudeText = it
-                                manualError = null
-                            },
-                            label = { Text("Longitude") },
-                            isError = lonInvalid,
-                            supportingText = if (lonInvalid) { { Text("-180 to 180") } } else null,
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                    manualError?.let { msg ->
-                        ErrorBanner(
-                            title = "Invalid coordinates",
-                            message = msg,
-                            onDismiss = { manualError = null }
-                        )
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SecondaryGlassButton(
-                            text = "Use coordinates",
-                            onClick = {
-                                val lat = manualLatitudeText.trim().toDoubleOrNull()
-                                val lon = manualLongitudeText.trim().toDoubleOrNull()
-                                if (lat == null || lon == null) {
-                                    manualError = "Enter both latitude and longitude numbers."
-                                    return@SecondaryGlassButton
-                                }
-                                if (!GeoMath.isValidLatitude(lat) || !GeoMath.isValidLongitude(lon)) {
-                                    manualError = "Latitude must be -90..90 and longitude -180..180."
-                                    return@SecondaryGlassButton
-                                }
-                                manualLatitude = lat
-                                manualLongitude = lon
-                                manualError = null
-                            },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("qibla_apply_coords_button")
-                        )
-                        SecondaryGlassButton("Clear", onClick = {
-                            manualLatitude = null
-                            manualLongitude = null
-                            manualLatitudeText = ""
-                            manualLongitudeText = ""
-                            manualError = null
-                        }, modifier = Modifier.weight(1f))
-                    }
+        QiblaLocationCalibrationSection(
+            sensorAvailable = sensorAvailable,
+            accuracy = accuracy,
+            mosque = mosque,
+            locationSourceKind = locationSourceKind,
+            locationSourceLabel = locationSourceLabel,
+            latitude = latitude,
+            longitude = longitude,
+            lastKnown = lastKnown,
+            manualLatitudeText = manualLatitudeText,
+            manualLongitudeText = manualLongitudeText,
+            manualError = manualError,
+            mapsError = mapsError,
+            bearing = bearing,
+            onRequestLocation = { permissions.requestForegroundLocation() },
+            onManualLatitudeChange = {
+                manualLatitudeText = it
+                manualError = null
+            },
+            onManualLongitudeChange = {
+                manualLongitudeText = it
+                manualError = null
+            },
+            onDismissManualError = { manualError = null },
+            onApplyManualCoordinates = {
+                val lat = manualLatitudeText.trim().toDoubleOrNull()
+                val lon = manualLongitudeText.trim().toDoubleOrNull()
+                if (lat == null || lon == null) {
+                    manualError = "Enter both latitude and longitude numbers."
+                    return@QiblaLocationCalibrationSection
                 }
-            }
-
-            if (bearing != null) {
-                SecondaryGlassButton(
-                    text = "Open Kaaba in Maps",
-                    onClick = {
-                        val uri = Uri.parse(
-                            "geo:${QiblaCalculator.KAABA_LATITUDE},${QiblaCalculator.KAABA_LONGITUDE}" +
-                                "?q=${QiblaCalculator.KAABA_LATITUDE},${QiblaCalculator.KAABA_LONGITUDE}(Holy+Kaaba)"
-                        )
-                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
-                            .onSuccess { mapsError = null }
-                            .onFailure {
-                                mapsError = "No maps application is available on this device to open coordinates."
-                            }
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("qibla_open_maps_button")
-                )
-                mapsError?.let { msg ->
-                    ErrorBanner(
-                        title = "Could not open Maps",
-                        message = msg,
-                        onDismiss = { mapsError = null }
-                    )
+                if (!GeoMath.isValidLatitude(lat) || !GeoMath.isValidLongitude(lon)) {
+                    manualError = "Latitude must be -90..90 and longitude -180..180."
+                    return@QiblaLocationCalibrationSection
                 }
-            }
-
-            InfoBanner(
-                "Lay your phone flat until the center bubble glows, and stay clear of magnets or metal tables for steady direction."
-            )
-        }
+                manualLatitude = lat
+                manualLongitude = lon
+                manualError = null
+            },
+            onClearManualCoordinates = {
+                manualLatitude = null
+                manualLongitude = null
+                manualLatitudeText = ""
+                manualLongitudeText = ""
+                manualError = null
+            },
+            onMapsErrorChange = { mapsError = it }
+        )
     }
 
     if (isCompact) {
@@ -526,9 +272,9 @@ fun QiblaScreen(
         ) {
             item {
                 TabHeader(
-                    title = "Qibla",
+                    title = stringResource(R.string.nav_qibla),
                     arabicTitle = "القبلة",
-                    subtitle = "Direction to the Kaaba"
+                    subtitle = stringResource(R.string.tab_qibla_subtitle)
                 )
             }
             item { CompassHeroCard() }
@@ -566,9 +312,9 @@ fun QiblaScreen(
                 verticalArrangement = Arrangement.spacedBy(AppLayout.CardGap)
             ) {
                 TabHeader(
-                    title = "Qibla",
+                    title = stringResource(R.string.nav_qibla),
                     arabicTitle = "القبلة",
-                    subtitle = "Direction to the Kaaba"
+                    subtitle = stringResource(R.string.tab_qibla_subtitle)
                 )
                 CompassHeroCard()
                 celestial?.let { snap ->
@@ -597,109 +343,23 @@ fun QiblaScreen(
     }
 
     if (fullScreenCompass && bearing != null) {
-        Dialog(
-            onDismissRequest = { fullScreenCompass = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false)
-        ) {
-            BackHandler { fullScreenCompass = false }
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(c.background)
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
-                    .padding(AppLayout.ScreenMargin)
-            ) {
-                Column(
-                    modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.SpaceBetween,
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column {
-                            Text(
-                                "Qibla · القبلة",
-                                style = MaterialTheme.typography.titleLarge.copy(fontFamily = AmiriFontFamily),
-                                fontWeight = FontWeight.Bold,
-                                color = c.textPrimary
-                            )
-                            Text(
-                                "${bearing.roundToInt()}° ${QiblaCalculator.cardinalDirection(bearing)} · ${distanceKm?.let { "%,.0f km".format(it) } ?: ""}",
-                                style = MaterialTheme.typography.bodyMedium.copy(
-                                    fontFamily = JetBrainsMonoFamily,
-                                    fontFeatureSettings = "tnum"
-                                ),
-                                color = c.accent
-                            )
-                        }
-                        IconButton(
-                            onClick = { fullScreenCompass = false },
-                            modifier = Modifier.size(48.dp)
-                        ) {
-                            Icon(Icons.Filled.Close, contentDescription = "Exit full-screen compass", tint = c.textPrimary)
-                        }
-                    }
-
-                    QiblaCompassCanvas(
-                        bearing = bearing,
-                        heading = effectiveHeading.toDouble(),
-                        pitchDegrees = pitchDegrees,
-                        rollDegrees = rollDegrees,
-                        showQiblaNeedle = needleActive,
-                        isAligned = effectiveGuideMode == CelestialGuideMode.SENSOR && isAligned,
-                        isLevel = isLevel,
-                        dialHeight = 360.dp,
-                        celestial = celestial,
-                        showCelestialMarkers = showCelestialMarkers || effectiveGuideMode != CelestialGuideMode.SENSOR
-                    )
-
-                    GlassCard(strong = true, modifier = Modifier.fillMaxWidth()) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    if (effectiveGuideMode != CelestialGuideMode.SENSOR) {
-                                        val refBody = if (effectiveGuideMode == CelestialGuideMode.SUN_TOP) celestial?.sun else celestial?.moon
-                                        "${effectiveGuideMode.label} · ${refBody?.azimuthDegrees?.roundToInt() ?: 0}°"
-                                    } else if (isAligned) "Facing Qibla"
-                                    else if (!sensorAvailable) "Use True North bearing"
-                                    else {
-                                        val dir = if (((heading - bearing + 360) % 360) > 180) "Turn right" else "Turn left"
-                                        "$dir · ${difference?.roundToInt()}°"
-                                    },
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = if (effectiveGuideMode == CelestialGuideMode.SENSOR && isAligned) c.success else c.textPrimary
-                                )
-                                Text(
-                                    if (effectiveGuideMode != CelestialGuideMode.SENSOR) {
-                                        val refBody = if (effectiveGuideMode == CelestialGuideMode.SUN_TOP) celestial?.sun else celestial?.moon
-                                        refBody?.directionalCue ?: "Hold phone level and face sky reference"
-                                    } else if (isLevel) "Phone is level · Heading ${heading.roundToInt()}°"
-                                    else "Hold phone flat · Heading ${heading.roundToInt()}°",
-                                    style = MaterialTheme.typography.bodySmall.copy(
-                                        fontFamily = JetBrainsMonoFamily,
-                                        fontFeatureSettings = "tnum"
-                                    ),
-                                    color = if (effectiveGuideMode == CelestialGuideMode.SENSOR && isLevel) c.success else c.textSecondary
-                                )
-                            }
-                            Spacer(Modifier.width(8.dp))
-                            GlassChip(
-                                label = if (effectiveGuideMode == CelestialGuideMode.SENSOR) accuracy.label else effectiveGuideMode.label.substringAfter("by "),
-                                selected = effectiveGuideMode != CelestialGuideMode.SENSOR || accuracy == CompassAccuracy.HIGH
-                            )
-                        }
-                    }
-                }
-            }
-        }
+        QiblaFullscreenDialog(
+            bearing = bearing,
+            distanceKm = distanceKm,
+            heading = heading,
+            effectiveHeading = effectiveHeading,
+            difference = difference,
+            pitchDegrees = pitchDegrees,
+            rollDegrees = rollDegrees,
+            needleActive = needleActive,
+            isAligned = isAligned,
+            isLevel = isLevel,
+            sensorAvailable = sensorAvailable,
+            accuracy = accuracy,
+            celestial = celestial,
+            showCelestialMarkers = showCelestialMarkers,
+            effectiveGuideMode = effectiveGuideMode,
+            onDismiss = { fullScreenCompass = false }
+        )
     }
 }

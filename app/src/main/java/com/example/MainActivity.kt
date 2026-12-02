@@ -6,28 +6,40 @@ import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import android.view.KeyEvent
-import androidx.activity.ComponentActivity
+import android.view.WindowManager
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.ReportDrawnWhen
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
 import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
+import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.core.design.AppTheme
-import com.example.core.design.ThemeMode
 import com.example.core.design.resolveEffectiveTheme
-import com.example.domain.model.PrayerName
 import com.example.navigation.AppShell
+import com.example.privacy.AppLockAvailability
+import com.example.privacy.AppLockManager
 import com.example.ui.AppViewModel
+import com.example.ui.screens.AppLockGateOverlay
 import kotlinx.coroutines.flow.MutableStateFlow
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
 
     private val viewModel: AppViewModel by viewModels()
     private val destinationRequests = MutableStateFlow<String?>(null)
@@ -39,20 +51,18 @@ class MainActivity : ComponentActivity() {
         handleIntent(intent)
 
         setContent {
-            val state by viewModel.uiState.collectAsStateWithLifecycle()
+            val shellTheme by viewModel.themeShellState.collectAsStateWithLifecycle()
+            ReportDrawnWhen { !shellTheme.loading }
+
             val windowSizeClass = calculateWindowSizeClass(this)
-            val themeMode = ThemeMode.fromPref(state.settings.themeMode)
-            val todayFajr = state.today?.resolved?.get(PrayerName.FAJR)?.adhan
-            val todayMaghrib = state.today?.resolved?.get(PrayerName.MAGHRIB)?.adhan
-            val todayIsha = state.today?.resolved?.get(PrayerName.ISHA)?.adhan
             val systemDark = isSystemInDarkTheme()
             val (effectiveDark, _) = resolveEffectiveTheme(
-                mode = themeMode,
+                mode = shellTheme.themeMode,
                 systemDark = systemDark,
-                todayFajr = todayFajr,
-                todayMaghrib = todayMaghrib,
-                scheduledStartMinutes = state.settings.scheduledDarkStartMinutes,
-                scheduledEndMinutes = state.settings.scheduledDarkEndMinutes
+                todayFajr = shellTheme.todayFajr,
+                todayMaghrib = shellTheme.todayMaghrib,
+                scheduledStartMinutes = shellTheme.scheduledDarkStartMinutes,
+                scheduledEndMinutes = shellTheme.scheduledDarkEndMinutes
             )
 
             val view = LocalView.current
@@ -71,44 +81,131 @@ class MainActivity : ComponentActivity() {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                         window.isNavigationBarContrastEnforced = false
                     }
+                    if (shellTheme.flagSecureEnabled) {
+                        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                    } else {
+                        window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                    }
                 }
             }
 
-            val skyPhase = if (state.settings.skyPhaseBackdropEnabled) {
-                com.example.domain.model.resolveSolarSkyPhase(
-                    resolved = state.today?.resolved,
-                    sunrise = state.today?.sunrise,
-                    zone = state.today?.zone ?: java.time.ZoneId.systemDefault()
+            var prevLoading by rememberSaveable { mutableStateOf(true) }
+            var prevLockPref by rememberSaveable { mutableStateOf(false) }
+            var isAppLocked by rememberSaveable { mutableStateOf(false) }
+            var lockError by remember { mutableStateOf<String?>(null) }
+            var promptInFlight by remember { mutableStateOf(false) }
+            var autoTriggeredThisLock by remember { mutableStateOf(false) }
+
+            LaunchedEffect(shellTheme.loading, shellTheme.appLockEnabled) {
+                if (!shellTheme.loading) {
+                    if (prevLoading) {
+                        prevLoading = false
+                        prevLockPref = shellTheme.appLockEnabled
+                        if (shellTheme.appLockEnabled) {
+                            isAppLocked = true
+                        }
+                    } else if (shellTheme.appLockEnabled != prevLockPref) {
+                        prevLockPref = shellTheme.appLockEnabled
+                        if (!shellTheme.appLockEnabled) {
+                            isAppLocked = false
+                            lockError = null
+                        }
+                    }
+                }
+            }
+
+            val lifecycleOwner = LocalLifecycleOwner.current
+            DisposableEffect(lifecycleOwner, shellTheme.appLockEnabled) {
+                val observer = LifecycleEventObserver { _, event ->
+                    when (event) {
+                        Lifecycle.Event.ON_START -> viewModel.setForegroundActive(true)
+                        Lifecycle.Event.ON_STOP -> {
+                            viewModel.setForegroundActive(false)
+                            if (shellTheme.appLockEnabled &&
+                                !isChangingConfigurations &&
+                                !promptInFlight
+                            ) {
+                                isAppLocked = true
+                                autoTriggeredThisLock = false
+                                lockError = null
+                            }
+                        }
+                        else -> Unit
+                    }
+                }
+                lifecycleOwner.lifecycle.addObserver(observer)
+                onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+            }
+
+            val lockAvailability = AppLockManager.checkAvailability(this)
+            fun launchAppLockPrompt() {
+                if (promptInFlight) return
+                promptInFlight = true
+                lockError = null
+                AppLockManager.authenticate(
+                    activity = this,
+                    onSuccess = {
+                        promptInFlight = false
+                        isAppLocked = false
+                        lockError = null
+                    },
+                    onError = { err ->
+                        promptInFlight = false
+                        lockError = err
+                    }
                 )
-            } else {
-                null
+            }
+
+            LaunchedEffect(isAppLocked, shellTheme.appLockEnabled, shellTheme.loading) {
+                if (isAppLocked && shellTheme.appLockEnabled && !shellTheme.loading &&
+                    !autoTriggeredThisLock && lockAvailability == AppLockAvailability.AVAILABLE
+                ) {
+                    autoTriggeredThisLock = true
+                    launchAppLockPrompt()
+                }
             }
 
             AppTheme(
-                mode = themeMode,
-                animationSetting = state.settings.animationSetting,
-                dynamicColor = state.settings.dynamicColorEnabled,
-                accentPreset = state.settings.accentPreset,
-                highContrastGlass = state.settings.highContrastGlass,
-                textScalePreset = state.settings.textScalePreset,
-                warmNightTintEnabled = state.settings.warmNightTintEnabled,
-                celestialBackdropEnabled = state.settings.celestialBackdropEnabled,
-                use24HourClock = state.settings.use24HourClock,
-                glassDepthPreset = state.settings.glassDepthPreset,
-                geometricAccentsEnabled = state.settings.geometricAccentsEnabled,
-                compactPrayerRows = state.settings.compactPrayerRows,
-                skyPhase = skyPhase,
-                scheduledDarkStartMinutes = state.settings.scheduledDarkStartMinutes,
-                scheduledDarkEndMinutes = state.settings.scheduledDarkEndMinutes,
-                todayFajr = todayFajr,
-                todayMaghrib = todayMaghrib,
-                todayIsha = todayIsha
+                mode = shellTheme.themeMode,
+                animationSetting = shellTheme.animationSetting,
+                dynamicColor = shellTheme.dynamicColor,
+                accentPreset = shellTheme.accentPreset,
+                highContrastGlass = shellTheme.highContrastGlass,
+                textScalePreset = shellTheme.textScalePreset,
+                warmNightTintEnabled = shellTheme.warmNightTintEnabled,
+                celestialBackdropEnabled = shellTheme.celestialBackdropEnabled,
+                use24HourClock = shellTheme.use24HourClock,
+                glassDepthPreset = shellTheme.glassDepthPreset,
+                geometricAccentsEnabled = shellTheme.geometricAccentsEnabled,
+                compactPrayerRows = shellTheme.compactPrayerRows,
+                skyPhase = shellTheme.skyPhase,
+                scheduledDarkStartMinutes = shellTheme.scheduledDarkStartMinutes,
+                scheduledDarkEndMinutes = shellTheme.scheduledDarkEndMinutes,
+                todayFajr = shellTheme.todayFajr,
+                todayMaghrib = shellTheme.todayMaghrib,
+                todayIsha = shellTheme.todayIsha
             ) {
-                AppShell(
-                    widthSizeClass = windowSizeClass.widthSizeClass,
-                    viewModel = viewModel,
-                    destinationRequests = destinationRequests
-                )
+                if (isAppLocked && shellTheme.appLockEnabled && !shellTheme.loading) {
+                    AppLockGateOverlay(
+                        availability = lockAvailability,
+                        errorMessage = lockError,
+                        onUnlockClick = { launchAppLockPrompt() },
+                        onDisableMissingLock = {
+                            viewModel.setPrivacyOptions(
+                                appLockEnabled = false,
+                                flagSecureEnabled = shellTheme.flagSecureEnabled,
+                                redactNotificationDetails = viewModel.uiState.value.settings.redactNotificationDetails
+                            )
+                            isAppLocked = false
+                        }
+                    )
+                } else {
+                    AppShell(
+                        widthSizeClass = windowSizeClass.widthSizeClass,
+                        viewModel = viewModel,
+                        destinationRequests = destinationRequests
+                    )
+                }
             }
         }
     }

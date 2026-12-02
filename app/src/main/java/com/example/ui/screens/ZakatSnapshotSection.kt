@@ -49,10 +49,12 @@ internal fun ZakatSnapshotHistoryCard(
     snapshots: List<ZakatSnapshot>,
     breakdown: ZakatBreakdown,
     standard: ZakatNisabStandard,
+    currencyCode: String = "",
     currentHijriYear: String,
     gregorianDate: LocalDate,
     onSaveSnapshot: (ZakatSnapshot) -> Unit,
-    onDeleteSnapshot: (String) -> Unit
+    onDeleteSnapshot: (String) -> Unit,
+    onApplySnapshotStandard: (ZakatNisabStandard) -> Unit = {}
 ) {
     val c = LocalAppColors.current
     var showSaveDialog by remember { mutableStateOf(false) }
@@ -91,14 +93,28 @@ internal fun ZakatSnapshotHistoryCard(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("zakat_save_snapshot_button")
             )
-            if (snapshots.isEmpty()) {
+            val orderedSnapshots = remember(snapshots) {
+                snapshots.sortedByDescending { it.savedAtMillis }
+            }
+            orderedSnapshots.firstOrNull()?.let { latest ->
+                SecondaryGlassButton(
+                    text = "Use latest snapshot standard (${latest.nisabStandard})",
+                    onClick = { onApplySnapshotStandard(ZakatNisabStandard.fromKey(latest.nisabStandard)) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("zakat_apply_latest_snapshot_button")
+                )
+            }
+            if (orderedSnapshots.isEmpty()) {
                 Text(
                     text = "No annual snapshots saved yet.",
                     style = MaterialTheme.typography.labelSmall,
                     color = c.textSecondary
                 )
             } else {
-                snapshots.forEach { snap ->
+                orderedSnapshots.forEachIndexed { index, snap ->
+                    val previousSnap = orderedSnapshots.getOrNull(index + 1)
                     FrostedCard(modifier = Modifier.testTag("zakat_snapshot_row_${snap.id}")) {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Row(
@@ -140,8 +156,33 @@ internal fun ZakatSnapshotHistoryCard(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(16.dp)
                             ) {
-                                LabeledValue("Net wealth", String.format(Locale.US, "%,.2f", snap.netZakatableWealth))
-                                LabeledValue("Zakat due", String.format(Locale.US, "%,.2f", snap.zakatDue), c.accent)
+                                LabeledValue("Net wealth", formatZakatWithCode(snap.netZakatableWealth, currencyCode))
+                                LabeledValue("Zakat due", formatZakatWithCode(snap.zakatDue, currencyCode), c.accent)
+                                LabeledValue(
+                                    stringResource(R.string.zakat_nisab_label),
+                                    "${snap.nisabStandard} · ${String.format(Locale.US, "%,.0f", snap.nisabThresholdAmount)}"
+                                )
+                            }
+                            if (previousSnap != null) {
+                                val wealthDelta = snap.netZakatableWealth - previousSnap.netZakatableWealth
+                                val dueDelta = snap.zakatDue - previousSnap.zakatDue
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("zakat_snapshot_yoy_${snap.id}"),
+                                    horizontalArrangement = Arrangement.spacedBy(16.dp)
+                                ) {
+                                    LabeledValue(
+                                        stringResource(R.string.zakat_yoy_wealth_delta),
+                                        formatSignedAmount(wealthDelta),
+                                        if (wealthDelta >= 0) c.success else c.warning
+                                    )
+                                    LabeledValue(
+                                        stringResource(R.string.zakat_yoy_due_delta),
+                                        formatSignedAmount(dueDelta),
+                                        if (dueDelta >= 0) c.accent else c.textSecondary
+                                    )
+                                }
                             }
                             if (snap.note.isNotBlank()) {
                                 Text(
@@ -261,4 +302,14 @@ private fun SaveZakatSnapshotDialog(
             }
         }
     )
+}
+
+private fun formatZakatWithCode(value: Double, currencyCode: String): String {
+    val num = String.format(Locale.US, "%,.2f", value.coerceAtLeast(0.0))
+    return if (currencyCode.isBlank()) num else "${currencyCode.trim()} $num"
+}
+
+private fun formatSignedAmount(value: Double): String {
+    val prefix = if (value > 0.004) "+" else if (value < -0.004) "-" else ""
+    return prefix + String.format(Locale.US, "%,.2f", kotlin.math.abs(value))
 }

@@ -6,7 +6,9 @@ import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -26,6 +28,7 @@ import com.example.domain.model.CalculationPreset
 import com.example.domain.model.MosqueProfile
 import com.example.domain.model.OfflineCityCatalog
 import com.example.domain.model.QasrAdvisor
+import com.example.domain.model.QuranStructureData
 import com.example.domain.model.SavedPlace
 import com.example.domain.model.ZakatCalculator
 import com.example.domain.model.ZakatInput
@@ -35,6 +38,7 @@ import com.example.navigation.PermissionActions
 import com.example.ui.AppUiState
 import com.example.ui.AppViewModel
 import com.example.ui.screens.NotificationSettingsScreen
+import com.example.ui.screens.QuranScreen
 import com.example.ui.screens.ZakatSnapshotHistoryCard
 import com.example.ui.today.TodayQasrCard
 import kotlinx.coroutines.test.runTest
@@ -335,5 +339,108 @@ class Part17FeatureAndSyncTests {
         composeRule.onNode(hasVerticalScroll()).performScrollToNode(hasTestTag("snooze_duration_card"))
         composeRule.onNodeWithTag("snooze_duration_card").assertIsDisplayed()
         composeRule.onNodeWithTag("snooze_chip_15").assertIsDisplayed()
+    }
+
+    @Test
+    fun quranStructureData_classifiesMadaniAndMakkiSurahsAccurately() {
+        val surahs = QuranStructureData.surahs
+        assertEquals(114, surahs.size)
+        val madani = surahs.filter { it.isMadani }
+        val makki = surahs.filter { !it.isMadani }
+        assertEquals(28, madani.size)
+        assertEquals(86, makki.size)
+
+        assertTrue(surahs.first { it.number == 2 }.isMadani)   // Al-Baqarah
+        assertTrue(surahs.first { it.number == 110 }.isMadani) // An-Nasr
+        assertFalse(surahs.first { it.number == 1 }.isMadani)  // Al-Fatihah
+        assertFalse(surahs.first { it.number == 112 }.isMadani) // Al-Ikhlas
+    }
+
+    @Test
+    fun zakatSnapshotHistoryCard_showsNisabThresholdAndYoyDeltasForMultipleSnapshots() {
+        val breakdown = ZakatCalculator.calculateZakat(
+            ZakatInput(
+                cash = 12000.0,
+                goldPricePerGram = 80.0,
+                nisabStandard = ZakatNisabStandard.GOLD
+            )
+        )
+        val older = ZakatSnapshot(
+            id = "snap-1446",
+            label = "Ramadan 1446",
+            hijriYear = "1446 AH",
+            gregorianDate = "2025-03-20",
+            nisabStandard = "GOLD",
+            nisabThresholdAmount = 6800.0,
+            totalAssets = 10000.0,
+            totalLiabilities = 0.0,
+            netZakatableWealth = 10000.0,
+            zakatDue = 250.0,
+            aboveNisab = true,
+            note = "",
+            savedAtMillis = 1_000_000L
+        )
+        val newer = ZakatSnapshot(
+            id = "snap-1447",
+            label = "Ramadan 1447",
+            hijriYear = "1447 AH",
+            gregorianDate = "2026-03-10",
+            nisabStandard = "GOLD",
+            nisabThresholdAmount = 7000.0,
+            totalAssets = 12000.0,
+            totalLiabilities = 0.0,
+            netZakatableWealth = 12000.0,
+            zakatDue = 300.0,
+            aboveNisab = true,
+            note = "",
+            savedAtMillis = 2_000_000L
+        )
+        composeRule.setContent {
+            AppTheme(mode = ThemeMode.DARK, animationSetting = AnimationSetting.OFF) {
+                ZakatSnapshotHistoryCard(
+                    snapshots = listOf(older, newer),
+                    breakdown = breakdown,
+                    standard = ZakatNisabStandard.GOLD,
+                    currentHijriYear = "1447 AH",
+                    gregorianDate = LocalDate.of(2026, 3, 10),
+                    onSaveSnapshot = {},
+                    onDeleteSnapshot = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("zakat_snapshot_yoy_snap-1447").assertIsDisplayed()
+        composeRule.onNodeWithText("+2,000.00").assertIsDisplayed()
+        composeRule.onNodeWithText("+50.00").assertIsDisplayed()
+        composeRule.onNodeWithText("GOLD · 7,000").assertIsDisplayed()
+    }
+
+    @Test
+    fun quranScreen_filtersMakkiAndMadaniSurahsAndUpdatesLiveCount() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val viewModel = AppViewModel(app)
+        composeRule.setContent {
+            AppTheme(mode = ThemeMode.DARK, animationSetting = AnimationSetting.OFF) {
+                QuranScreen(
+                    state = AppUiState(loading = false, settings = AppSettings()),
+                    viewModel = viewModel,
+                    widthSizeClass = WindowWidthSizeClass.Compact
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNode(hasVerticalScroll()).performScrollToNode(hasTestTag("quran_filter_madani"))
+        composeRule.onNodeWithTag("quran_filter_madani").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("quran_surah_count_label").assertTextEquals("28 Surahs")
+        composeRule.onNode(hasVerticalScroll()).performScrollToNode(hasText("2. Al-Baqarah"))
+        composeRule.onNodeWithText("2. Al-Baqarah").assertIsDisplayed()
+        composeRule.onNodeWithText("1. Al-Fatihah").assertDoesNotExist()
+
+        composeRule.onNode(hasVerticalScroll()).performScrollToNode(hasTestTag("quran_filter_makki"))
+        composeRule.onNodeWithTag("quran_filter_makki").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("quran_surah_count_label").assertTextEquals("86 Surahs")
     }
 }

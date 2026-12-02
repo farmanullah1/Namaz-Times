@@ -47,9 +47,13 @@ object DetailRoutes {
     const val NAMES_99 = "detail/names_99"
     const val ZAKAT = "detail/zakat"
     const val BACKUP = "detail/backup"
+    const val PRIVACY = "detail/privacy"
     const val APPEARANCE = "detail/appearance"
     const val ABOUT = "detail/about"
     const val ONBOARDING = "detail/onboarding"
+    const val SEARCH = "detail/search"
+    const val RAMADAN = "detail/ramadan"
+    const val ROUTINES = "detail/routines"
 
     fun mosqueEditor(mosqueId: String? = null): String =
         if (mosqueId.isNullOrBlank()) "detail/mosque_editor"

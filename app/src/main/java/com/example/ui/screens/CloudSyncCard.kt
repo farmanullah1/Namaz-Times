@@ -48,12 +48,16 @@ internal fun CloudSyncCard(
     lastCloudSyncMillis: Long?,
     busy: Boolean,
     statusMessage: String?,
+    syncFailed: Boolean = false,
+    pendingDeletesCount: Int = 0,
+    customAudioNeedsReplacement: Boolean = false,
     onSignIn: (Context) -> Unit,
     onSignOut: () -> Unit,
     onSyncNow: () -> Unit
 ) {
     val c = LocalAppColors.current
     val context = LocalContext.current
+    var showPolicyDetails by remember { mutableStateOf(false) }
     val syncFormatter = remember { DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm", Locale.getDefault()) }
     val formattedLastSync = remember(lastCloudSyncMillis) {
         lastCloudSyncMillis?.let {
@@ -76,8 +80,17 @@ internal fun CloudSyncCard(
                     modifier = Modifier.semantics { heading() }
                 )
                 Pill(
-                    text = if (authState is CloudAuthState.SignedIn) "Connected" else "Local only",
-                    color = if (authState is CloudAuthState.SignedIn) c.success else c.textSecondary,
+                    text = when {
+                        busy -> "Syncing..."
+                        syncFailed -> "Sync issue"
+                        authState is CloudAuthState.SignedIn -> "Connected"
+                        else -> "Local only"
+                    },
+                    color = when {
+                        syncFailed -> c.error
+                        authState is CloudAuthState.SignedIn -> c.success
+                        else -> c.textSecondary
+                    },
                     background = c.glassSurfaceStrong
                 )
             }
@@ -88,6 +101,9 @@ internal fun CloudSyncCard(
             )
             when (authState) {
                 is CloudAuthState.SignedOut -> {
+                    if (pendingDeletesCount > 0) {
+                        LabeledValue("Pending offline deletes", "$pendingDeletesCount queued for next sync")
+                    }
                     PrimaryButton(
                         text = if (busy) "Signing in..." else stringResource(R.string.cloud_sync_sign_in),
                         enabled = !busy,
@@ -100,12 +116,19 @@ internal fun CloudSyncCard(
                 is CloudAuthState.SignedIn -> {
                     LabeledValue("Account", authState.email.ifBlank { authState.displayName })
                     LabeledValue("Last cloud sync", formattedLastSync ?: "Not synced yet")
+                    if (pendingDeletesCount > 0) {
+                        LabeledValue("Pending deletions", "$pendingDeletesCount queued to sync")
+                    }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         PrimaryButton(
-                            text = if (busy) "Syncing..." else stringResource(R.string.cloud_sync_now),
+                            text = when {
+                                busy -> "Syncing..."
+                                syncFailed -> "Retry sync"
+                                else -> stringResource(R.string.cloud_sync_now)
+                            },
                             enabled = !busy,
                             onClick = onSyncNow,
                             modifier = Modifier
@@ -125,12 +148,36 @@ internal fun CloudSyncCard(
                     }
                 }
             }
+            if (customAudioNeedsReplacement) {
+                Text(
+                    text = "A synced reminder uses Custom Audio, whose sound file is device-local. Choose a local audio file on this device under Notification Settings or Mosque Reminders.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = c.warning
+                )
+            }
             if (!statusMessage.isNullOrBlank()) {
                 Text(
                     text = statusMessage,
                     style = MaterialTheme.typography.labelSmall,
-                    color = c.accent,
+                    color = if (syncFailed) c.error else c.accent,
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                )
+            }
+            TextButton(
+                onClick = { showPolicyDetails = !showPolicyDetails },
+                modifier = Modifier.testTag("cloud_sync_policy_toggle")
+            ) {
+                Text(
+                    text = if (showPolicyDetails) "Hide sync policy" else "What syncs vs stays local",
+                    color = c.accent
+                )
+            }
+            if (showPolicyDetails) {
+                Text(
+                    text = "Synced when signed in: core prayer/theme/Hijri/Zakat settings, saved places, mosques, schedules, single-date overrides, reminder toggles & offsets, prayer history, Qada records, Quran sessions, bookmarks/notes, Du'a journal, Zakat snapshots, and deletion tombstones.\n" +
+                        "Stays on this device only: custom audio file URIs, GPS location history/diagnostics, alarm schedule cache, DND state, daily Tasbih/Adhkar/Asma/Jumu'ah/fasting logs, glass visual presets, and local JSON backup files.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = c.textSecondary
                 )
             }
         }

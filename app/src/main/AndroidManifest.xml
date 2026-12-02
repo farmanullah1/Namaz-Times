@@ -156,6 +156,16 @@
             </intent-filter>
         </service>
 
+        <service
+            android:name=".prayer.ScheduleMaintenanceJobService"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <service
+            android:name=".backup.AutoBackupJobService"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
         <receiver
             android:name=".widgets.HijriWidgetProvider"
             android:exported="true">

@@ -45,8 +45,9 @@ class PrayerScheduleService(private val factory: PrayerOccurrenceFactory) {
         snapshot: MosqueSnapshot,
         now: Instant
     ): TodayContext {
+        val initialMosque = snapshot.mosque(settings.manualMosqueId)?.takeIf { isEligible(it) }
         val zone = factory.resolveZone(
-            snapshot.mosque(settings.manualMosqueId),
+            initialMosque,
             snapshot.place(settings.manualPlaceId)
         )
         val today = now.atZone(zone).toLocalDate()
@@ -64,8 +65,8 @@ class PrayerScheduleService(private val factory: PrayerOccurrenceFactory) {
             LocationMode.AUTOMATIC -> settings.lastAutoPlaceId ?: settings.manualPlaceId
             LocationMode.TEMPORARY -> settings.lastAutoPlaceId ?: settings.manualPlaceId
         }
-        val mosque = snapshot.mosque(mosqueId)
-        val place = snapshot.place(placeId) ?: snapshot.places.firstOrNull { it.mosqueProfileId == mosqueId }
+        val mosque = snapshot.mosque(mosqueId)?.takeIf { isEligible(it) }
+        val place = snapshot.place(placeId) ?: snapshot.places.firstOrNull { it.mosqueProfileId == mosque?.id }
         val travelMode = mosque == null
 
         val builds = listOf(today.minusDays(1), today, today.plusDays(1)).map { date ->

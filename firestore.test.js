@@ -458,3 +458,82 @@ test("Owner can sync places, mosques, schedules, overrides, reminderPrefs, praye
     })
   );
 });
+
+test("Owner can manage deletion tombstones while invalid entity types, cross-user access, and immutable key tampering fail", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const aliceTomb = aliceDb
+    .collection("users")
+    .doc(ALICE_UID)
+    .collection("tombstones")
+    .doc("MOSQUE_mosque_1");
+  const created = validCreatedAt();
+
+  await assertSucceeds(
+    aliceTomb.set({
+      userId: ALICE_UID,
+      entityType: "MOSQUE",
+      docId: "mosque_1",
+      deletedAtMillis: 1795865000000,
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+
+  await assertSucceeds(
+    aliceTomb.update({
+      deletedAtMillis: 1795865005000,
+      updatedAt: validUpdatedAt(),
+    })
+  );
+
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("tombstones").get()
+  );
+
+  // Immutable entityType/docId cannot be changed on update
+  await assertFails(
+    aliceTomb.update({
+      entityType: "PLACE",
+      updatedAt: validUpdatedAt(),
+    })
+  );
+
+  // Unknown entityType rejected
+  await assertFails(
+    aliceDb
+      .collection("users")
+      .doc(ALICE_UID)
+      .collection("tombstones")
+      .doc("UNKNOWN_1")
+      .set({
+        userId: ALICE_UID,
+        entityType: "UNKNOWN_COLLECTION",
+        docId: "1",
+        deletedAtMillis: 1795865000000,
+        createdAt: created,
+        updatedAt: created,
+      })
+  );
+
+  // Cross-user Bob denied
+  await assertFails(
+    bobDb
+      .collection("users")
+      .doc(ALICE_UID)
+      .collection("tombstones")
+      .doc("MOSQUE_mosque_1")
+      .get()
+  );
+  await assertFails(
+    bobDb
+      .collection("users")
+      .doc(ALICE_UID)
+      .collection("tombstones")
+      .doc("MOSQUE_mosque_1")
+      .delete()
+  );
+
+  // Owner delete succeeds
+  await assertSucceeds(aliceTomb.delete());
+});

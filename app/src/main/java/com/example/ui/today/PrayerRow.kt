@@ -238,7 +238,7 @@ fun PrayerRow(
                         style = MaterialTheme.typography.labelMedium.copy(
                             fontFamily = com.example.core.design.AmiriFontFamily
                         ),
-                        color = if (compact && row.isFridayJumuah) c.accent else c.textSecondary,
+                        color = if (compact && row.isFridayJumuah) c.accentInk else c.textSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -251,7 +251,7 @@ fun PrayerRow(
                         row.sourceLabel?.let { add(it) }
                     }.joinToString(" · "),
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (row.isFridayJumuah) c.accent else c.textSecondary,
+                    color = if (row.isFridayJumuah) c.accentInk else c.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -282,7 +282,7 @@ fun PrayerRow(
                     fontFamily = if (row.iqamahFormatted != null) com.example.core.design.JetBrainsMonoFamily else com.example.core.design.PlusJakartaSansFamily,
                     fontFeatureSettings = "tnum"
                 ),
-                color = if (row.iqamahFormatted != null && isCurrent) c.accent else c.textSecondary,
+                color = if (row.iqamahFormatted != null && isCurrent) c.accentInk else c.textSecondary,
                 maxLines = 1,
                 softWrap = false
             )

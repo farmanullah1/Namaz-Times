@@ -158,6 +158,7 @@ data class AppSettings(
     val zakatGoldPricePerGram: String = "",
     val zakatSilverPricePerGram: String = "",
     val fidyahMealCost: String = "",
+    val zakatCurrencyCode: String = "",
 
     val widgetShowIqamah: Boolean = true,
     val widgetShowHijri: Boolean = true,
@@ -175,7 +176,21 @@ data class AppSettings(
     val qasrThresholdKm: Double = 77.7,
     val manualTravelMode: Boolean = false,
     val lastCloudSyncMillis: Long? = null,
-    val settingsUpdatedAtMillis: Long = 0L
+    val settingsUpdatedAtMillis: Long = 0L,
+    val rukuBookmarkUpdatedAtMillis: Map<String, Long> = emptyMap(),
+    val deletedDuaTombstones: Map<String, Long> = emptyMap(),
+    val deletedBookmarkTombstones: Map<String, Long> = emptyMap(),
+    val lastTestAlarmStatus: String = "",
+    val lastTestAlarmAtMillis: Long? = null,
+    val appLockEnabled: Boolean = false,
+    val flagSecureEnabled: Boolean = false,
+    val redactNotificationDetails: Boolean = false,
+    val lastAutoBackupError: String = "",
+    val ramadanTaraweehDates: Set<String> = emptySet(),
+    val ramadanTaraweehRakaat: Int = 8,
+    val ramadanLastTenDeeds: Map<String, Set<String>> = emptyMap(),
+    val devotionalRoutines: List<DevotionalRoutine> = emptyList(),
+    val routineCompletedSteps: Map<String, Set<String>> = emptyMap()
 ) {
     val temporaryActiveAt: (Instant) -> Boolean = { now ->
         temporaryMosqueId != null && temporaryExpiresAtMillis != null && temporaryExpiresAtMillis > now.toEpochMilli()

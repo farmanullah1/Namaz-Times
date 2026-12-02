@@ -76,7 +76,8 @@ data class ManualOverride(
     val date: LocalDate,
     val prayer: PrayerName,
     val adhan: String? = null,
-    val iqamah: String? = null
+    val iqamah: String? = null,
+    val updatedAt: Long = 0L
 )
 
 enum class ReminderSoundMode(val title: String) {
@@ -95,7 +96,8 @@ data class ReminderPreference(
     val preAdhanMinutes: Int? = null,
     val preIqamahMinutes: Int? = null,
     val soundMode: ReminderSoundMode = ReminderSoundMode.SYSTEM,
-    val customSoundUri: String? = null
+    val customSoundUri: String? = null,
+    val updatedAt: Long = 0L
 )
 
 /** One resolved timetable for one local date, with the layer that supplied each field. */

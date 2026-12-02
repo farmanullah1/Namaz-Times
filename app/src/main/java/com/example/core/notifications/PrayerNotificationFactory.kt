@@ -32,8 +32,23 @@ class PrayerNotificationFactory(private val context: Context) {
         sourceLabel: String,
         iqamahLabel: String?,
         offsetMinutes: Int,
-        inexact: Boolean
+        inexact: Boolean,
+        redactDetails: Boolean = false
     ): ReminderCopy {
+        if (redactDetails) {
+            val precision = if (inexact) {
+                "\nAndroid may delay this reminder because exact alarm access is unavailable."
+            } else {
+                ""
+            }
+            val neutralBody = "Scheduled reminder · $timeLabel"
+            return ReminderCopy(
+                title = "Namaz Times",
+                body = neutralBody,
+                bigText = "$neutralBody$precision",
+                channelId = NotificationChannels.channelIdFor(eventType.name)
+            )
+        }
         val arabic = prayer.arabicTitle
         val title = when (eventType) {
             PrayerEventType.ADHAN -> "${prayer.title} — Adhan"
@@ -92,7 +107,8 @@ class PrayerNotificationFactory(private val context: Context) {
         soundMode: ReminderSoundMode,
         includeMarkPrayed: Boolean = true,
         eventType: PrayerEventType = PrayerEventType.ADHAN,
-        snoozeMinutes: Int = 10
+        snoozeMinutes: Int = 10,
+        redactDetails: Boolean = false
     ): android.app.Notification {
         val notificationId = PrayerAlarmScheduler.stableRequestCode("notification|$occurrenceId")
         val destination = when (eventType) {
@@ -109,13 +125,17 @@ class PrayerNotificationFactory(private val context: Context) {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val subTextLabel = when (eventType) {
-            PrayerEventType.TAHAJJUD -> "قيام الليل"
-            PrayerEventType.SUHOOR -> "السحور"
-            PrayerEventType.IFTAR -> "الإفطار"
-            PrayerEventType.ADHKAR_MORNING -> "أذكار الصباح"
-            PrayerEventType.ADHKAR_EVENING -> "أذكار المساء"
-            else -> prayer.arabicTitle
+        val subTextLabel = if (redactDetails) {
+            null
+        } else {
+            when (eventType) {
+                PrayerEventType.TAHAJJUD -> "قيام الليل"
+                PrayerEventType.SUHOOR -> "السحور"
+                PrayerEventType.IFTAR -> "الإفطار"
+                PrayerEventType.ADHKAR_MORNING -> "أذكار الصباح"
+                PrayerEventType.ADHKAR_EVENING -> "أذكار المساء"
+                else -> prayer.arabicTitle
+            }
         }
 
         val builder = NotificationCompat.Builder(context, copy.channelId)
@@ -123,7 +143,7 @@ class PrayerNotificationFactory(private val context: Context) {
             .setColor(Color.parseColor("#0D4E38"))
             .setContentTitle(copy.title)
             .setContentText(copy.body)
-            .setSubText(subTextLabel)
+            .apply { if (subTextLabel != null) setSubText(subTextLabel) }
             .setStyle(NotificationCompat.BigTextStyle().bigText(copy.bigText))
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -132,7 +152,7 @@ class PrayerNotificationFactory(private val context: Context) {
             .setOnlyAlertOnce(true)
             .setContentIntent(contentIntent)
 
-        if (includeMarkPrayed) {
+        if (includeMarkPrayed && !redactDetails) {
             builder.addAction(
                 0,
                 "Mark as prayed",
@@ -152,20 +172,20 @@ class PrayerNotificationFactory(private val context: Context) {
             eventType != PrayerEventType.IFTAR
         if (showPrayerActions) {
             val cleanSnooze = snoozeMinutes.coerceIn(1, 60)
-            builder
-                .addAction(
-                    0,
-                    "Snooze ${cleanSnooze}m",
-                    actionPendingIntent(
-                        action = NotificationActionReceiver.ACTION_SNOOZE,
-                        requestCode = PrayerAlarmScheduler.stableRequestCode("snooze|$occurrenceId"),
-                        occurrenceId = occurrenceId,
-                        prayer = prayer.name,
-                        trackingDate = trackingDate,
-                        mosqueId = mosqueId
-                    )
+            builder.addAction(
+                0,
+                "Snooze ${cleanSnooze}m",
+                actionPendingIntent(
+                    action = NotificationActionReceiver.ACTION_SNOOZE,
+                    requestCode = PrayerAlarmScheduler.stableRequestCode("snooze|$occurrenceId"),
+                    occurrenceId = occurrenceId,
+                    prayer = prayer.name,
+                    trackingDate = trackingDate,
+                    mosqueId = mosqueId
                 )
-                .addAction(
+            )
+            if (!redactDetails) {
+                builder.addAction(
                     0,
                     "Open Qibla",
                     PendingIntent.getActivity(
@@ -178,7 +198,8 @@ class PrayerNotificationFactory(private val context: Context) {
                         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                     )
                 )
-        } else if (eventType == PrayerEventType.ADHKAR_MORNING || eventType == PrayerEventType.ADHKAR_EVENING) {
+            }
+        } else if (!redactDetails && (eventType == PrayerEventType.ADHKAR_MORNING || eventType == PrayerEventType.ADHKAR_EVENING)) {
             builder.addAction(
                 0,
                 "Open Adhkar",

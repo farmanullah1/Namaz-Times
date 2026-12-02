@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Upsert
 import com.example.data.local.entity.ManualOverrideEntity
 import com.example.data.local.entity.MosqueProfileEntity
 import com.example.data.local.entity.MosqueScheduleEntity
@@ -22,7 +23,7 @@ interface MosqueDao {
     @Query("SELECT * FROM mosque_profiles WHERE id = :id LIMIT 1")
     suspend fun getProfile(id: String): MosqueProfileEntity?
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun upsertProfile(profile: MosqueProfileEntity)
 
     @Query("DELETE FROM mosque_profiles WHERE id = :id")
@@ -40,7 +41,7 @@ interface MosqueDao {
     @Query("SELECT * FROM mosque_schedules WHERE id = :id LIMIT 1")
     suspend fun getSchedule(id: String): MosqueScheduleEntity?
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun upsertSchedule(schedule: MosqueScheduleEntity)
 
     @Query("DELETE FROM mosque_schedules WHERE id = :id")
@@ -87,6 +88,9 @@ interface MosqueDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertReminderPreferences(preferences: List<ReminderPreferenceEntity>)
+
+    @Query("DELETE FROM reminder_preferences WHERE mosqueId = :mosqueId AND prayer = :prayer")
+    suspend fun deleteReminderPreference(mosqueId: String, prayer: String)
 
     @Query("DELETE FROM reminder_preferences")
     suspend fun deleteAllReminderPreferences()

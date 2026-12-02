@@ -115,7 +115,8 @@ service cloud.firestore {
              data.date is string && data.date.size() >= 8 && data.date.size() <= 20 &&
              data.prayer is string && data.prayer.size() >= 1 && data.prayer.size() <= 32 &&
              (!('adhan' in data) || (data.adhan is string && data.adhan.size() <= 16)) &&
-             (!('iqamah' in data) || (data.iqamah is string && data.iqamah.size() <= 16));
+             (!('iqamah' in data) || (data.iqamah is string && data.iqamah.size() <= 16)) &&
+             (!('deviceUpdatedAtMillis' in data) || (data.deviceUpdatedAtMillis is int && data.deviceUpdatedAtMillis >= 0));
     }
 
     function isValidReminderPref(data, userId) {
@@ -126,7 +127,8 @@ service cloud.firestore {
              data.iqamahEnabled is bool &&
              (!('preAdhanMinutes' in data) || (data.preAdhanMinutes is int && data.preAdhanMinutes >= 0 && data.preAdhanMinutes <= 180)) &&
              (!('preIqamahMinutes' in data) || (data.preIqamahMinutes is int && data.preIqamahMinutes >= 0 && data.preIqamahMinutes <= 180)) &&
-             data.soundMode is string && data.soundMode.size() >= 1 && data.soundMode.size() <= 32;
+             data.soundMode is string && data.soundMode.size() >= 1 && data.soundMode.size() <= 32 &&
+             (!('deviceUpdatedAtMillis' in data) || (data.deviceUpdatedAtMillis is int && data.deviceUpdatedAtMillis >= 0));
     }
 
     function isValidPrayerHistory(data, userId) {
@@ -169,7 +171,8 @@ service cloud.firestore {
       return data.userId is string && data.userId == userId &&
              data.rukuKey is string && data.rukuKey.size() >= 3 && data.rukuKey.size() <= 32 &&
              data.bookmarked is bool &&
-             data.note is string && data.note.size() <= 2000;
+             data.note is string && data.note.size() <= 2000 &&
+             (!('deviceUpdatedAtMillis' in data) || (data.deviceUpdatedAtMillis is int && data.deviceUpdatedAtMillis >= 0));
     }
 
     function isValidPersonalDua(data, userId) {
@@ -196,6 +199,17 @@ service cloud.firestore {
              data.aboveNisab is bool &&
              data.note is string && data.note.size() <= 1000 &&
              data.savedAtMillis is int && data.savedAtMillis >= 0;
+    }
+
+    function isValidTombstone(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.entityType in [
+               'PLACE', 'MOSQUE', 'SCHEDULE', 'OVERRIDE', 'REMINDER_PREF',
+               'PRAYER_LOG', 'QADA', 'QURAN_SESSION', 'QURAN_BOOKMARK',
+               'DUA', 'ZAKAT_SNAPSHOT'
+             ] &&
+             isValidId(data.docId) &&
+             data.deletedAtMillis is int && data.deletedAtMillis >= 0;
     }
 
     // --- USER-SCOPED COLLECTIONS ---
@@ -328,7 +342,7 @@ service cloud.firestore {
                          ]) &&
                          incoming().keys().hasOnly([
                            'userId', 'mosqueId', 'date', 'prayer', 'adhan', 'iqamah',
-                           'createdAt', 'updatedAt'
+                           'deviceUpdatedAtMillis', 'createdAt', 'updatedAt'
                          ]) &&
                          hasValidTimestampsOnCreate() &&
                          isValidManualOverride(incoming(), userId);
@@ -338,7 +352,7 @@ service cloud.firestore {
                          hasValidTimestampsOnUpdate() &&
                          isValidManualOverride(incoming(), userId) &&
                          incoming().diff(existing()).affectedKeys().hasOnly([
-                           'date', 'prayer', 'adhan', 'iqamah', 'updatedAt'
+                           'date', 'prayer', 'adhan', 'iqamah', 'deviceUpdatedAtMillis', 'updatedAt'
                          ]);
         allow delete: if isOwner(userId) && isValidId(overrideId);
       }
@@ -354,7 +368,7 @@ service cloud.firestore {
                          incoming().keys().hasOnly([
                            'userId', 'mosqueId', 'prayer', 'adhanEnabled', 'iqamahEnabled',
                            'preAdhanMinutes', 'preIqamahMinutes', 'soundMode',
-                           'createdAt', 'updatedAt'
+                           'deviceUpdatedAtMillis', 'createdAt', 'updatedAt'
                          ]) &&
                          hasValidTimestampsOnCreate() &&
                          isValidReminderPref(incoming(), userId);
@@ -365,7 +379,8 @@ service cloud.firestore {
                          isValidReminderPref(incoming(), userId) &&
                          incoming().diff(existing()).affectedKeys().hasOnly([
                            'prayer', 'adhanEnabled', 'iqamahEnabled',
-                           'preAdhanMinutes', 'preIqamahMinutes', 'soundMode', 'updatedAt'
+                           'preAdhanMinutes', 'preIqamahMinutes', 'soundMode',
+                           'deviceUpdatedAtMillis', 'updatedAt'
                          ]);
         allow delete: if isOwner(userId) && isValidId(prefId);
       }
@@ -456,7 +471,8 @@ service cloud.firestore {
                            'userId', 'rukuKey', 'bookmarked', 'note', 'createdAt', 'updatedAt'
                          ]) &&
                          incoming().keys().hasOnly([
-                           'userId', 'rukuKey', 'bookmarked', 'note', 'createdAt', 'updatedAt'
+                           'userId', 'rukuKey', 'bookmarked', 'note',
+                           'deviceUpdatedAtMillis', 'createdAt', 'updatedAt'
                          ]) &&
                          hasValidTimestampsOnCreate() &&
                          isValidQuranBookmark(incoming(), userId);
@@ -466,7 +482,7 @@ service cloud.firestore {
                          hasValidTimestampsOnUpdate() &&
                          isValidQuranBookmark(incoming(), userId) &&
                          incoming().diff(existing()).affectedKeys().hasOnly([
-                           'bookmarked', 'note', 'updatedAt'
+                           'bookmarked', 'note', 'deviceUpdatedAtMillis', 'updatedAt'
                          ]);
         allow delete: if isOwner(userId) && isValidId(bookmarkId);
       }
@@ -525,6 +541,32 @@ service cloud.firestore {
                            'savedAtMillis', 'updatedAt'
                          ]);
         allow delete: if isOwner(userId) && isValidId(snapshotId);
+      }
+
+      match /tombstones/{tombstoneId} {
+        allow get: if isOwner(userId) && isValidId(tombstoneId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(tombstoneId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'entityType', 'docId', 'deletedAtMillis',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'entityType', 'docId', 'deletedAtMillis',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         hasValidTimestampsOnCreate() &&
+                         isValidTombstone(incoming(), userId);
+        allow update: if isOwner(userId) && isValidId(tombstoneId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().entityType == existing().entityType &&
+                         incoming().docId == existing().docId &&
+                         hasValidTimestampsOnUpdate() &&
+                         isValidTombstone(incoming(), userId) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'deletedAtMillis', 'updatedAt'
+                         ]);
+        allow delete: if isOwner(userId) && isValidId(tombstoneId);
       }
     }
   }

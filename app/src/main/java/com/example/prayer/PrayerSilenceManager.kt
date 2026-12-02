@@ -63,7 +63,15 @@ class PrayerSilenceManager(
         ) {
             return SilenceResult(false, "Do Not Disturb is already active; leaving your own setting untouched.")
         }
-        manager.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_PRIORITY)
+        try {
+            manager.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_PRIORITY)
+        } catch (_: SecurityException) {
+            return SilenceResult(
+                false,
+                "Do Not Disturb access was revoked by the system. The phone was not silenced.",
+                needsPolicyAccess = true
+            )
+        }
         val restoreAt = System.currentTimeMillis() + settings.prayerSilenceMinutes * 60_000L
         settingsRepository.setDndState(
             previousFilter = currentFilter,
@@ -80,7 +88,8 @@ class PrayerSilenceManager(
 
     /**
      * Restores the previous interruption filter only when the app's silence is still in effect.
-     * If the user changed DND in the meantime, the newer choice is preserved.
+     * If the user changed DND in the meantime, the newer choice is preserved. If DND policy
+     * access was revoked mid-window, the saved state is cleanly cleared without crashing.
      */
     suspend fun restoreIfDue(force: Boolean = false): Boolean {
         val settings = settingsRepository.current()
@@ -89,14 +98,51 @@ class PrayerSilenceManager(
         if (!force && Instant.now().toEpochMilli() < restoreAt) return false
 
         val manager = notificationManager ?: return false
+        if (!hasPolicyAccess()) {
+            settingsRepository.setDndState(previousFilter = null, silencedAt = null, restoreAt = null)
+            runCatching { NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID_SILENCE) }
+            return false
+        }
         val current = manager.currentInterruptionFilter
         val appOwned = current == NotificationManager.INTERRUPTION_FILTER_PRIORITY
-        if (appOwned) {
-            manager.setInterruptionFilter(previous)
+        val restored = if (appOwned) {
+            try {
+                manager.setInterruptionFilter(previous)
+                true
+            } catch (_: SecurityException) {
+                false
+            }
+        } else {
+            false
         }
         settingsRepository.setDndState(previousFilter = null, silencedAt = null, restoreAt = null)
         runCatching { NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID_SILENCE) }
-        return appOwned
+        return restored
+    }
+
+    /**
+     * Called after reboot or periodic maintenance: if silence restore is due, restores immediately;
+     * if the end timestamp is still in the future and app still owns DND, re-arms the restore alarm
+     * because AlarmManager alarms do not survive device reboot.
+     */
+    suspend fun recoverPendingSilenceAfterBoot(): Boolean {
+        val settings = settingsRepository.current()
+        if (settings.previousDndFilter == null) return false
+        val restoreAt = settings.dndRestoreAtMillis ?: return false
+        val now = Instant.now().toEpochMilli()
+        if (now >= restoreAt) {
+            return restoreIfDue(force = true)
+        }
+        val manager = notificationManager ?: return false
+        if (!hasPolicyAccess() || manager.currentInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_PRIORITY) {
+            settingsRepository.setDndState(previousFilter = null, silencedAt = null, restoreAt = null)
+            runCatching { NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID_SILENCE) }
+            return false
+        }
+        alarmScheduler.scheduleSilenceRestore(restoreAt)
+        val remainingMinutes = ((restoreAt - now) / 60_000L).toInt().coerceAtLeast(1)
+        postActiveSilenceNotification(remainingMinutes)
+        return true
     }
 
     suspend fun restoreNow(): Boolean = restoreIfDue(force = true)

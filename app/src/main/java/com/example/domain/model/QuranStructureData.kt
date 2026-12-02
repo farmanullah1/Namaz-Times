@@ -9,7 +9,8 @@ data class SurahInfo(
     val nameArabic: String,
     val rukusCount: Int,
     val startGlobalRuku: Int,
-    val juzNumber: Int
+    val juzNumber: Int,
+    val isMadani: Boolean = false
 )
 
 data class JuzInfo(
@@ -26,6 +27,11 @@ object QuranStructureData {
     const val TOTAL_RUKUS = 558
     const val TOTAL_SURAHS = 114
     const val TOTAL_JUZ = 30
+
+    private val madaniSurahNumbers: Set<Int> = setOf(
+        2, 3, 4, 5, 8, 9, 13, 22, 24, 33, 47, 48, 49, 55,
+        57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 76, 98, 99, 110
+    )
 
     val surahs: List<SurahInfo> = buildList {
         val raw = listOf(
@@ -156,7 +162,8 @@ object QuranStructureData {
                     nameArabic = arab,
                     rukusCount = count,
                     startGlobalRuku = currentGlobalRuku,
-                    juzNumber = juz
+                    juzNumber = juz,
+                    isMadani = num in madaniSurahNumbers
                 )
             )
             currentGlobalRuku += count

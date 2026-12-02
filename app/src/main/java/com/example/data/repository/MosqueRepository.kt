@@ -5,6 +5,9 @@ import com.example.data.local.Mappers.toEntity
 import com.example.data.local.NamazDatabase
 import com.example.data.local.entity.ManualOverrideEntity
 import com.example.data.local.entity.ReminderPreferenceEntity
+import com.example.data.local.entity.SyncEntityType
+import com.example.data.local.entity.SyncTombstoneEntity
+import com.example.data.local.entity.TombstoneIds
 import com.example.domain.model.ManualOverride
 import com.example.domain.model.MosqueProfile
 import com.example.domain.model.MosqueSchedule
@@ -59,7 +62,7 @@ class MosqueRepository(private val database: NamazDatabase) {
         )
     }
 
-    suspend fun upsertMosque(mosque: MosqueProfile) {
+    suspend fun upsertMosque(mosque: MosqueProfile) = database.withTransaction {
         val now = System.currentTimeMillis()
         val existing = database.mosqueDao().getProfile(mosque.id)
         val entity = mosque.copy(
@@ -68,14 +71,93 @@ class MosqueRepository(private val database: NamazDatabase) {
             scheduleRevision = existing?.scheduleRevision ?: mosque.scheduleRevision
         ).toEntity()
         database.mosqueDao().upsertProfile(entity)
+        clearTombstone(SyncEntityType.MOSQUE, entity.id)
     }
 
     suspend fun deleteMosque(mosqueId: String) = database.withTransaction {
+        val now = System.currentTimeMillis()
+        val mosqueDao = database.mosqueDao()
+        val tombstones = buildList {
+            add(createTombstone(SyncEntityType.MOSQUE, mosqueId, now))
+            mosqueDao.getSchedulesForMosque(mosqueId).forEach { sched ->
+                add(createTombstone(SyncEntityType.SCHEDULE, sched.id, now))
+            }
+            mosqueDao.getAllOverrides().filter { it.mosqueId == mosqueId }.forEach { ov ->
+                add(createTombstone(SyncEntityType.OVERRIDE, TombstoneIds.overrideRawKey(ov.mosqueId, ov.date, ov.prayer), now))
+            }
+            mosqueDao.getReminderPreferences(mosqueId).forEach { pref ->
+                add(createTombstone(SyncEntityType.REMINDER_PREF, TombstoneIds.reminderPrefRawKey(pref.mosqueId, pref.prayer), now))
+            }
+        }
+        database.tombstoneDao().upsertAll(tombstones)
         database.placeDao().clearMosqueLinks(mosqueId)
-        database.mosqueDao().deleteProfile(mosqueId)
+        mosqueDao.deleteProfile(mosqueId)
     }
 
-    suspend fun upsertPlace(place: SavedPlace) {
+    suspend fun duplicateMosque(mosqueId: String): Result<String> {
+        val snapshot = snapshot()
+        val source = snapshot.mosque(mosqueId)
+            ?: return Result.failure(IllegalArgumentException("The selected mosque could not be found."))
+        val newMosqueId = UUID.randomUUID().toString()
+        val now = System.currentTimeMillis()
+        val copyName = if (source.name.endsWith("(Copy)", ignoreCase = true)) {
+            source.name
+        } else {
+            "${source.name} (Copy)"
+        }.take(80)
+        val clonedProfile = source.copy(
+            id = newMosqueId,
+            name = copyName,
+            isArchived = false,
+            scheduleRevision = 1,
+            createdAt = now,
+            updatedAt = now
+        )
+        val sourceSchedules = snapshot.schedulesFor(mosqueId)
+        val sourcePrefs = snapshot.reminderPreferences.filter { it.mosqueId == mosqueId }
+        database.withTransaction {
+            val mosqueDao = database.mosqueDao()
+            mosqueDao.upsertProfile(clonedProfile.toEntity())
+            sourceSchedules.forEach { sched ->
+                val newScheduleId = UUID.randomUUID().toString()
+                mosqueDao.upsertSchedule(
+                    sched.copy(
+                        id = newScheduleId,
+                        mosqueId = newMosqueId,
+                        revision = 1,
+                        createdAt = now,
+                        updatedAt = now
+                    ).toEntity()
+                )
+                val clonedEntries = snapshot.entriesFor(sched.id).map { entry ->
+                    entry.copy(scheduleId = newScheduleId).toEntity()
+                }
+                if (clonedEntries.isNotEmpty()) {
+                    mosqueDao.upsertEntries(clonedEntries)
+                }
+            }
+            if (sourcePrefs.isNotEmpty()) {
+                mosqueDao.upsertReminderPreferences(
+                    sourcePrefs.map { pref ->
+                        ReminderPreferenceEntity(
+                            mosqueId = newMosqueId,
+                            prayer = pref.prayer.name,
+                            adhanEnabled = pref.adhanEnabled,
+                            iqamahEnabled = pref.iqamahEnabled,
+                            preAdhanMinutes = pref.preAdhanMinutes,
+                            preIqamahMinutes = pref.preIqamahMinutes,
+                            soundMode = pref.soundMode.name,
+                            customSoundUri = pref.customSoundUri,
+                            updatedAt = now
+                        )
+                    }
+                )
+            }
+        }
+        return Result.success(newMosqueId)
+    }
+
+    suspend fun upsertPlace(place: SavedPlace) = database.withTransaction {
         val now = System.currentTimeMillis()
         val existing = database.placeDao().getById(place.id)
         database.placeDao().upsert(
@@ -84,11 +166,18 @@ class MosqueRepository(private val database: NamazDatabase) {
                 updatedAt = now
             ).toEntity()
         )
+        clearTombstone(SyncEntityType.PLACE, place.id)
     }
 
-    suspend fun deletePlace(placeId: String) = database.placeDao().deleteById(placeId)
+    suspend fun deletePlace(placeId: String) = database.withTransaction {
+        val now = System.currentTimeMillis()
+        database.tombstoneDao().upsert(createTombstone(SyncEntityType.PLACE, placeId, now))
+        database.placeDao().deleteById(placeId)
+    }
 
     suspend fun deleteSchedule(schedule: MosqueSchedule) = database.withTransaction {
+        val now = System.currentTimeMillis()
+        database.tombstoneDao().upsert(createTombstone(SyncEntityType.SCHEDULE, schedule.id, now))
         database.mosqueDao().deleteSchedule(schedule.id)
         bumpRevision(schedule.mosqueId)
     }
@@ -123,6 +212,7 @@ class MosqueRepository(private val database: NamazDatabase) {
                 updatedAt = now
             ).toEntity()
             database.mosqueDao().upsertSchedule(scheduleEntity)
+            clearTombstone(SyncEntityType.SCHEDULE, schedule.id)
             database.mosqueDao().deleteEntries(schedule.id)
             if (entries.isNotEmpty()) {
                 database.mosqueDao().upsertEntries(
@@ -132,28 +222,36 @@ class MosqueRepository(private val database: NamazDatabase) {
             database.mosqueDao().upsertProfile(
                 mosque.copy(scheduleRevision = newRevision, updatedAt = now).toEntity()
             )
+            clearTombstone(SyncEntityType.MOSQUE, mosqueId)
         }
         return Result.success(newRevision)
     }
 
     suspend fun saveManualOverride(override: ManualOverride) {
+        val now = System.currentTimeMillis()
+        val rawKey = TombstoneIds.overrideRawKey(override.mosqueId, override.date.toString(), override.prayer.name)
         if (override.adhan == null && override.iqamah == null) {
-            database.mosqueDao().deleteOverride(
-                override.mosqueId,
-                override.date.toString(),
-                override.prayer.name
-            )
-            bumpRevision(override.mosqueId)
+            database.withTransaction {
+                database.tombstoneDao().upsert(createTombstone(SyncEntityType.OVERRIDE, rawKey, now))
+                database.mosqueDao().deleteOverride(
+                    override.mosqueId,
+                    override.date.toString(),
+                    override.prayer.name
+                )
+                bumpRevision(override.mosqueId)
+            }
             return
         }
         database.withTransaction {
+            clearTombstone(SyncEntityType.OVERRIDE, rawKey)
             database.mosqueDao().upsertOverride(
                 ManualOverrideEntity(
                     mosqueId = override.mosqueId,
                     date = override.date.toString(),
                     prayer = override.prayer.name,
                     adhan = override.adhan,
-                    iqamah = override.iqamah
+                    iqamah = override.iqamah,
+                    updatedAt = now
                 )
             )
             bumpRevision(override.mosqueId)
@@ -162,16 +260,20 @@ class MosqueRepository(private val database: NamazDatabase) {
 
     suspend fun saveManualOverridesBatch(mosqueId: String, overrides: List<ManualOverride>) {
         if (overrides.isEmpty()) return
+        val now = System.currentTimeMillis()
         database.withTransaction {
             overrides.forEach { override ->
+                val rawKey = TombstoneIds.overrideRawKey(mosqueId, override.date.toString(), override.prayer.name)
                 if (override.adhan != null || override.iqamah != null) {
+                    clearTombstone(SyncEntityType.OVERRIDE, rawKey)
                     database.mosqueDao().upsertOverride(
                         ManualOverrideEntity(
                             mosqueId = mosqueId,
                             date = override.date.toString(),
                             prayer = override.prayer.name,
                             adhan = override.adhan,
-                            iqamah = override.iqamah
+                            iqamah = override.iqamah,
+                            updatedAt = now
                         )
                     )
                 }
@@ -191,19 +293,46 @@ class MosqueRepository(private val database: NamazDatabase) {
     }
 
     suspend fun saveReminderPreferences(preferences: List<ReminderPreference>) {
-        database.mosqueDao().upsertReminderPreferences(
-            preferences.map {
-                ReminderPreferenceEntity(
-                    mosqueId = it.mosqueId,
-                    prayer = it.prayer.name,
-                    adhanEnabled = it.adhanEnabled,
-                    iqamahEnabled = it.iqamahEnabled,
-                    preAdhanMinutes = it.preAdhanMinutes,
-                    preIqamahMinutes = it.preIqamahMinutes,
-                    soundMode = it.soundMode.name,
-                    customSoundUri = it.customSoundUri
+        if (preferences.isEmpty()) return
+        val now = System.currentTimeMillis()
+        database.withTransaction {
+            preferences.forEach { pref ->
+                clearTombstone(
+                    SyncEntityType.REMINDER_PREF,
+                    TombstoneIds.reminderPrefRawKey(pref.mosqueId, pref.prayer.name)
                 )
             }
+            database.mosqueDao().upsertReminderPreferences(
+                preferences.map {
+                    ReminderPreferenceEntity(
+                        mosqueId = it.mosqueId,
+                        prayer = it.prayer.name,
+                        adhanEnabled = it.adhanEnabled,
+                        iqamahEnabled = it.iqamahEnabled,
+                        preAdhanMinutes = it.preAdhanMinutes,
+                        preIqamahMinutes = it.preIqamahMinutes,
+                        soundMode = it.soundMode.name,
+                        customSoundUri = it.customSoundUri,
+                        updatedAt = now
+                    )
+                }
+            )
+        }
+    }
+
+    private suspend fun clearTombstone(entityType: SyncEntityType, rawRecordId: String) {
+        val docId = TombstoneIds.docId(entityType, rawRecordId)
+        database.tombstoneDao().deleteByKey(entityType.name, docId)
+    }
+
+    private fun createTombstone(entityType: SyncEntityType, rawRecordId: String, deletedAtMillis: Long): SyncTombstoneEntity {
+        val docId = TombstoneIds.docId(entityType, rawRecordId)
+        return SyncTombstoneEntity(
+            id = TombstoneIds.tombstoneDocId(entityType, docId),
+            entityType = entityType.name,
+            docId = docId,
+            deletedAtMillis = deletedAtMillis,
+            syncedAtMillis = null
         )
     }
 

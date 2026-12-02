@@ -1,9 +1,7 @@
 package com.example.core.design
 
-import android.app.TimePickerDialog
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,19 +11,15 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.Inbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -38,19 +32,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.withTransform
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.domain.model.TimeSource
-import com.example.domain.model.WallClock
-import java.time.LocalTime
 
 /** Canonical layout spacing rhythm used across every screen in the app. */
 object AppLayout {
@@ -142,13 +132,10 @@ fun ScreenHeader(
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (onBack != null) {
-                IconButton(
-                    onClick = onBack,
-                    modifier = Modifier.size(48.dp)
-                ) {
+                IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
                     Icon(
                         Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Back",
+                        contentDescription = stringResource(R.string.back_button_desc),
                         tint = c.textPrimary
                     )
                 }
@@ -158,22 +145,14 @@ fun ScreenHeader(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.headlineSmall.copy(
-                        fontWeight = FontWeight.SemiBold,
-                        letterSpacing = (-0.3).sp
-                    ),
+                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-0.3).sp),
                     color = c.textPrimary,
                     maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.semantics { heading() }
                 )
                 if (subtitle != null) {
-                    Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = c.textSecondary,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Text(text = subtitle, style = MaterialTheme.typography.bodySmall, color = c.textSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
             if (trailing != null) {
@@ -197,9 +176,7 @@ fun TabHeader(
     Box(modifier = Modifier.fillMaxWidth()) {
         if (showGeo) {
             GeometricStarOrnament(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .size(58.dp),
+                modifier = Modifier.align(Alignment.TopEnd).size(58.dp),
                 alpha = if (c.isDark) 0.14f else 0.18f
             )
         }
@@ -209,17 +186,15 @@ fun TabHeader(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Row(
-                    verticalAlignment = Alignment.Bottom,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
+                Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         text = title,
                         style = MaterialTheme.typography.displaySmall,
                         fontWeight = FontWeight.SemiBold,
                         color = c.textPrimary,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.semantics { heading() }
                     )
                     if (!arabicTitle.isNullOrBlank()) {
                         Text(
@@ -232,13 +207,7 @@ fun TabHeader(
                     }
                 }
                 if (!subtitle.isNullOrBlank()) {
-                    Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = c.textSecondary,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Text(text = subtitle, style = MaterialTheme.typography.bodyMedium, color = c.textSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
             if (trailing != null) {
@@ -304,19 +273,12 @@ fun SettingSwitchRow(
 ) {
     val c = LocalAppColors.current
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 56.dp)
-            .padding(vertical = 8.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, color = c.textPrimary)
-            Text(
-                subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = c.textSecondary
-            )
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
         }
         Spacer(Modifier.width(12.dp))
         GlassSwitch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)
@@ -338,262 +300,22 @@ fun NavigationRow(title: String, subtitle: String? = null, onClick: () -> Unit, 
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, color = c.textPrimary)
             if (subtitle != null) {
-                Text(
-                    subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = c.textSecondary
-                )
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
             }
         }
         if (trailing != null) {
-            Text(
-                trailing,
-                style = MaterialTheme.typography.labelMedium,
-                color = c.textSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            Text(trailing, style = MaterialTheme.typography.labelMedium, color = c.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Icon(
-            Icons.AutoMirrored.Filled.KeyboardArrowRight,
-            contentDescription = null,
-            tint = c.textSecondary,
-            modifier = Modifier.size(22.dp)
-        )
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = c.textSecondary, modifier = Modifier.size(22.dp))
     }
 }
 
 @Composable
 fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
-    PrimaryGlassButton(
-        text = text,
-        onClick = onClick,
-        modifier = modifier.fillMaxWidth(),
-        enabled = enabled
-    )
+    PrimaryGlassButton(text = text, onClick = onClick, modifier = modifier.fillMaxWidth(), enabled = enabled)
 }
 
 @Composable
 fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
-    SecondaryGlassButton(
-        text = text,
-        onClick = onClick,
-        modifier = modifier.fillMaxWidth(),
-        enabled = enabled
-    )
-}
-
-/** Strict HH:mm text entry backed by the platform time picker. */
-@Composable
-fun TimeEntryField(
-    label: String,
-    value: String?,
-    onValueChange: (String?) -> Unit,
-    enabled: Boolean = true,
-    supporting: String? = null,
-    isError: Boolean = false,
-    modifier: Modifier = Modifier
-) {
-    val c = LocalAppColors.current
-    val context = LocalContext.current
-    val use24Hour = LocalUse24HourClock.current
-    val parsed = WallClock.parse(value)
-    val hasInvalidTime = isError || (!value.isNullOrBlank() && parsed == null)
-    val resolvedSupporting = supporting ?: if (hasInvalidTime) "Use 24h format HH:mm" else null
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        GlassOutlinedTextField(
-            value = value.orEmpty(),
-            onValueChange = { raw ->
-                if (raw.isBlank()) {
-                    onValueChange(null)
-                } else if (raw.length <= 5) {
-                    onValueChange(raw)
-                }
-            },
-            label = { Text(label) },
-            placeholder = { Text("--:--") },
-            singleLine = true,
-            enabled = enabled,
-            isError = hasInvalidTime,
-            supportingText = resolvedSupporting?.let { { Text(it) } },
-            modifier = Modifier.weight(1f)
-        )
-        Spacer(Modifier.width(8.dp))
-        Surface(
-            shape = RoundedCornerShape(14.dp),
-            color = c.accentSoft,
-            border = BorderStroke(1.dp, c.accent.copy(alpha = 0.4f)),
-            modifier = Modifier
-                .heightIn(min = 48.dp)
-                .clickable(enabled = enabled) {
-                    val initial = parsed ?: LocalTime.of(5, 0)
-                    TimePickerDialog(
-                        context,
-                        { _, hour, minute -> onValueChange(WallClock.format(LocalTime.of(hour, minute))) },
-                        initial.hour,
-                        initial.minute,
-                        use24Hour
-                    ).show()
-                }
-        ) {
-            Box(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    "Pick",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = c.textPrimary
-                )
-            }
-        }
-    }
-}
-
-@Composable
-fun LabeledValue(label: String, value: String, valueColor: Color = LocalAppColors.current.textPrimary) {
-    val c = LocalAppColors.current
-    Column {
-        Text(label, style = MaterialTheme.typography.labelSmall, color = c.textSecondary)
-        Text(
-            value,
-            style = MaterialTheme.typography.bodyMedium.copy(
-                fontFamily = JetBrainsMonoFamily,
-                fontFeatureSettings = "tnum"
-            ),
-            color = valueColor,
-            fontWeight = FontWeight.Medium
-        )
-    }
-}
-
-@Composable
-fun InfoBanner(text: String, isWarning: Boolean = false) {
-    val c = LocalAppColors.current
-    val tint = if (isWarning) c.error else c.accent
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(tint.copy(alpha = 0.12f))
-            .border(1.dp, tint.copy(alpha = 0.30f), RoundedCornerShape(18.dp))
-            .padding(14.dp)
-    ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.bodySmall,
-            color = if (isWarning) c.error else c.textPrimary
-        )
-    }
-}
-
-@Composable
-fun EmptyState(
-    title: String,
-    body: String,
-    actionLabel: String? = null,
-    onAction: (() -> Unit)? = null,
-    icon: ImageVector = Icons.Outlined.Inbox
-) {
-    val c = LocalAppColors.current
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 28.dp, horizontal = 16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Box(
-            modifier = Modifier
-                .size(56.dp)
-                .clip(CircleShape)
-                .background(c.accentSoft)
-                .border(1.dp, c.accent.copy(alpha = 0.35f), CircleShape),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = c.accent,
-                modifier = Modifier.size(28.dp)
-            )
-        }
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = c.textPrimary,
-            textAlign = TextAlign.Center
-        )
-        Text(
-            text = body,
-            style = MaterialTheme.typography.bodySmall,
-            color = c.textSecondary,
-            textAlign = TextAlign.Center
-        )
-        if (actionLabel != null && onAction != null) {
-            Spacer(Modifier.height(4.dp))
-            PrimaryGlassButton(text = actionLabel, onClick = onAction)
-        }
-    }
-}
-
-@Composable
-fun SimpleProgressBar(progress: Float, modifier: Modifier = Modifier) {
-    val c = LocalAppColors.current
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(8.dp)
-            .background(c.glassBorder, RoundedCornerShape(999.dp))
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth(progress.coerceIn(0f, 1f))
-                .height(8.dp)
-                .background(c.accent, RoundedCornerShape(999.dp))
-        )
-    }
-}
-
-@Composable
-fun NumberEntryField(
-    label: String,
-    value: String,
-    onValueChange: (String) -> Unit,
-    modifier: Modifier = Modifier,
-    isError: Boolean = false,
-    supportingText: String? = null,
-    placeholder: String? = null,
-    enabled: Boolean = true
-) {
-    GlassOutlinedTextField(
-        value = value,
-        onValueChange = onValueChange,
-        label = { Text(label) },
-        placeholder = placeholder?.let { { Text(it) } },
-        supportingText = supportingText?.let { { Text(it) } },
-        isError = isError,
-        enabled = enabled,
-        singleLine = true,
-        modifier = modifier,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
-    )
-}
-
-@Composable
-fun ScreenPadding(content: @Composable () -> Unit) {
-    Box(modifier = Modifier.padding(horizontal = AppLayout.ScreenMargin)) { content() }
-}
-
-@Composable
-fun IconDot(color: Color = LocalAppColors.current.accent) {
-    Box(
-        modifier = Modifier
-            .size(8.dp)
-            .background(color, RoundedCornerShape(999.dp))
-    )
+    SecondaryGlassButton(text = text, onClick = onClick, modifier = modifier.fillMaxWidth(), enabled = enabled)
 }

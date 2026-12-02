@@ -6,6 +6,7 @@ import com.example.R
 import com.example.data.local.NamazDatabase
 import com.example.data.repository.MosqueRepository
 import com.example.data.repository.SettingsRepository
+import com.google.firebase.firestore.CollectionReference
 import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.QuerySnapshot
@@ -15,12 +16,16 @@ import kotlinx.coroutines.tasks.await
 data class CloudSyncSummary(
     val uploadedCount: Int,
     val downloadedCount: Int,
+    val deletedLocallyCount: Int = 0,
+    val deletedRemotelyCount: Int = 0,
+    val customAudioNeedsReplacement: Boolean = false,
     val syncedAtMillis: Long
 )
 
 /**
- * Bidirectional sync across all user-scoped Firestore collections using batched creates/updates
- * strictly aligned with firestore.rules. Offline usage continues unaffected when signed out.
+ * Bidirectional sync across all user-scoped Firestore collections using [CloudSyncEngine]
+ * and batched writes strictly aligned with firestore.rules. Offline usage continues unaffected
+ * when signed out.
  */
 class FirestoreSyncRepository(
     context: Context,
@@ -34,370 +39,186 @@ class FirestoreSyncRepository(
         FirebaseFirestore.getInstance(dbId)
     }
 
-    private data class WriteOp(val ref: DocumentReference, val data: Map<String, Any>, val isCreate: Boolean)
-
     suspend fun syncNow(): Result<CloudSyncSummary> {
         val uid = authRepository.currentUser()?.uid
             ?: return Result.failure(IllegalStateException("Sign in with Google to sync your cloud backup."))
 
         val userDoc = firestore.collection("users").document(uid)
-        val pendingWrites = mutableListOf<WriteOp>()
-        var downloaded = 0
 
         return try {
-            val profileDoc = fetchDoc(userDoc.collection("profile").document("settings"))
-            val remotePlaces = fetchCollection(userDoc.collection("places"))
-            val remoteMosques = fetchCollection(userDoc.collection("mosques"))
-            val remoteSchedules = fetchCollection(userDoc.collection("mosqueSchedules"))
-            val remoteOverrides = fetchCollection(userDoc.collection("mosqueOverrides"))
-            val remotePrefs = fetchCollection(userDoc.collection("reminderPrefs"))
-            val remoteLogs = fetchCollection(userDoc.collection("prayerLogs"))
-            val remoteQada = fetchCollection(userDoc.collection("qadaRecords"))
-            val remoteSessions = fetchCollection(userDoc.collection("quranSessions"))
-            val remoteBookmarks = fetchCollection(userDoc.collection("quranBookmarks"))
-            val remoteDuas = fetchCollection(userDoc.collection("duaJournal"))
-            val remoteZakat = fetchCollection(userDoc.collection("zakatSnapshots"))
-
-            // 1. Settings + Duas + Bookmarks (DataStore)
-            val localSettings = settingsRepository.current()
-            val remoteSettingsMap = profileDoc
-            var nextSettings = localSettings
-            if (remoteSettingsMap != null) {
-                val remoteTs = (remoteSettingsMap["deviceUpdatedAtMillis"] as? Number)?.toLong() ?: 0L
-                if (remoteTs > localSettings.settingsUpdatedAtMillis) {
-                    nextSettings = FirestoreSyncModels.applyRemoteSettings(nextSettings, remoteSettingsMap)
-                    downloaded++
-                } else {
-                    pendingWrites += WriteOp(
-                        userDoc.collection("profile").document("settings"),
-                        FirestoreSyncModels.settingsUpdateMap(nextSettings, remoteSettingsMap),
-                        isCreate = false
-                    )
-                }
-            } else {
-                pendingWrites += WriteOp(
-                    userDoc.collection("profile").document("settings"),
-                    FirestoreSyncModels.settingsCreateMap(uid, nextSettings),
-                    isCreate = true
-                )
-            }
-
-            // Merge Dua Journal
-            val remoteDuaById = remoteDuas.associateBy { it.id }
-            val mergedDuas = nextSettings.personalDuas.associateBy { FirestoreSyncModels.sanitizeDocId(it.id) }.toMutableMap()
-            remoteDuas.forEach { doc ->
-                val remoteDua = FirestoreSyncModels.duaFromRemote(doc.id, doc.data) ?: return@forEach
-                val localDua = mergedDuas[doc.id]
-                if (localDua == null || remoteDua.updatedAtMillis > localDua.updatedAtMillis) {
-                    mergedDuas[doc.id] = remoteDua
-                    downloaded++
-                }
-            }
-            mergedDuas.values.forEach { dua ->
-                val docId = FirestoreSyncModels.sanitizeDocId(dua.id)
-                val existing = remoteDuaById[docId]?.data
-                val remoteTs = (existing?.get("deviceUpdatedAtMillis") as? Number)?.toLong() ?: -1L
-                if (existing == null || dua.updatedAtMillis > remoteTs) {
-                    pendingWrites += WriteOp(
-                        userDoc.collection("duaJournal").document(docId),
-                        FirestoreSyncModels.duaMap(uid, dua, isCreate = existing == null),
-                        isCreate = existing == null
-                    )
-                }
-            }
-
-            // Merge Quran Bookmarks & Notes
-            val remoteBmById = remoteBookmarks.associateBy { it.id }
-            val allKeys = (nextSettings.bookmarkedRukuKeys + nextSettings.rukuNotes.keys).toMutableSet()
-            val bmSet = nextSettings.bookmarkedRukuKeys.toMutableSet()
-            val notesMap = nextSettings.rukuNotes.toMutableMap()
-            remoteBookmarks.forEach { doc ->
-                val rukuKey = (doc.data["rukuKey"] as? String)?.takeIf { it.length >= 3 } ?: return@forEach
-                if (!allKeys.contains(rukuKey)) {
-                    val bookmarked = (doc.data["bookmarked"] as? Boolean) ?: false
-                    val note = (doc.data["note"] as? String).orEmpty()
-                    if (bookmarked) bmSet += rukuKey
-                    if (note.isNotBlank()) notesMap[rukuKey] = note
-                    downloaded++
-                }
-            }
-            allKeys.filter { it.length in 3..32 }.forEach { rukuKey ->
-                val docId = FirestoreSyncModels.sanitizeDocId(rukuKey)
-                val existing = remoteBmById[docId]?.data
-                val isBookmarked = bmSet.contains(rukuKey)
-                val note = notesMap[rukuKey].orEmpty()
-                if (existing == null ||
-                    existing["bookmarked"] != isBookmarked ||
-                    existing["note"] != note
-                ) {
-                    pendingWrites += WriteOp(
-                        userDoc.collection("quranBookmarks").document(docId),
-                        FirestoreSyncModels.quranBookmarkMap(uid, rukuKey, isBookmarked, note, isCreate = existing == null),
-                        isCreate = existing == null
-                    )
-                }
-            }
-
-            val updatedSettings = nextSettings.copy(
-                personalDuas = mergedDuas.values.sortedByDescending { it.updatedAtMillis },
-                bookmarkedRukuKeys = bmSet,
-                rukuNotes = notesMap
+            val remote = RemoteSyncSnapshot(
+                profileSettings = fetchDoc(userDoc.collection("profile").document("settings")),
+                places = fetchCollection(userDoc.collection("places")),
+                mosques = fetchCollection(userDoc.collection("mosques")),
+                schedules = fetchCollection(userDoc.collection("mosqueSchedules")),
+                overrides = fetchCollection(userDoc.collection("mosqueOverrides")),
+                reminderPrefs = fetchCollection(userDoc.collection("reminderPrefs")),
+                prayerLogs = fetchCollection(userDoc.collection("prayerLogs")),
+                qadaRecords = fetchCollection(userDoc.collection("qadaRecords")),
+                quranSessions = fetchCollection(userDoc.collection("quranSessions")),
+                quranBookmarks = fetchCollection(userDoc.collection("quranBookmarks")),
+                duaJournal = fetchCollection(userDoc.collection("duaJournal")),
+                zakatSnapshots = fetchCollection(userDoc.collection("zakatSnapshots")),
+                tombstones = fetchCollection(userDoc.collection("tombstones"))
             )
-            if (updatedSettings != localSettings) {
-                settingsRepository.save(updatedSettings)
-            }
 
-            // 2. Room collections merge inside transaction
+            val localSettings = settingsRepository.current()
             val snapshot = MosqueRepository(database).snapshot()
             val prayerDao = database.prayerDao()
             val quranDao = database.quranDao()
             val zakatDao = database.zakatDao()
+            val tombstoneDao = database.tombstoneDao()
 
-            val localHistory = prayerDao.getHistoryBetween("0001-01-01", "9999-12-31")
-            val localQada = prayerDao.getQada()
-            val localSessions = quranDao.getSessions()
-            val localZakat = zakatDao.getAll()
+            val local = LocalSyncSnapshot(
+                settings = localSettings,
+                mosqueSnapshot = snapshot,
+                prayerHistory = prayerDao.getHistoryBetween("0001-01-01", "9999-12-31"),
+                qadaRecords = prayerDao.getQada(),
+                quranSessions = quranDao.getSessions(),
+                zakatSnapshots = zakatDao.getAll(),
+                roomTombstones = tombstoneDao.getAll()
+            )
 
-            database.withTransaction {
-                // Places
-                val localPlaceMap = snapshot.places.associateBy { FirestoreSyncModels.sanitizeDocId(it.id) }
-                remotePlaces.forEach { doc ->
-                    val remote = FirestoreSyncModels.placeFromRemote(doc.id, doc.data) ?: return@forEach
-                    val local = localPlaceMap[doc.id]
-                    if (local == null || remote.updatedAt > local.updatedAt) {
-                        database.placeDao().upsert(remote)
-                        downloaded++
-                    }
-                }
-                val remotePlaceById = remotePlaces.associateBy { it.id }
-                snapshot.places.forEach { place ->
-                    val docId = FirestoreSyncModels.sanitizeDocId(place.id)
-                    val existing = remotePlaceById[docId]?.data
-                    val remoteTs = (existing?.get("deviceUpdatedAtMillis") as? Number)?.toLong() ?: -1L
-                    if (existing == null || place.updatedAt > remoteTs) {
-                        pendingWrites += WriteOp(
-                            userDoc.collection("places").document(docId),
-                            FirestoreSyncModels.placeMap(uid, place, isCreate = existing == null, existing = existing),
-                            isCreate = existing == null
-                        )
-                    }
-                }
+            val now = System.currentTimeMillis()
+            val plan = CloudSyncEngine.reconcile(uid = uid, local = local, remote = remote, nowMillis = now)
 
-                // Mosques
-                val localMosqueMap = snapshot.mosques.associateBy { FirestoreSyncModels.sanitizeDocId(it.id) }
-                remoteMosques.forEach { doc ->
-                    val remote = FirestoreSyncModels.mosqueFromRemote(doc.id, doc.data) ?: return@forEach
-                    val local = localMosqueMap[doc.id]
-                    if (local == null || remote.updatedAt > local.updatedAt) {
-                        database.mosqueDao().upsertProfile(remote)
-                        downloaded++
-                    }
-                }
-                val remoteMosqueById = remoteMosques.associateBy { it.id }
-                snapshot.mosques.forEach { mosque ->
-                    val docId = FirestoreSyncModels.sanitizeDocId(mosque.id)
-                    val existing = remoteMosqueById[docId]?.data
-                    val remoteTs = (existing?.get("deviceUpdatedAtMillis") as? Number)?.toLong() ?: -1L
-                    if (existing == null || mosque.updatedAt > remoteTs) {
-                        pendingWrites += WriteOp(
-                            userDoc.collection("mosques").document(docId),
-                            FirestoreSyncModels.mosqueMap(uid, mosque, isCreate = existing == null, existing = existing),
-                            isCreate = existing == null
-                        )
-                    }
-                }
-
-                // Schedules
-                val localScheduleMap = snapshot.schedules.associateBy { FirestoreSyncModels.sanitizeDocId(it.id) }
-                remoteSchedules.forEach { doc ->
-                    val (sched, entries) = FirestoreSyncModels.scheduleFromRemote(doc.id, doc.data) ?: return@forEach
-                    val local = localScheduleMap[doc.id]
-                    if (local == null || sched.updatedAt > local.updatedAt) {
-                        database.mosqueDao().upsertSchedule(sched)
-                        database.mosqueDao().deleteEntries(sched.id)
-                        if (entries.isNotEmpty()) database.mosqueDao().upsertEntries(entries)
-                        downloaded++
-                    }
-                }
-                val remoteScheduleById = remoteSchedules.associateBy { it.id }
-                snapshot.schedules.forEach { sched ->
-                    val docId = FirestoreSyncModels.sanitizeDocId(sched.id)
-                    val existing = remoteScheduleById[docId]?.data
-                    val remoteTs = (existing?.get("deviceUpdatedAtMillis") as? Number)?.toLong() ?: -1L
-                    if (existing == null || sched.updatedAt > remoteTs) {
-                        pendingWrites += WriteOp(
-                            userDoc.collection("mosqueSchedules").document(docId),
-                            FirestoreSyncModels.scheduleMap(uid, sched, snapshot.entriesFor(sched.id), existing == null, existing),
-                            isCreate = existing == null
-                        )
-                    }
-                }
-
-                // Manual Overrides
-                val localOvIds = snapshot.overrides.map {
-                    FirestoreSyncModels.sanitizeDocId("${it.mosqueId}_${it.date}_${it.prayer.name}")
-                }.toSet()
-                remoteOverrides.forEach { doc ->
-                    if (!localOvIds.contains(doc.id)) {
-                        FirestoreSyncModels.overrideFromRemote(doc.data)?.let {
-                            database.mosqueDao().upsertOverride(it)
-                            downloaded++
-                        }
-                    }
-                }
-                val remoteOvById = remoteOverrides.associateBy { it.id }
-                snapshot.overrides.forEach { ov ->
-                    val docId = FirestoreSyncModels.sanitizeDocId("${ov.mosqueId}_${ov.date}_${ov.prayer.name}")
-                    val existing = remoteOvById[docId]?.data
-                    if (existing == null || existing["adhan"] != ov.adhan || existing["iqamah"] != ov.iqamah) {
-                        pendingWrites += WriteOp(
-                            userDoc.collection("mosqueOverrides").document(docId),
-                            FirestoreSyncModels.overrideMap(uid, ov, existing == null, existing),
-                            isCreate = existing == null
-                        )
-                    }
-                }
-
-                // Reminder Prefs
-                val localPrefIds = snapshot.reminderPreferences.map {
-                    FirestoreSyncModels.sanitizeDocId("${it.mosqueId}_${it.prayer.name}")
-                }.toSet()
-                remotePrefs.forEach { doc ->
-                    if (!localPrefIds.contains(doc.id)) {
-                        FirestoreSyncModels.reminderPrefFromRemote(doc.data)?.let {
-                            database.mosqueDao().upsertReminderPreferences(listOf(it))
-                            downloaded++
-                        }
-                    }
-                }
-                val remotePrefById = remotePrefs.associateBy { it.id }
-                snapshot.reminderPreferences.forEach { pref ->
-                    val docId = FirestoreSyncModels.sanitizeDocId("${pref.mosqueId}_${pref.prayer.name}")
-                    val existing = remotePrefById[docId]?.data
-                    if (existing == null ||
-                        existing["adhanEnabled"] != pref.adhanEnabled ||
-                        existing["iqamahEnabled"] != pref.iqamahEnabled ||
-                        existing["soundMode"] != pref.soundMode.name
-                    ) {
-                        pendingWrites += WriteOp(
-                            userDoc.collection("reminderPrefs").document(docId),
-                            FirestoreSyncModels.reminderPrefMap(uid, pref, existing == null, existing),
-                            isCreate = existing == null
-                        )
-                    }
-                }
-
-                // Prayer Logs
-                val localLogMap = localHistory.associateBy { FirestoreSyncModels.sanitizeDocId(it.id) }
-                remoteLogs.forEach { doc ->
-                    val remote = FirestoreSyncModels.prayerLogFromRemote(doc.id, doc.data) ?: return@forEach
-                    val local = localLogMap[doc.id]
-                    if (local == null || remote.updatedAt > local.updatedAt) {
-                        prayerDao.upsertHistory(remote)
-                        downloaded++
-                    }
-                }
-                val remoteLogById = remoteLogs.associateBy { it.id }
-                localHistory.forEach { row ->
-                    val docId = FirestoreSyncModels.sanitizeDocId(row.id)
-                    val existing = remoteLogById[docId]?.data
-                    val remoteTs = (existing?.get("deviceUpdatedAtMillis") as? Number)?.toLong() ?: -1L
-                    if (existing == null || row.updatedAt > remoteTs) {
-                        pendingWrites += WriteOp(
-                            userDoc.collection("prayerLogs").document(docId),
-                            FirestoreSyncModels.prayerLogMap(uid, row, existing == null, existing),
-                            isCreate = existing == null
-                        )
-                    }
-                }
-
-                // Qada Records
-                val localQadaIds = localQada.map { FirestoreSyncModels.sanitizeDocId(it.id) }.toSet()
-                remoteQada.forEach { doc ->
-                    if (!localQadaIds.contains(doc.id)) {
-                        FirestoreSyncModels.qadaFromRemote(doc.id, doc.data)?.let {
-                            prayerDao.upsertQada(it)
-                            downloaded++
-                        }
-                    }
-                }
-                val remoteQadaById = remoteQada.associateBy { it.id }
-                localQada.forEach { row ->
-                    val docId = FirestoreSyncModels.sanitizeDocId(row.id)
-                    if (!remoteQadaById.containsKey(docId)) {
-                        pendingWrites += WriteOp(
-                            userDoc.collection("qadaRecords").document(docId),
-                            FirestoreSyncModels.qadaMap(uid, row, isCreate = true),
-                            isCreate = true
-                        )
-                    }
-                }
-
-                // Quran Sessions
-                val localSessionIds = localSessions.map { FirestoreSyncModels.sanitizeDocId(it.id) }.toSet()
-                remoteSessions.forEach { doc ->
-                    if (!localSessionIds.contains(doc.id)) {
-                        FirestoreSyncModels.quranSessionFromRemote(doc.id, doc.data)?.let {
-                            quranDao.upsertSession(it)
-                            downloaded++
-                        }
-                    }
-                }
-                val remoteSessionById = remoteSessions.associateBy { it.id }
-                localSessions.filter { it.rukus != 0 && it.rukus in -558..558 }.forEach { row ->
-                    val docId = FirestoreSyncModels.sanitizeDocId(row.id)
-                    if (!remoteSessionById.containsKey(docId)) {
-                        pendingWrites += WriteOp(
-                            userDoc.collection("quranSessions").document(docId),
-                            FirestoreSyncModels.quranSessionMap(uid, row, isCreate = true, existing = null),
-                            isCreate = true
-                        )
-                    }
-                }
-
-                // Zakat Snapshots
-                val localZakatIds = localZakat.map { FirestoreSyncModels.sanitizeDocId(it.id) }.toSet()
-                remoteZakat.forEach { doc ->
-                    if (!localZakatIds.contains(doc.id)) {
-                        FirestoreSyncModels.zakatSnapshotFromRemote(doc.id, doc.data)?.let {
-                            zakatDao.upsert(it)
-                            downloaded++
-                        }
-                    }
-                }
-                val remoteZakatById = remoteZakat.associateBy { it.id }
-                localZakat.forEach { row ->
-                    val docId = FirestoreSyncModels.sanitizeDocId(row.id)
-                    val existing = remoteZakatById[docId]?.data
-                    if (existing == null) {
-                        pendingWrites += WriteOp(
-                            userDoc.collection("zakatSnapshots").document(docId),
-                            FirestoreSyncModels.zakatSnapshotMap(uid, row, isCreate = true),
-                            isCreate = true
-                        )
-                    }
-                }
+            if (plan.nextSettings != null) {
+                settingsRepository.save(plan.nextSettings)
             }
 
-            // Commit writes in chunks <= 400 per Firestore batch limit
-            pendingWrites.chunked(400).forEach { chunk ->
-                val batch = firestore.batch()
-                chunk.forEach { op ->
-                    if (op.isCreate) batch.set(op.ref, op.data) else batch.update(op.ref, op.data)
+            database.withTransaction {
+                val mosqueDao = database.mosqueDao()
+                val placeDao = database.placeDao()
+
+                // Apply remote tombstones / local deletes first in child-safe order
+                plan.placesToDeleteIds.forEach { placeDao.deleteById(it) }
+                plan.mosquesToDeleteIds.forEach { mosqueId ->
+                    placeDao.clearMosqueLinks(mosqueId)
+                    mosqueDao.deleteProfile(mosqueId)
                 }
+                plan.schedulesToDeleteIds.forEach { mosqueDao.deleteSchedule(it) }
+                plan.overridesToDeleteKeys.forEach { key ->
+                    mosqueDao.deleteOverride(key.mosqueId, key.date, key.prayer)
+                }
+                plan.prefsToDeleteKeys.forEach { (mosqueId, prayer) ->
+                    mosqueDao.deleteReminderPreference(mosqueId, prayer)
+                }
+                plan.logsToDeleteIds.forEach { prayerDao.deleteHistory(it) }
+                plan.qadaToDeleteIds.forEach { prayerDao.deleteQada(it) }
+                plan.sessionsToDeleteIds.forEach { quranDao.deleteSession(it) }
+                plan.zakatToDeleteIds.forEach { zakatDao.deleteById(it) }
+
+                // Apply upserts in parent-before-child order
+                plan.mosquesToUpsert.forEach { mosqueDao.upsertProfile(it) }
+                plan.placesToUpsert.forEach { placeDao.upsert(it) }
+                plan.schedulesToUpsert.forEach { item ->
+                    mosqueDao.upsertSchedule(item.schedule)
+                    mosqueDao.deleteEntries(item.schedule.id)
+                    if (item.entries.isNotEmpty()) {
+                        mosqueDao.upsertEntries(item.entries)
+                    }
+                }
+                plan.overridesToUpsert.forEach { mosqueDao.upsertOverride(it) }
+                if (plan.prefsToUpsert.isNotEmpty()) {
+                    mosqueDao.upsertReminderPreferences(plan.prefsToUpsert)
+                }
+                plan.logsToUpsert.forEach { prayerDao.upsertHistory(it) }
+                plan.qadaToUpsert.forEach { prayerDao.upsertQada(it) }
+                plan.sessionsToUpsert.forEach { quranDao.upsertSession(it) }
+                if (plan.zakatToUpsert.isNotEmpty()) {
+                    zakatDao.upsertAll(plan.zakatToUpsert)
+                }
+
+                // Persist reconciled tombstones
+                if (plan.tombstonesToUpsertLocal.isNotEmpty()) {
+                    tombstoneDao.upsertAll(plan.tombstonesToUpsertLocal)
+                }
+                plan.tombstonesToDeleteLocalIds.forEach { tombstoneDao.deleteById(it) }
+            }
+
+            // Commit remote writes/deletes in chunks <= 400 per Firestore batch limit,
+            // marking each chunk's tombstones as synced immediately upon batch commit.
+            var uploadedCount = 0
+            var deletedRemotelyCount = 0
+            plan.remoteOps.chunked(400).forEach { chunk ->
+                val batch = firestore.batch()
+                val committedRoomTombstoneIds = mutableListOf<String>()
+                val committedDuaTombstoneIds = mutableListOf<String>()
+                val committedBookmarkTombstoneIds = mutableListOf<String>()
+
+                chunk.forEach { op ->
+                    val ref = userDoc.collection(op.collection).document(op.docId)
+                    when (op) {
+                        is RemoteOp.Set -> {
+                            batch.set(ref, op.data)
+                            uploadedCount++
+                        }
+                        is RemoteOp.Update -> {
+                            batch.update(ref, op.data)
+                            uploadedCount++
+                        }
+                        is RemoteOp.Delete -> {
+                            batch.delete(ref)
+                            deletedRemotelyCount++
+                        }
+                    }
+                    op.syncedRoomTombstoneId?.let { committedRoomTombstoneIds += it }
+                    op.syncedDuaTombstoneDocId?.let { committedDuaTombstoneIds += it }
+                    op.syncedBookmarkTombstoneDocId?.let { committedBookmarkTombstoneIds += it }
+                }
+
                 try {
                     batch.commit().await()
                 } catch (e: Throwable) {
                     throw handleFirestoreError(e, OperationType.WRITE, "users/$uid")
                 }
+
+                if (committedRoomTombstoneIds.isNotEmpty()) {
+                    tombstoneDao.markSynced(committedRoomTombstoneIds, now)
+                }
+                if (committedDuaTombstoneIds.isNotEmpty() || committedBookmarkTombstoneIds.isNotEmpty()) {
+                    settingsRepository.update { s ->
+                        s.copy(
+                            deletedDuaTombstones = s.deletedDuaTombstones - committedDuaTombstoneIds.toSet(),
+                            deletedBookmarkTombstones = s.deletedBookmarkTombstones - committedBookmarkTombstoneIds.toSet(),
+                            settingsUpdatedAtMillis = s.settingsUpdatedAtMillis
+                        )
+                    }
+                }
             }
 
-            val now = System.currentTimeMillis()
+            // Prune synced Room tombstones older than 90 days
+            tombstoneDao.pruneSyncedBefore(now - TOMBSTONE_RETENTION_MILLIS)
+
+            val downloadedCount = plan.placesToUpsert.size +
+                plan.mosquesToUpsert.size +
+                plan.schedulesToUpsert.size +
+                plan.overridesToUpsert.size +
+                plan.prefsToUpsert.size +
+                plan.logsToUpsert.size +
+                plan.qadaToUpsert.size +
+                plan.sessionsToUpsert.size +
+                plan.zakatToUpsert.size +
+                if (plan.nextSettings != null) 1 else 0
+
+            val deletedLocallyCount = plan.placesToDeleteIds.size +
+                plan.mosquesToDeleteIds.size +
+                plan.schedulesToDeleteIds.size +
+                plan.overridesToDeleteKeys.size +
+                plan.prefsToDeleteKeys.size +
+                plan.logsToDeleteIds.size +
+                plan.qadaToDeleteIds.size +
+                plan.sessionsToDeleteIds.size +
+                plan.zakatToDeleteIds.size
+
             settingsRepository.setCloudSyncTimestamp(now)
             Result.success(
                 CloudSyncSummary(
-                    uploadedCount = pendingWrites.size,
-                    downloadedCount = downloaded,
+                    uploadedCount = uploadedCount,
+                    downloadedCount = downloadedCount,
+                    deletedLocallyCount = deletedLocallyCount,
+                    deletedRemotelyCount = deletedRemotelyCount,
+                    customAudioNeedsReplacement = plan.customAudioNeedsReplacement,
                     syncedAtMillis = now
                 )
             )
@@ -408,6 +229,54 @@ class FirestoreSyncRepository(
         }
     }
 
+    /** Deletes all user-scoped Firestore documents without touching local device data. */
+    suspend fun deleteAllCloudData(): Result<Int> {
+        val uid = authRepository.currentUser()?.uid
+            ?: return Result.failure(IllegalStateException("Sign in with Google to delete cloud data."))
+        val userDoc = firestore.collection("users").document(uid)
+        val collections = listOf(
+            "profile",
+            "places",
+            "mosques",
+            "mosqueSchedules",
+            "mosqueOverrides",
+            "reminderPrefs",
+            "prayerLogs",
+            "qadaRecords",
+            "quranSessions",
+            "quranBookmarks",
+            "duaJournal",
+            "zakatSnapshots",
+            "tombstones"
+        )
+        return try {
+            val refsToDelete = mutableListOf<DocumentReference>()
+            collections.forEach { name ->
+                val snap = try {
+                    userDoc.collection(name).get().await()
+                } catch (e: Throwable) {
+                    throw handleFirestoreError(e, OperationType.LIST, "users/$uid/$name")
+                }
+                snap.documents.forEach { doc -> refsToDelete += doc.reference }
+            }
+            refsToDelete.chunked(400).forEach { chunk ->
+                val batch = firestore.batch()
+                chunk.forEach { batch.delete(it) }
+                try {
+                    batch.commit().await()
+                } catch (e: Throwable) {
+                    throw handleFirestoreError(e, OperationType.DELETE, "users/$uid")
+                }
+            }
+            settingsRepository.setCloudSyncTimestamp(null)
+            Result.success(refsToDelete.size)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(handleFirestoreError(e, OperationType.DELETE, "users/$uid"))
+        }
+    }
+
     private suspend fun fetchDoc(ref: DocumentReference): Map<String, Any>? = try {
         val snap = ref.get().await()
         if (snap.exists()) snap.data else null
@@ -415,12 +284,14 @@ class FirestoreSyncRepository(
         throw handleFirestoreError(e, OperationType.GET, ref.path)
     }
 
-    private suspend fun fetchCollection(query: com.google.firebase.firestore.CollectionReference): List<RemoteDoc> = try {
+    private suspend fun fetchCollection(query: CollectionReference): List<RemoteSyncDoc> = try {
         val snap: QuerySnapshot = query.get().await()
-        snap.documents.mapNotNull { d -> d.data?.let { RemoteDoc(d.id, it) } }
+        snap.documents.mapNotNull { d -> d.data?.let { RemoteSyncDoc(d.id, it) } }
     } catch (e: Throwable) {
         throw handleFirestoreError(e, OperationType.LIST, query.path)
     }
 
-    private data class RemoteDoc(val id: String, val data: Map<String, Any>)
+    companion object {
+        private const val TOMBSTONE_RETENTION_MILLIS = 90L * 24L * 60L * 60L * 1000L
+    }
 }

@@ -1,23 +1,15 @@
 package com.example.ui.today
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -37,6 +29,7 @@ import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.Mosque
 import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material.icons.outlined.Tune
@@ -47,50 +40,28 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.R
 import com.example.core.design.AmiriFontFamily
 import com.example.core.design.AppLayout
-import com.example.core.design.BreathingIcon
 import com.example.core.design.GeometricStarOrnament
 import com.example.core.design.GlassCard
 import com.example.core.design.GlassChip
-import com.example.core.design.JetBrainsMonoFamily
-import com.example.core.design.LabeledValue
 import com.example.core.design.LocalAppColors
 import com.example.core.design.LocalGeometricAccents
-import com.example.core.design.LocalMotion
-import com.example.core.design.LocalUse24HourClock
-import com.example.core.design.Motion
-import com.example.core.design.RollingCountdown
-import com.example.core.design.SecondaryGlassButton
 import com.example.core.design.SourceChip
 import com.example.core.design.SourceKind
 import com.example.core.design.TabHeader
 import com.example.core.design.ThemeMode
-import com.example.core.time.formatClock
-import com.example.core.time.formatDuration
-import com.example.domain.model.AppSettings
 import com.example.domain.model.LocationMode
-import com.example.domain.model.PrayerName
 import com.example.prayer.TodayContext
 import com.example.ui.AppUiState
-import com.example.ui.ClockTick
-import kotlinx.coroutines.flow.StateFlow
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -196,7 +167,7 @@ internal fun DevotionalQuickRow(
                 Icon(Icons.Outlined.WbTwilight, contentDescription = null, tint = c.accent, modifier = Modifier.size(18.dp))
                 Column {
                     Text("Daily Adhkar", style = MaterialTheme.typography.labelLarge, color = c.textPrimary)
-                    Text("الأذكار", style = MaterialTheme.typography.labelSmall.copy(fontFamily = AmiriFontFamily), color = c.accent)
+                    Text("الأذكار", style = MaterialTheme.typography.labelSmall.copy(fontFamily = AmiriFontFamily), color = c.accentInk)
                 }
             }
         }
@@ -215,10 +186,10 @@ internal fun DevotionalQuickRow(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
             ) {
-                Icon(Icons.Outlined.StarOutline, contentDescription = null, tint = c.accent, modifier = Modifier.size(18.dp))
+                Icon(Icons.Outlined.StarOutline, contentDescription = null, tint = c.accentInk, modifier = Modifier.size(18.dp))
                 Column {
                     Text("99 Names", style = MaterialTheme.typography.labelLarge, color = c.textPrimary)
-                    Text("الأسماء الحسنى", style = MaterialTheme.typography.labelSmall.copy(fontFamily = AmiriFontFamily), color = c.accent)
+                    Text("الأسماء الحسنى", style = MaterialTheme.typography.labelSmall.copy(fontFamily = AmiriFontFamily), color = c.accentInk)
                 }
             }
         }
@@ -237,7 +208,8 @@ internal fun TodayHeader(
     onOpenHijri: () -> Unit,
     onShareTimetable: () -> Unit,
     onOpenMonthlyTimetable: () -> Unit,
-    onToggleFastingMode: () -> Unit
+    onToggleFastingMode: () -> Unit,
+    onOpenSearch: () -> Unit = {}
 ) {
     val c = LocalAppColors.current
     val showGeo = LocalGeometricAccents.current
@@ -269,6 +241,18 @@ internal fun TodayHeader(
                 trailing = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         IconButton(
+                            onClick = onOpenSearch,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("today_search_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Search,
+                                contentDescription = "Universal offline search",
+                                tint = c.accentInk
+                            )
+                        }
+                        IconButton(
                             onClick = onCycleTheme,
                             modifier = Modifier
                                 .size(48.dp)
@@ -277,7 +261,7 @@ internal fun TodayHeader(
                             Icon(
                                 imageVector = themeIcon,
                                 contentDescription = "Switch theme (${themeMode.label})",
-                                tint = c.accent
+                                tint = c.accentInk
                             )
                         }
                         IconButton(
@@ -287,7 +271,7 @@ internal fun TodayHeader(
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.VolumeUp,
                                 contentDescription = "Adhan & reminder sound",
-                                tint = c.accent
+                                tint = c.accentInk
                             )
                         }
                         IconButton(
@@ -297,7 +281,7 @@ internal fun TodayHeader(
                             Icon(
                                 imageVector = Icons.AutoMirrored.Outlined.MenuBook,
                                 contentDescription = "Ahl al-Hadith Fiqh guide",
-                                tint = c.accent
+                                tint = c.accentInk
                             )
                         }
                     }
@@ -383,7 +367,7 @@ internal fun TodayHeader(
                     Text(
                         "Switch",
                         style = MaterialTheme.typography.labelLarge,
-                        color = c.accent,
+                        color = c.accentInk,
                         modifier = Modifier.padding(end = 6.dp)
                     )
                 }
@@ -392,192 +376,4 @@ internal fun TodayHeader(
     }
 }
 
-internal fun todayModeLabel(settings: AppSettings): String {
-    val temporary = settings.temporaryMosqueId != null &&
-        (settings.temporaryExpiresAtMillis ?: 0L) > System.currentTimeMillis()
-    return if (temporary) {
-        LocationMode.TEMPORARY.title
-    } else {
-        settings.locationMode.title
-    }
-}
 
-@Composable
-internal fun NextPrayerHero(
-    state: AppUiState,
-    today: TodayContext?,
-    clockTickFlow: StateFlow<ClockTick>?,
-    onOpenMosques: () -> Unit
-) {
-    val c = LocalAppColors.current
-    val motion = LocalMotion.current
-    val liveTick = clockTickFlow?.collectAsStateWithLifecycle()?.value
-    val liveNowMillis = liveTick?.nowMillis ?: state.nowMillis
-    val liveCountdownMillis = liveTick?.countdownMillis ?: state.countdownMillis
-    val next = today?.next
-
-    GlassCard(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("next_prayer_hero"),
-        strong = true
-    ) {
-        if (today == null || next == null) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    "No upcoming prayer",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = c.textPrimary
-                )
-                Text(
-                    "Add a mosque timetable or allow location so times can be resolved. Nothing is invented.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = c.textSecondary
-                )
-                SecondaryGlassButton("Set up a mosque", onClick = onOpenMosques, modifier = Modifier.fillMaxWidth())
-            }
-            return@GlassCard
-        }
-
-        val currentPrayer = today.currentPrayer
-        val start = currentPrayer?.let { today.resolved[it]?.adhan?.toEpochMilli() }
-            ?: (next.instant.toEpochMilli() - 3 * 3600 * 1000L)
-        val end = next.instant.toEpochMilli()
-        val total = (end - start).coerceAtLeast(1L)
-        val elapsed = (liveNowMillis - start).coerceIn(0L, total)
-        val fractionTarget = (elapsed.toFloat() / total.toFloat()).coerceIn(0f, 1f)
-        val fraction by animateFloatAsState(
-            targetValue = fractionTarget,
-            animationSpec = tween(motion.ms(Motion.ELEMENT)),
-            label = "nextPrayerElapsed"
-        )
-
-        val countdownStr = formatDuration(liveCountdownMillis)
-
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(92.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .border(1.dp, c.glassBorder, RoundedCornerShape(16.dp))
-            ) {
-                Image(
-                    painter = painterResource(id = R.drawable.img_today_hero),
-                    contentDescription = "Evening mosque domes sanctuary illustration",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    Color(0x52071A13),
-                                    Color(0xBD071A13)
-                                )
-                            )
-                        )
-                )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .align(Alignment.BottomStart)
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = if (next.isTomorrow) "TOMORROW" else "NEXT PRAYER",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            letterSpacing = 1.2.sp,
-                            fontWeight = FontWeight.Bold
-                        ),
-                        color = Color(0xFFF6E7B4)
-                    )
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = Color(0xCC0D4E38),
-                        border = BorderStroke(1.dp, Color(0x70E6B84C))
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            Icon(
-                                imageVector = if (next.mosqueName != null) Icons.Outlined.Mosque else Icons.Filled.LocationOn,
-                                contentDescription = null,
-                                tint = Color(0xFFF3CF6B),
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Text(
-                                text = next.mosqueName ?: next.source.label,
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                color = Color(0xFFFAF6EB),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                }
-            }
-
-            BreathingIcon(icon = iconForPrayer(next.prayer), size = 44.dp)
-
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    text = next.prayer.title,
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = c.textPrimary,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Text(
-                    text = next.prayer.arabicTitle,
-                    style = MaterialTheme.typography.titleMedium.copy(fontFamily = AmiriFontFamily),
-                    color = c.textSecondary
-                )
-            }
-
-            RollingCountdown(
-                text = countdownStr,
-                spokenDescription = "${next.prayer.title} in $countdownStr"
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly
-            ) {
-                val use24Hour = LocalUse24HourClock.current
-                LabeledValue("Adhan", formatClock(next.instant, today.zone, use24Hour))
-                LabeledValue(
-                    label = "Iqamah",
-                    value = next.iqamah?.let { formatClock(it, today.zone, use24Hour) } ?: "Not entered",
-                    valueColor = if (next.iqamah == null) c.textSecondary else c.accent
-                )
-            }
-
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(6.dp)
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(c.glassBorder)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(fraction)
-                        .height(6.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(c.accent)
-                )
-            }
-        }
-    }
-}

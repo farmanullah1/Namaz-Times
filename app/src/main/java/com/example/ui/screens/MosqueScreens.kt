@@ -1,8 +1,8 @@
 package com.example.ui.screens
 
-import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -29,13 +29,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.core.design.AppLayout
 import com.example.core.design.EmptyState
 import com.example.core.design.ErrorBanner
@@ -54,7 +56,7 @@ import com.example.domain.model.MosqueProfile
 import com.example.navigation.LocalContentPadding
 import com.example.ui.AppUiState
 import com.example.ui.AppViewModel
-import kotlinx.coroutines.launch
+import com.example.ui.duplicateMosque
 
 @Composable
 fun MosqueListScreen(
@@ -66,8 +68,9 @@ fun MosqueListScreen(
 ) {
     val c = LocalAppColors.current
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     var deleteTarget by remember { mutableStateOf<MosqueProfile?>(null) }
+    var shareTarget by remember { mutableStateOf<MosqueProfile?>(null) }
+    var showPasteImport by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var search by remember { mutableStateOf("") }
     val visibleMosques = remember(state.snapshot.mosques, search) {
@@ -97,7 +100,12 @@ fun MosqueListScreen(
     val controlsBlock: @Composable () -> Unit = {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             PrimaryButton("Add mosque profile", onClick = { onEdit(null) })
-            SecondaryButton("Import mosque profile", onClick = { importLauncher.launch(arrayOf("application/json", "text/plain")) })
+            SecondaryButton("Import mosque JSON file", onClick = { importLauncher.launch(arrayOf("application/json", "text/plain")) })
+            SecondaryButton(
+                text = "Paste mosque JSON / QR",
+                onClick = { showPasteImport = true },
+                modifier = Modifier.testTag("mosque_paste_import_button")
+            )
             GlassOutlinedTextField(
                 value = search,
                 onValueChange = { search = it },
@@ -106,7 +114,7 @@ fun MosqueListScreen(
                 trailingIcon = if (search.isNotEmpty()) {
                     {
                         IconButton(onClick = { search = "" }) {
-                            Icon(Icons.Outlined.Close, contentDescription = "Clear search", tint = c.textSecondary)
+                            Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.common_clear_search), tint = c.textSecondary)
                         }
                     }
                 } else null,
@@ -145,8 +153,8 @@ fun MosqueListScreen(
 
     Column(modifier = Modifier.fillMaxSize()) {
         ScreenHeader(
-            title = "Mosque profiles",
-            subtitle = "Entered timetables are authoritative",
+            title = stringResource(R.string.screen_mosques_title),
+            subtitle = stringResource(R.string.screen_mosques_subtitle),
             onBack = onBack
         )
         val bottomPad = LocalContentPadding.current.calculateBottomPadding()
@@ -174,7 +182,7 @@ fun MosqueListScreen(
                         EmptyState(
                             title = "No matching mosques",
                             body = "No profile name, address or note matches this search.",
-                            actionLabel = "Clear search",
+                            actionLabel = stringResource(R.string.common_clear_search),
                             onAction = { search = "" }
                         )
                     }
@@ -187,27 +195,8 @@ fun MosqueListScreen(
                             linkedPlacesCount = state.snapshot.places.count { it.mosqueProfileId == mosque.id },
                             onEdit = { onEdit(mosque.id) },
                             onUse = { viewModel.selectManual(mosque.id, null) },
-                            onExport = {
-                                scope.launch {
-                                    val json = viewModel.exportMosqueJson(mosque.id)
-                                    if (json == null) {
-                                        message = "That mosque could not be exported."
-                                    } else {
-                                        val intent = Intent(Intent.ACTION_SEND)
-                                            .setType("text/plain")
-                                            .putExtra(Intent.EXTRA_SUBJECT, "${mosque.name} timetable")
-                                            .putExtra(Intent.EXTRA_TEXT, json)
-                                        runCatching {
-                                            context.startActivity(Intent.createChooser(intent, "Export mosque profile"))
-                                        }.onFailure { err ->
-                                            viewModel.reportError(
-                                                area = "Export",
-                                                message = err.message ?: "No app available to share this mosque profile."
-                                            )
-                                        }
-                                    }
-                                }
-                            },
+                            onClone = { viewModel.duplicateMosque(mosque.id) },
+                            onExport = { shareTarget = mosque },
                             onDelete = { deleteTarget = mosque },
                             onToggleEnabled = { enabled -> viewModel.saveMosque(mosque.copy(isEnabled = enabled)) },
                             onToggleArchived = { archived -> viewModel.saveMosque(mosque.copy(isArchived = archived)) }
@@ -255,7 +244,7 @@ fun MosqueListScreen(
                             EmptyState(
                                 title = "No matching mosques",
                                 body = "No profile name, address or note matches this search.",
-                                actionLabel = "Clear search",
+                                actionLabel = stringResource(R.string.common_clear_search),
                                 onAction = { search = "" }
                             )
                         }
@@ -268,27 +257,8 @@ fun MosqueListScreen(
                                 linkedPlacesCount = state.snapshot.places.count { it.mosqueProfileId == mosque.id },
                                 onEdit = { onEdit(mosque.id) },
                                 onUse = { viewModel.selectManual(mosque.id, null) },
-                                onExport = {
-                                    scope.launch {
-                                        val json = viewModel.exportMosqueJson(mosque.id)
-                                        if (json == null) {
-                                            message = "That mosque could not be exported."
-                                        } else {
-                                            val intent = Intent(Intent.ACTION_SEND)
-                                                .setType("text/plain")
-                                                .putExtra(Intent.EXTRA_SUBJECT, "${mosque.name} timetable")
-                                                .putExtra(Intent.EXTRA_TEXT, json)
-                                            runCatching {
-                                                context.startActivity(Intent.createChooser(intent, "Export mosque profile"))
-                                            }.onFailure { err ->
-                                                viewModel.reportError(
-                                                    area = "Export",
-                                                    message = err.message ?: "No app available to share this mosque profile."
-                                                )
-                                            }
-                                        }
-                                    }
-                                },
+                                onClone = { viewModel.duplicateMosque(mosque.id) },
+                                onExport = { shareTarget = mosque },
                                 onDelete = { deleteTarget = mosque },
                                 onToggleEnabled = { enabled -> viewModel.saveMosque(mosque.copy(isEnabled = enabled)) },
                                 onToggleArchived = { archived -> viewModel.saveMosque(mosque.copy(isArchived = archived)) }
@@ -300,6 +270,22 @@ fun MosqueListScreen(
         }
     }
 
+    shareTarget?.let { mosque ->
+        MosqueQrShareDialog(
+            mosqueId = mosque.id,
+            mosqueName = mosque.name,
+            viewModel = viewModel,
+            onDismiss = { shareTarget = null }
+        )
+    }
+
+    if (showPasteImport) {
+        MosqueJsonPasteImportDialog(
+            onDismiss = { showPasteImport = false },
+            onImportJson = { raw -> viewModel.importMosqueJson(raw) }
+        )
+    }
+
     deleteTarget?.let { mosque ->
         GlassAlertDialog(
             onDismissRequest = { deleteTarget = null },
@@ -309,9 +295,9 @@ fun MosqueListScreen(
                 TextButton(onClick = {
                     viewModel.deleteMosque(mosque.id)
                     deleteTarget = null
-                }) { Text("Delete", color = c.error) }
+                }) { Text(stringResource(R.string.common_delete), color = c.error) }
             },
-            dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("Cancel", color = c.textSecondary) } }
+            dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text(stringResource(R.string.common_cancel), color = c.textSecondary) } }
         )
     }
 }
@@ -323,6 +309,7 @@ private fun MosqueProfileCard(
     linkedPlacesCount: Int,
     onEdit: () -> Unit,
     onUse: () -> Unit,
+    onClone: () -> Unit,
     onExport: () -> Unit,
     onDelete: () -> Unit,
     onToggleEnabled: (Boolean) -> Unit,
@@ -344,11 +331,18 @@ private fun MosqueProfileCard(
             }
             LabeledValue("Timetables", scheduleSummary)
             LabeledValue("Linked places", "$linkedPlacesCount")
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
                 TextButton(onClick = onEdit) { Text("Timetable", color = c.accent) }
                 TextButton(onClick = onUse) { Text("Use", color = c.accent) }
+                TextButton(
+                    onClick = onClone,
+                    modifier = Modifier.testTag("mosque_clone_${mosque.id}")
+                ) { Text(stringResource(R.string.mosque_action_clone), color = c.accent) }
                 TextButton(onClick = onExport) { Text("Export", color = c.accent) }
-                TextButton(onClick = onDelete) { Text("Delete", color = c.error) }
+                TextButton(onClick = onDelete) { Text(stringResource(R.string.common_delete), color = c.error) }
             }
             SettingSwitchRow(
                 title = "Enabled",

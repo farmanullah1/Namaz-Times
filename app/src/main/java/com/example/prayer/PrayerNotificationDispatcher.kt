@@ -99,7 +99,8 @@ class PrayerNotificationDispatcher(
             sourceLabel = sourceLabel,
             iqamahLabel = iqamahLabel,
             offsetMinutes = occurrence.offsetMinutes,
-            inexact = !PrayerAlarmScheduler(context).canUseExactAlarms()
+            inexact = !PrayerAlarmScheduler(context).canUseExactAlarms(),
+            redactDetails = settings.redactNotificationDetails
         )
 
         val isPrayerEvent = eventType != PrayerEventType.TAHAJJUD &&
@@ -118,7 +119,8 @@ class PrayerNotificationDispatcher(
             soundMode = soundMode,
             includeMarkPrayed = isPrayerEvent,
             eventType = eventType,
-            snoozeMinutes = settings.snoozeMinutes
+            snoozeMinutes = settings.snoozeMinutes,
+            redactDetails = settings.redactNotificationDetails
         )
 
         NotificationManagerCompat.from(context)
@@ -137,7 +139,7 @@ class PrayerNotificationDispatcher(
             else -> Unit
         }
 
-        if (settings.spokenAnnouncementEnabled) {
+        if (settings.spokenAnnouncementEnabled && !settings.redactNotificationDetails) {
             val spokenText = when (eventType) {
                 PrayerEventType.IQAMAH -> "${prayer.title} Iqamah"
                 PrayerEventType.SUHOOR -> "Suhoor reminder before Fajr"
@@ -159,8 +161,10 @@ class PrayerNotificationDispatcher(
 
     suspend fun deliverTestAlert() {
         val settings = settingsRepository.current()
+        val now = System.currentTimeMillis()
         if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) {
             Log.w(TAG, "Test alarm fired, but notifications are disabled by system policy")
+            settingsRepository.setTestAlarmState("Blocked: notifications disabled", now)
             return
         }
         val notification = factory.buildTestAlertNotification(
@@ -169,6 +173,7 @@ class PrayerNotificationDispatcher(
         )
         NotificationManagerCompat.from(context)
             .notify(PrayerAlarmScheduler.TEST_ALARM_REQUEST_CODE, notification)
+        settingsRepository.setTestAlarmState("Delivered", now)
         if (settings.reminderSoundMode == ReminderSoundMode.SHORT_TONE ||
             settings.reminderSoundMode == ReminderSoundMode.CUSTOM_AUDIO
         ) {

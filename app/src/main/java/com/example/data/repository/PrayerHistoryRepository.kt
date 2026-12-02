@@ -1,11 +1,15 @@
 package com.example.data.repository
 
+import androidx.room.withTransaction
 import com.example.data.local.Mappers.toDomain
 import com.example.data.local.NamazDatabase
 import com.example.data.local.PrayerHistoryRecord
 import com.example.data.local.QadaRecord
 import com.example.data.local.entity.PrayerHistoryEntity
 import com.example.data.local.entity.QadaRecordEntity
+import com.example.data.local.entity.SyncEntityType
+import com.example.data.local.entity.SyncTombstoneEntity
+import com.example.data.local.entity.TombstoneIds
 import com.example.domain.model.PrayerName
 import com.example.domain.model.PrayerOccurrence
 import kotlinx.coroutines.flow.Flow
@@ -44,7 +48,7 @@ class PrayerHistoryRepository(private val database: NamazDatabase) {
         tags: String,
         note: String,
         completedAt: Instant = Instant.now()
-    ): PrayerHistoryRecord {
+    ): PrayerHistoryRecord = database.withTransaction {
         val now = System.currentTimeMillis()
         val existing = database.prayerDao().findHistory(prayer.name, trackingDate.toString())
         val record = PrayerHistoryEntity(
@@ -64,10 +68,14 @@ class PrayerHistoryRepository(private val database: NamazDatabase) {
             updatedAt = now
         )
         database.prayerDao().upsertHistory(record)
-        return record.toDomain()
+        database.tombstoneDao().deleteByKey(
+            SyncEntityType.PRAYER_LOG.name,
+            TombstoneIds.docId(SyncEntityType.PRAYER_LOG, record.id)
+        )
+        record.toDomain()
     }
 
-    suspend fun updateRecord(record: PrayerHistoryRecord): PrayerHistoryRecord {
+    suspend fun updateRecord(record: PrayerHistoryRecord): PrayerHistoryRecord = database.withTransaction {
         val existing = database.prayerDao().findHistory(record.prayer.name, record.trackingDate.toString())
         val entity = PrayerHistoryEntity(
             id = existing?.id ?: record.id,
@@ -86,15 +94,32 @@ class PrayerHistoryRepository(private val database: NamazDatabase) {
             updatedAt = System.currentTimeMillis()
         )
         database.prayerDao().upsertHistory(entity)
-        return entity.toDomain()
+        database.tombstoneDao().deleteByKey(
+            SyncEntityType.PRAYER_LOG.name,
+            TombstoneIds.docId(SyncEntityType.PRAYER_LOG, entity.id)
+        )
+        entity.toDomain()
     }
 
-    suspend fun undo(recordId: String) = database.prayerDao().deleteHistory(recordId)
+    suspend fun undo(recordId: String) = database.withTransaction {
+        val docId = TombstoneIds.docId(SyncEntityType.PRAYER_LOG, recordId)
+        database.tombstoneDao().upsert(
+            SyncTombstoneEntity(
+                id = TombstoneIds.tombstoneDocId(SyncEntityType.PRAYER_LOG, docId),
+                entityType = SyncEntityType.PRAYER_LOG.name,
+                docId = docId,
+                deletedAtMillis = System.currentTimeMillis(),
+                syncedAtMillis = null
+            )
+        )
+        database.prayerDao().deleteHistory(recordId)
+    }
 
     suspend fun addQada(prayer: PrayerName, performedDate: LocalDate, note: String) {
+        val id = UUID.randomUUID().toString()
         database.prayerDao().upsertQada(
             QadaRecordEntity(
-                id = UUID.randomUUID().toString(),
+                id = id,
                 prayer = prayer.name,
                 performedDate = performedDate.toString(),
                 note = note,
@@ -103,7 +128,19 @@ class PrayerHistoryRepository(private val database: NamazDatabase) {
         )
     }
 
-    suspend fun deleteQada(id: String) = database.prayerDao().deleteQada(id)
+    suspend fun deleteQada(id: String) = database.withTransaction {
+        val docId = TombstoneIds.docId(SyncEntityType.QADA, id)
+        database.tombstoneDao().upsert(
+            SyncTombstoneEntity(
+                id = TombstoneIds.tombstoneDocId(SyncEntityType.QADA, docId),
+                entityType = SyncEntityType.QADA.name,
+                docId = docId,
+                deletedAtMillis = System.currentTimeMillis(),
+                syncedAtMillis = null
+            )
+        )
+        database.prayerDao().deleteQada(id)
+    }
 
     suspend fun qadaRecords(): List<QadaRecord> = database.prayerDao().getQada().map { it.toDomain() }
 

@@ -50,11 +50,11 @@ fun AppShell(
     val currentRoute = backStackEntry?.destination?.route ?: AppDestination.TODAY.route
     val currentDestination = AppDestination.fromRoute(currentRoute) ?: AppDestination.TODAY
 
-    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val shell by viewModel.shellState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
 
-    LaunchedEffect(state.snackbarEvent?.id) {
-        val event = state.snackbarEvent ?: return@LaunchedEffect
+    LaunchedEffect(shell.snackbarEvent?.id) {
+        val event = shell.snackbarEvent ?: return@LaunchedEffect
         val autoDismissJob = launch {
             delay(6_000L)
             snackbarHostState.currentSnackbarData?.dismiss()
@@ -98,7 +98,7 @@ fun AppShell(
                 ) { data ->
                     GlassSnackbar(
                         data = data,
-                        isError = state.snackbarEvent?.isError == true
+                        isError = shell.snackbarEvent?.isError == true
                     )
                 }
             },
@@ -107,7 +107,7 @@ fun AppShell(
                     GlassBottomBar(
                         destinations = AppDestination.entries,
                         current = currentDestination,
-                        attentionDestinations = state.destinationsNeedingAttention,
+                        attentionDestinations = shell.destinationsNeedingAttention,
                         onSelect = { navigateToTab(navController, it) }
                     )
                 }
@@ -118,7 +118,7 @@ fun AppShell(
                     GlassNavigationRail(
                         destinations = AppDestination.entries,
                         current = currentDestination,
-                        attentionDestinations = state.destinationsNeedingAttention,
+                        attentionDestinations = shell.destinationsNeedingAttention,
                         onSelect = { navigateToTab(navController, it) }
                     )
                 }
