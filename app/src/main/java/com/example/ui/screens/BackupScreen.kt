@@ -171,7 +171,7 @@ fun BackupScreen(
             item {
                 FrostedCard {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Export", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = c.textPrimary)
+                        Text(stringResource(R.string.backup_export_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = c.textPrimary)
                         Text(
                             "Saves your places, mosques, timetables, overrides, reminder preferences, prayer history, Qada entries, Zakat snapshots, Quran ledger, and display settings.",
                             style = MaterialTheme.typography.bodySmall,
@@ -184,7 +184,7 @@ fun BackupScreen(
                             modifier = Modifier.testTag("export_encrypted_backup_button")
                         )
                         SecondaryButton(
-                            "Export plain JSON backup",
+                            stringResource(R.string.backup_export_plain_btn),
                             onClick = {
                                 pendingEncryptPassphrase = null
                                 exportLauncher.launch("namaz-times-backup.json")
@@ -193,7 +193,7 @@ fun BackupScreen(
                             modifier = Modifier.testTag("export_plain_backup_button")
                         )
                         SecondaryButton(
-                            "Export 30-day timetable (CSV)",
+                            stringResource(R.string.backup_export_csv_btn),
                             onClick = { csvExportLauncher.launch("namaz-times-30-days.csv") },
                             enabled = !state.busy,
                             modifier = Modifier.testTag("export_30day_csv_button")
@@ -227,14 +227,14 @@ fun BackupScreen(
             item {
                 FrostedCard {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Restore", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = c.textPrimary)
+                        Text(stringResource(R.string.backup_restore_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = c.textPrimary)
                         Text(
                             "Merge adds imported records beside your existing ones. Replace clears existing data first after creating an automatic local safety backup.",
                             style = MaterialTheme.typography.bodySmall,
                             color = c.textSecondary
                         )
                         SecondaryButton(
-                            "Choose a backup file",
+                            stringResource(R.string.backup_restore_choose_btn),
                             onClick = { importLauncher.launch(arrayOf("application/json", "text/plain")) },
                             enabled = !state.busy
                         )
@@ -246,7 +246,7 @@ fun BackupScreen(
             item {
                 FrostedCard {
                     NavigationRow(
-                        title = "Privacy, App Lock & data deletion",
+                        title = stringResource(R.string.backup_privacy_row_title),
                         subtitle = "Manage biometric/screen lock, screenshot protection, or erase local/cloud data separately",
                         onClick = onOpenPrivacy
                     )

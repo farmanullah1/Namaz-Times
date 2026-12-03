@@ -61,7 +61,7 @@ internal fun ReminderSoundSectionCard(
     FrostedCard {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
-                "Reminder sound",
+                stringResource(R.string.notif_sound_section_title),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = c.textPrimary,
@@ -129,19 +129,19 @@ internal fun ReminderSoundSectionCard(
                 }
             }
             SettingSwitchRow(
-                title = "Spoken announcement",
+                title = stringResource(R.string.notif_spoken_title),
                 subtitle = "Android can speak the prayer name over alerts when Text-to-Speech is available.",
                 checked = settings.spokenAnnouncementEnabled,
                 onCheckedChange = onSetSpokenAnnouncements
             )
             SettingSwitchRow(
-                title = "Friday reminders",
+                title = stringResource(R.string.notif_friday_title),
                 subtitle = "Includes Khutbah and Jumuah reminders whenever entered in the timetable.",
                 checked = settings.fridayRemindersEnabled,
                 onCheckedChange = onSetFridayReminders
             )
             SettingSwitchRow(
-                title = "Friday Jumu'ah mode highlights",
+                title = stringResource(R.string.notif_friday_highlight_title),
                 subtitle = "Highlights Dhuhr as Jumu'ah on Fridays and displays the Friday sunnah checklist on Today.",
                 checked = settings.fridayModeHighlightEnabled,
                 onCheckedChange = onSetFridayModeHighlight

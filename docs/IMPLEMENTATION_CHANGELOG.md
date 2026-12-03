@@ -1,4 +1,4 @@
-# Namaz Times — Implementation Changelog (Phases 0–11)
+# Namaz Times — Implementation Changelog (Phases 0–12)
 
 ## Phase 0 — Repository Audit & Baseline
 - Verified debug build and full JVM + Robolectric baseline test suite (`136` tests) and initial Firestore rules emulator tests (`4/4`).
@@ -57,3 +57,13 @@
 - Added optional prayer-window alarm anchors (`RoutineReminderAnchor` + `reminderOffsetMinutes`) to `DevotionalRoutine`, backward-compatible serialization in `SettingsJsonCodec`/`SettingsJsonParser`, and scheduled local delivery via `RoutineReminderOccurrenceBuilder`, `ScheduleRebuildCoordinator`, `PrayerNotificationFactory` (`DEVOTIONAL_ROUTINE` respecting redaction and deep-linking to `DetailRoutes.ROUTINES`), and `PrayerNotificationDispatcher`.
 - Updated `DevotionalRoutinesScreen` with routine alarm badges, 48dp bell icon triggers, and create/edit reminder window pickers, backed by alarm rebuilds in `AppPreferencesCoordinator`.
 - Expanded synchronized EN/AR/UR string resources to `144` matching keys covering diff preview and devotional routine dialogs, verified with `Phase11DiffAndRoutineRemindersTest.kt`.
+
+## Phase 12 — Dated Overrides Manager & Mosque/Backup/Notification Localization
+- Added `MosqueOverridesCard` (`ui/screens/MosqueOverridesCard.kt`) inside `MosqueEditorScreen` (compact and tablet layouts) to display all saved `ManualOverride` entries chronologically with `"Past"` status badges, missing-slot honesty (`Not entered`), per-row `48dp` delete triggers (creating sync tombstones + revision bumps via `saveManualOverride`), and `"Clear past"` batch cleanup (`AppPlacesAndSettingsCoordinator.clearPastManualOverrides`, `AppViewModelRoutines.kt`).
+- Distinguished add/update vs. removal toast feedback inside `AppPlacesAndSettingsCoordinator.saveManualOverride`.
+- Expanded synchronized EN/AR/UR string resources to `170` matching keys (`values`, `values-ar`, `values-ur`) and localized `MosqueOverridesCard`, `MosqueScheduleDialogs`, `MosqueEditorInlineDialogs`, `BackupScreen`, and `NotificationSettingsCards`, verified with `Phase12OverridesAndLocalizationTest.kt`.
+
+## Phase 13 — Dated Override Calendar Picker & Core Form Localization
+- Extracted `MosqueManualOverrideCard` into `ui/screens/MosqueOverridesCard.kt` (keeping `MosqueEditorCards.kt` compact) and added quick `Today` / `Tomorrow` date chips, a Material 3 `DatePickerDialog` (`Pick date`, UTC-safe `LocalDate` conversion), automatic existing-override prefill (`Saved override loaded`), and one-tap row selection from `MosqueOverridesCard` into the editor (`MosqueEditorScreen.kt`).
+- Expanded synchronized EN/AR/UR string resources by `35` keys (`205` matching keys total across `values`, `values-ar`, and `values-ur`) and localized `MosqueOverridesCard`, `MosqueEditorCards`, `MosqueEditorScreen`, `CalculationHijriSettingsScreens`, `SettingsScreens`, and `PrivacySettingsScreen`, verified with `Phase13OverridePickerAndLocalizationTest.kt`.
+

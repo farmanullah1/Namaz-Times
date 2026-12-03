@@ -15,6 +15,7 @@ import com.example.domain.model.ScheduleKind
 import com.example.prayer.CsvImportPreview
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.time.LocalDate
 import java.util.UUID
 
 internal class AppPlacesAndSettingsCoordinator(private val ctx: AppCoordinatorContext) {
@@ -186,7 +187,24 @@ internal class AppPlacesAndSettingsCoordinator(private val ctx: AppCoordinatorCo
     fun saveManualOverride(override: ManualOverride) = ctx.action {
         ctx.graph.mosqueRepository.saveManualOverride(override)
         ctx.graph.rebuildCoordinator.rebuild("Manual prayer override")
-        ctx.postMessage("Override saved for ${override.date}.", false, null, null)
+        val removed = override.adhan == null && override.iqamah == null
+        ctx.postMessage(
+            if (removed) "Override removed for ${override.date}." else "Override saved for ${override.date}.",
+            false,
+            null,
+            null
+        )
+    }
+
+    fun clearPastManualOverrides(mosqueId: String, beforeDate: LocalDate = LocalDate.now()) = ctx.action {
+        val past = ctx.graph.mosqueRepository.snapshot().overrides
+            .filter { it.mosqueId == mosqueId && it.date.isBefore(beforeDate) }
+        if (past.isEmpty()) return@action
+        past.forEach { ov ->
+            ctx.graph.mosqueRepository.saveManualOverride(ov.copy(adhan = null, iqamah = null))
+        }
+        ctx.graph.rebuildCoordinator.rebuild("Cleared ${past.size} past overrides")
+        ctx.postMessage("Cleared ${past.size} past override(s).", false, null, null)
     }
 
     fun saveReminderPreferences(preferences: List<ReminderPreference>) = ctx.action {

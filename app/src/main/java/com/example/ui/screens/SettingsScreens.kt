@@ -85,7 +85,7 @@ fun LocationSettingsScreen(
             item {
                 FrostedCard {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Permissions", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = c.textPrimary)
+                        Text(stringResource(R.string.location_permissions_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = c.textPrimary)
                         LabeledValue("Location", if (state.locationPermissionGranted) "Allowed" else "Not granted")
                         LabeledValue("Background location", if (state.backgroundLocationGranted) "Allowed" else "Not granted")
                         LabeledValue("Location services", if (state.locationServicesEnabled) "On" else "Off")
@@ -102,7 +102,7 @@ fun LocationSettingsScreen(
             item {
                 FrostedCard {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Selection thresholds", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = c.textPrimary)
+                        Text(stringResource(R.string.location_thresholds_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = c.textPrimary)
                         val distInvalid = maxDistance.toDoubleOrNull()?.let { it <= 0.0 } ?: true
                         val accInvalid = accuracy.toFloatOrNull()?.let { it <= 0f } ?: true
                         val dwellInvalid = dwell.toLongOrNull()?.let { it < 0L } ?: true
@@ -164,7 +164,7 @@ fun LocationSettingsScreen(
                                 onDismiss = { error = null }
                             )
                         }
-                        PrimaryButton("Save thresholds", onClick = {
+                        PrimaryButton(stringResource(R.string.location_save_thresholds_btn), onClick = {
                             val distance = maxDistance.toDoubleOrNull()
                             val accuracyValue = accuracy.toFloatOrNull()
                             val dwellValue = dwell.toLongOrNull()
@@ -260,7 +260,7 @@ fun LocationSettingsScreen(
                             )
                         }
                         PrimaryButton(
-                            text = "Save travel settings",
+                            text = stringResource(R.string.location_save_travel_btn),
                             onClick = {
                                 val km = parsedKm
                                 if (km == null || km !in 10.0..500.0) {

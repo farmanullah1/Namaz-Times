@@ -21,6 +21,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import com.example.R
 import com.example.core.design.AppLayout
 import com.example.core.design.EmptyState
 import com.example.core.design.FrostedCard
@@ -30,12 +32,14 @@ import com.example.core.design.SecondaryGlassButton
 import com.example.domain.model.GeoMath
 import com.example.domain.model.MosqueProfile
 import com.example.domain.model.MosqueSchedule
+import com.example.domain.model.PrayerName
 import com.example.domain.model.ScheduleKind
 import com.example.navigation.LocalContentPadding
 import com.example.prayer.MosqueScheduleDiffCalculator
 import com.example.prayer.validatePrayerEntries
 import com.example.ui.AppUiState
 import com.example.ui.AppViewModel
+import com.example.ui.clearPastManualOverrides
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.UUID
@@ -277,19 +281,56 @@ fun MosqueEditorScreen(
         }
     }
 
+    val mosqueOverrides = remember(savedId, state.snapshot.overrides) {
+        val id = savedId ?: return@remember emptyList()
+        state.snapshot.overrides.filter { it.mosqueId == id }
+    }
+    val editorToday = state.today?.today ?: LocalDate.now()
+    var overrideDate by remember(savedId, editorToday) { mutableStateOf(editorToday) }
+    var overridePrayer by remember(savedId) { mutableStateOf(PrayerName.FAJR) }
+
     val manualOverrideBlock: @Composable () -> Unit = {
-        MosqueManualOverrideCard(savedId = savedId, onSaveOverride = viewModel::saveManualOverride)
+        Column(verticalArrangement = Arrangement.spacedBy(AppLayout.CardGap)) {
+            MosqueManualOverrideCard(
+                savedId = savedId,
+                today = editorToday,
+                selectedDate = overrideDate,
+                selectedPrayer = overridePrayer,
+                existingOverrides = mosqueOverrides,
+                onSelectDate = { overrideDate = it },
+                onSelectPrayer = { overridePrayer = it },
+                onSaveOverride = viewModel::saveManualOverride
+            )
+            if (savedId != null && mosqueOverrides.isNotEmpty()) {
+                MosqueOverridesCard(
+                    overrides = mosqueOverrides,
+                    today = editorToday,
+                    onDeleteOverride = { ov ->
+                        viewModel.saveManualOverride(ov.copy(adhan = null, iqamah = null))
+                    },
+                    onClearPastOverrides = {
+                        viewModel.clearPastManualOverrides(savedId!!, editorToday)
+                    },
+                    onSelectOverride = { ov ->
+                        overrideDate = ov.date
+                        overridePrayer = ov.prayer
+                    }
+                )
+            }
+        }
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
         ScreenHeader(
             title = if (existing == null && savedId == null) "New mosque" else (name.ifBlank { "Mosque" }),
-            subtitle = "Profile, timetables and today's overrides",
+            subtitle = stringResource(R.string.mosque_editor_subtitle),
             onBack = onBack
         )
         if (isCompact) {
             LazyColumn(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("mosque_editor_list"),
                 contentPadding = PaddingValues(
                     start = AppLayout.ScreenMargin,
                     end = AppLayout.ScreenMargin,
@@ -302,7 +343,7 @@ fun MosqueEditorScreen(
                 if (savedId != null) {
                     item {
                         SecondaryGlassButton(
-                            text = "Share mosque QR / JSON",
+                            text = stringResource(R.string.mosque_share_qr_btn),
                             icon = Icons.Outlined.QrCode2,
                             onClick = { showShareQrDialog = true },
                             modifier = Modifier
@@ -338,7 +379,7 @@ fun MosqueEditorScreen(
                     profileCardBlock()
                     if (savedId != null) {
                         SecondaryGlassButton(
-                            text = "Share mosque QR / JSON",
+                            text = stringResource(R.string.mosque_share_qr_btn),
                             icon = Icons.Outlined.QrCode2,
                             onClick = { showShareQrDialog = true },
                             modifier = Modifier

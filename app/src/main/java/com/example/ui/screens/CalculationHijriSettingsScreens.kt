@@ -90,7 +90,7 @@ fun CalculationSettingsScreen(
             item {
                 FrostedCard {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Method", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = c.textPrimary)
+                        Text(stringResource(R.string.calc_method_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = c.textPrimary)
                         Row(
                             modifier = Modifier.horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -159,7 +159,7 @@ fun CalculationSettingsScreen(
             item {
                 FrostedCard {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Asr shadow factor", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = c.textPrimary)
+                        Text(stringResource(R.string.calc_asr_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = c.textPrimary)
                         AsrShadowFactor.entries.forEach { option ->
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
@@ -173,7 +173,7 @@ fun CalculationSettingsScreen(
                                 GlassSwitch(checked = asr == option, onCheckedChange = { if (it) asr = option })
                             }
                         }
-                        Text("High-latitude rule", style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
+                        Text(stringResource(R.string.calc_high_lat_title), style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
                         Row(
                             modifier = Modifier.horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -192,7 +192,7 @@ fun CalculationSettingsScreen(
             item {
                 FrostedCard {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Minute adjustments", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = c.textPrimary)
+                        Text(stringResource(R.string.calc_adjustments_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = c.textPrimary)
                         Text(
                             "Positive numbers nudge times later; negative earlier. Applies only to calculated fallbacks.",
                             style = MaterialTheme.typography.labelSmall,
@@ -214,7 +214,7 @@ fun CalculationSettingsScreen(
                             GlassOutlinedTextField(value = ishaAdjust, onValueChange = { ishaAdjust = it; error = null }, label = { Text("Isha") }, isError = ishaAdjInvalid, singleLine = true, modifier = Modifier.width(92.dp))
                         }
                         SettingSwitchRow(
-                            title = "Round to the nearest minute",
+                            title = stringResource(R.string.calc_round_title),
                             subtitle = "Disable to keep the calculator's seconds for display.",
                             checked = rounding,
                             onCheckedChange = { rounding = it }
@@ -226,7 +226,7 @@ fun CalculationSettingsScreen(
                                 onDismiss = { error = null }
                             )
                         }
-                        PrimaryButton("Save calculation settings", onClick = {
+                        PrimaryButton(stringResource(R.string.calc_save_btn), onClick = {
                             val fajr = fajrAngle.trim().toDoubleOrNull()
                             val isha = ishaAngle.trim().toDoubleOrNull()
                             if (fajr == null || fajr !in 0.0..30.0) {
@@ -350,7 +350,7 @@ fun HijriSettingsScreen(
             item {
                 FrostedCard {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Adjustment", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = c.textPrimary)
+                        Text(stringResource(R.string.hijri_adjustment_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = c.textPrimary)
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -371,12 +371,12 @@ fun HijriSettingsScreen(
                             color = c.textSecondary
                         )
                         SettingSwitchRow(
-                            title = "Start the Hijri day after Maghrib",
+                            title = stringResource(R.string.hijri_sunset_title),
                             subtitle = "Advances the Hijri day at sunset instead of midnight.",
                             checked = sunset,
                             onCheckedChange = { sunset = it }
                         )
-                        PrimaryButton("Save Hijri settings", onClick = {
+                        PrimaryButton(stringResource(R.string.hijri_save_btn), onClick = {
                             viewModel.setHijri(adjustment, sunset)
                         })
                     }

@@ -3,9 +3,13 @@ package com.example.ui
 import com.example.domain.model.DevotionalRoutine
 import com.example.prayer.MonthlyTimetablePdfExporter
 import java.io.OutputStream
+import java.time.LocalDate
 import java.time.ZoneId
 
 fun AppViewModel.duplicateMosque(mosqueId: String) = placesSettings.duplicateMosque(mosqueId)
+
+fun AppViewModel.clearPastManualOverrides(mosqueId: String, beforeDate: LocalDate = LocalDate.now()) =
+    placesSettings.clearPastManualOverrides(mosqueId, beforeDate)
 
 fun AppViewModel.toggleTaraweehDate(dateIso: String) = preferences.toggleTaraweehDate(dateIso)
 

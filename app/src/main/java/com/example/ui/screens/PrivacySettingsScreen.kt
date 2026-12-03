@@ -193,7 +193,7 @@ fun PrivacySettingsContent(
                 FrostedCard {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
-                            text = "Where your data lives",
+                            text = stringResource(R.string.privacy_data_lives_title),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = c.textPrimary,
@@ -217,7 +217,7 @@ fun PrivacySettingsContent(
                 FrostedCard(modifier = Modifier.testTag("privacy_erase_card")) {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(
-                            text = "Delete data separately",
+                            text = stringResource(R.string.privacy_delete_separate_title),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = c.textPrimary,
@@ -247,8 +247,8 @@ fun PrivacySettingsContent(
                                 .testTag("privacy_delete_cloud_button")
                         ) {
                             Text(
-                                if (isSignedIn) "Delete Google Cloud backup data"
-                                else "Delete Google Cloud backup data (sign in first)"
+                                if (isSignedIn) stringResource(R.string.privacy_delete_cloud_btn)
+                                else "${stringResource(R.string.privacy_delete_cloud_btn)} (sign in first)"
                             )
                         }
                     }
@@ -390,7 +390,7 @@ fun AppLockGateOverlay(
                         modifier = Modifier.size(44.dp)
                     )
                     Text(
-                        text = "Namaz Times is locked",
+                        text = stringResource(R.string.privacy_app_locked_title),
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = c.textPrimary,

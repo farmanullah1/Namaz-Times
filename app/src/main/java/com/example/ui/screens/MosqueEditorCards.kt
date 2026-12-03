@@ -20,8 +20,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.core.design.AmiriFontFamily
 import com.example.core.design.ErrorBanner
 import com.example.core.design.FrostedCard
@@ -36,13 +38,11 @@ import com.example.core.design.SectionTitle
 import com.example.core.design.SettingSwitchRow
 import com.example.core.design.TimeEntryField
 import com.example.domain.model.GeoMath
-import com.example.domain.model.ManualOverride
 import com.example.domain.model.MosqueProfile
 import com.example.domain.model.MosqueSchedule
 import com.example.domain.model.PrayerName
 import com.example.domain.model.ScheduleEntry
 import com.example.domain.model.ScheduleKind
-import com.example.domain.model.WallClock
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -81,11 +81,11 @@ internal fun MosqueProfileCard(
         val nameInvalid = profileError != null && name.trim().isEmpty()
 
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Mosque profile", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = c.textPrimary)
+            Text(stringResource(R.string.mosque_profile_section_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = c.textPrimary)
             GlassOutlinedTextField(
                 value = name,
                 onValueChange = onNameChange,
-                label = { Text("Mosque name") },
+                label = { Text(stringResource(R.string.mosque_name_label)) },
                 isError = nameInvalid,
                 supportingText = if (nameInvalid) { { Text("Required") } } else null,
                 singleLine = true,
@@ -146,7 +146,7 @@ internal fun MosqueProfileCard(
                     onDismiss = onDismissError
                 )
             }
-            PrimaryButton("Save mosque profile", onClick = onSaveProfile)
+            PrimaryButton(stringResource(R.string.mosque_save_profile_btn), onClick = onSaveProfile)
         }
     }
 }
@@ -164,7 +164,7 @@ internal fun MosqueTimetablesOverviewCard(
 ) {
     val c = LocalAppColors.current
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SectionTitle("Timetables", modifier = Modifier.padding(top = 0.dp))
+        SectionTitle(stringResource(R.string.mosque_timetables_title), modifier = Modifier.padding(top = 0.dp))
         if (savedId == null) {
             InfoBanner("Save the mosque profile first, then enter its Adhan and Iqamah times.")
         } else {
@@ -193,18 +193,18 @@ internal fun MosqueTimetablesOverviewCard(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         TextButton(onClick = onNewSchedule) {
-                            Text("New timetable", color = c.accent)
+                            Text(stringResource(R.string.mosque_new_timetable_btn), color = c.accent)
                         }
                         TextButton(
                             onClick = onOpenCsvImport,
                             modifier = Modifier.testTag("mosque_import_csv_button")
                         ) {
-                            Text("Import CSV / Table", color = c.accent)
+                            Text(stringResource(R.string.mosque_import_csv_btn), color = c.accent)
                         }
                         if (selectedScheduleId != null) {
                             TextButton(onClick = {
                                 schedules.firstOrNull { it.id == selectedScheduleId }?.let(onRequestDeleteSchedule)
-                            }) { Text("Delete timetable", color = c.error) }
+                            }) { Text(stringResource(R.string.mosque_delete_timetable_btn), color = c.error) }
                         }
                     }
                     InfoBanner(
@@ -411,77 +411,7 @@ internal fun MosqueScheduleEditorCard(
                     onDismiss = onDismissSaveError
                 )
             }
-            PrimaryButton("Save timetable revision", onClick = onSaveSchedule)
-        }
-    }
-}
-
-@Composable
-internal fun MosqueManualOverrideCard(
-    savedId: String?,
-    onSaveOverride: (ManualOverride) -> Unit
-) {
-    val c = LocalAppColors.current
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SectionTitle("Today's manual override", modifier = Modifier.padding(top = 0.dp))
-        FrostedCard {
-            var overridePrayer by remember { mutableStateOf(PrayerName.FAJR) }
-            var overrideAdhan by remember { mutableStateOf<String?>(null) }
-            var overrideIqamah by remember { mutableStateOf<String?>(null) }
-            var overrideError by remember { mutableStateOf<String?>(null) }
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    "A one-date override wins over every timetable layer for that prayer. Clearing both fields removes it.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = c.textSecondary
-                )
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    PrayerName.obligatories.forEach { prayer ->
-                        GlassFilterChip(
-                            label = prayer.title,
-                            selected = overridePrayer == prayer,
-                            onClick = { overridePrayer = prayer }
-                        )
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TimeEntryField("Adhan", overrideAdhan, { overrideAdhan = it; overrideError = null }, true, modifier = Modifier.weight(1f))
-                    TimeEntryField("Iqamah", overrideIqamah, { overrideIqamah = it; overrideError = null }, true, modifier = Modifier.weight(1f))
-                }
-                overrideError?.let {
-                    ErrorBanner(
-                        title = "Check override time",
-                        message = it,
-                        onDismiss = { overrideError = null }
-                    )
-                }
-                SecondaryButton(
-                    text = "Save today's override",
-                    enabled = savedId != null,
-                    onClick = {
-                        val id = savedId ?: return@SecondaryButton
-                        val badAdhan = !overrideAdhan.isNullOrBlank() && WallClock.parse(overrideAdhan) == null
-                        val badIqamah = !overrideIqamah.isNullOrBlank() && WallClock.parse(overrideIqamah) == null
-                        if (badAdhan || badIqamah) {
-                            overrideError = "Enter valid HH:mm times or leave blank."
-                            return@SecondaryButton
-                        }
-                        overrideError = null
-                        onSaveOverride(
-                            ManualOverride(
-                                mosqueId = id,
-                                date = LocalDate.now(),
-                                prayer = overridePrayer,
-                                adhan = overrideAdhan,
-                                iqamah = overrideIqamah
-                            )
-                        )
-                    }
-                )
-            }
+            PrimaryButton(stringResource(R.string.mosque_save_revision_btn), onClick = onSaveSchedule)
         }
     }
 }

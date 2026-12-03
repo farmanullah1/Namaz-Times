@@ -15,7 +15,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.core.design.GlassAlertDialog
 import com.example.core.design.GlassFilterChip
 import com.example.core.design.LabeledValue
@@ -102,7 +104,7 @@ internal fun MosqueEditorDialogsHost(
         val warnings = validatePrayerEntries(entries, confirmIqamahBeforeAdhan = true).warnings
         GlassAlertDialog(
             onDismissRequest = onDismissIqamahWarning,
-            title = { Text("Confirm unusual times", color = c.textPrimary) },
+            title = { Text(stringResource(R.string.mosque_dialog_unusual_title), color = c.textPrimary) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     warnings.forEach { Text("• $it", style = MaterialTheme.typography.bodySmall, color = c.warning) }
@@ -148,16 +150,16 @@ internal fun MosqueEditorDialogsHost(
     deleteScheduleTarget?.let { schedule ->
         GlassAlertDialog(
             onDismissRequest = onDismissDeleteSchedule,
-            title = { Text("Delete this timetable?", color = c.textPrimary) },
+            title = { Text(stringResource(R.string.mosque_dialog_delete_title), color = c.textPrimary) },
             text = { Text("The timetable entries are removed and the mosque's revision is bumped so stale alarms are cancelled.", color = c.textSecondary) },
             confirmButton = {
                 TextButton(onClick = {
                     viewModel.deleteSchedule(schedule)
                     if (selectedScheduleId == schedule.id) onDeletedCurrentSchedule()
                     onDismissDeleteSchedule()
-                }) { Text("Delete", color = c.error) }
+                }) { Text(stringResource(R.string.mosque_dialog_delete_btn), color = c.error) }
             },
-            dismissButton = { TextButton(onClick = onDismissDeleteSchedule) { Text("Cancel", color = c.textSecondary) } }
+            dismissButton = { TextButton(onClick = onDismissDeleteSchedule) { Text(stringResource(R.string.action_cancel), color = c.textSecondary) } }
         )
     }
 
@@ -192,7 +194,7 @@ internal fun MosqueEditorDialogsHost(
                         )
                     }
                 },
-                confirmButton = { TextButton(onClick = onDismissPreviewSchedule) { Text("Close", color = c.accent) } }
+                confirmButton = { TextButton(onClick = onDismissPreviewSchedule) { Text(stringResource(R.string.mosque_dialog_close_btn), color = c.accent) } }
             )
         }
     }
@@ -203,7 +205,7 @@ internal fun MosqueEditorDialogsHost(
         val offsetInvalid = offsetParsed == null || offsetParsed !in 1..180
         GlassAlertDialog(
             onDismissRequest = onDismissIqamahOffset,
-            title = { Text("Apply Iqamah offset", color = c.textPrimary) },
+            title = { Text(stringResource(R.string.mosque_dialog_offset_title), color = c.textPrimary) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
@@ -250,7 +252,7 @@ internal fun MosqueEditorDialogsHost(
                     }
                 ) { Text("Apply", color = c.accent) }
             },
-            dismissButton = { TextButton(onClick = onDismissIqamahOffset) { Text("Cancel", color = c.textSecondary) } }
+            dismissButton = { TextButton(onClick = onDismissIqamahOffset) { Text(stringResource(R.string.action_cancel), color = c.textSecondary) } }
         )
     }
 
@@ -258,7 +260,7 @@ internal fun MosqueEditorDialogsHost(
         val fixedSchedule = schedules.firstOrNull { it.kind == ScheduleKind.FIXED }
         GlassAlertDialog(
             onDismissRequest = onDismissCopyFixed,
-            title = { Text("Copy Adhan times from Fixed?", color = c.textPrimary) },
+            title = { Text(stringResource(R.string.mosque_dialog_copy_fixed_title), color = c.textPrimary) },
             text = {
                 Text(
                     "This copies entered Adhan times from your Fixed timetable layer into the current draft so you only adjust exceptions. Missing fields remain empty.",
@@ -282,7 +284,7 @@ internal fun MosqueEditorDialogsHost(
                     onDismissCopyFixed()
                 }) { Text("Copy Adhans", color = c.accent) }
             },
-            dismissButton = { TextButton(onClick = onDismissCopyFixed) { Text("Cancel", color = c.textSecondary) } }
+            dismissButton = { TextButton(onClick = onDismissCopyFixed) { Text(stringResource(R.string.action_cancel), color = c.textSecondary) } }
         )
     }
 }

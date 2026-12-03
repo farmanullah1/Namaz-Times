@@ -24,8 +24,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.core.design.ErrorBanner
 import com.example.core.design.GlassAlertDialog
 import com.example.core.design.GlassFilterChip
@@ -49,7 +51,7 @@ internal fun NewScheduleDialog(onDismiss: () -> Unit, onCreate: (ScheduleKind) -
     var kind by remember { mutableStateOf(ScheduleKind.FIXED) }
     GlassAlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Add a timetable layer", color = c.textPrimary) },
+        title = { Text(stringResource(R.string.mosque_dialog_new_layer_title), color = c.textPrimary) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 ScheduleKind.entries.forEach { option ->
@@ -72,8 +74,8 @@ internal fun NewScheduleDialog(onDismiss: () -> Unit, onCreate: (ScheduleKind) -
                 )
             }
         },
-        confirmButton = { TextButton(onClick = { onCreate(kind) }) { Text("Continue", color = c.accent) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = c.textSecondary) } }
+        confirmButton = { TextButton(onClick = { onCreate(kind) }) { Text(stringResource(R.string.mosque_dialog_continue), color = c.accent) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel), color = c.textSecondary) } }
     )
 }
 
@@ -140,7 +142,7 @@ internal fun MosqueCsvImportDialog(
 
     GlassAlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Import CSV / TSV timetable", color = c.textPrimary) },
+        title = { Text(stringResource(R.string.mosque_dialog_csv_title), color = c.textPrimary) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -152,7 +154,7 @@ internal fun MosqueCsvImportDialog(
                     color = c.textSecondary
                 )
                 SecondaryButton(
-                    text = "Pick .csv / .tsv / .txt file",
+                    text = stringResource(R.string.mosque_dialog_csv_pick),
                     onClick = {
                         fileLauncher.launch(
                             arrayOf(
@@ -249,11 +251,11 @@ internal fun MosqueCsvImportDialog(
                 onClick = { if (preview != null && !preview.isEmpty) onImport(preview) },
                 modifier = Modifier.testTag("csv_import_confirm_button")
             ) {
-                Text("Import", color = if (preview != null && !preview.isEmpty) c.accent else c.textSecondary)
+                Text(stringResource(R.string.mosque_dialog_csv_import), color = if (preview != null && !preview.isEmpty) c.accent else c.textSecondary)
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel", color = c.textSecondary) }
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel), color = c.textSecondary) }
         }
     )
 }

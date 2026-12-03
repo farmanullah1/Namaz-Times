@@ -156,7 +156,7 @@ Namaz Times is a **single-module** (`:app`), **single-activity** (`MainActivity`
 | Plain & AES-256-GCM Backups, Periodic Auto-Backup & Local Privacy Controls | Backup / Security | ✅ Working |
 | Optional Google-Signed Firestore Cloud Sync with Deletion Tombstones | Cloud Sync | ⚠️ Hardware-dependent (Emulator/Engine verified; live UI Sign-In unverified) |
 | 6 Home Screen Widgets, Quick Settings Tile & App Shortcuts | System Surfaces | ⚠️ Hardware-dependent (builders tested; live launcher pinning unverified) |
-| 9-Step Onboarding Wizard, Adaptive Glass Theme Studio & EN/AR/UR UI Strings | UX / Localization | ⚠️ Partial Localization (122 core & header strings in EN/AR/UR; secondary form bodies still English) |
+| 9-Step Onboarding Wizard, Adaptive Glass Theme Studio & EN/AR/UR UI Strings | UX / Localization | ⚠️ Partial Localization (205 core, dialog & form strings in EN/AR/UR; secondary helper paragraphs still English) |
 
 ### 4.1 Daily Prayer Schedule, Countdown & Today Companion Cards
 - **User-Facing Behavior:** View next prayer, live 1-second foreground countdown (`TodayNextPrayerHero`), elapsed bar, Arabic/English prayer name, Adhan and Iqamah (`Not entered` when blank), source pill (`Mosque timetable`, `Manual override`, `Calculated`, `Calculated — Travel mode`), Jumu'ah card + checklist, Sunrise card, optional Suhoor/Iftar card, and 1-tap `Prayed` toggle with context/notes + Undo snackbar.
@@ -165,8 +165,8 @@ Namaz Times is a **single-module** (`:app`), **single-activity** (`MainActivity`
 - **Status:** ✅ Working
 
 ### 4.2 Authoritative Mosque Timetables, Cloning, Overrides & Offline QR/JSON Sharing
-- **User-Facing Behavior:** Manage and clone mosque profiles (`MosqueListScreen`, `MosqueEditorScreen`, transactional `MosqueRepository.duplicateMosque`), author `FIXED`, `WEEKLY`, `DATE_RANGE`, and `DATE_OVERRIDE` schedules, configure Friday Jumu'ah (`khutbah`, `jumuah`, `secondJumuah`), bulk-apply Iqamah offsets, copy fixed schedules, CSV-import with preview, and share individual mosque bundles offline via scannable QR code (`MosqueQrShareDialog` using pure-Kotlin `QrMatrixEncoder` up to 1,171 UTF-8 bytes), `.json` export, or pasted JSON/QR import (`MosqueJsonPasteImportDialog`, always assigning new UUIDs).
-- **Files:** `ui/screens/{MosqueScreens,MosqueEditorScreen,MosqueEditorCards,MosqueScheduleDialogs,MosqueEditorInlineDialogs,MosqueShareDialogs}.kt`, `domain/model/QrMatrixEncoder.kt`, `data/repository/MosqueRepository.kt`, `prayer/{MosqueScheduleResolver,PrayerValidation}.kt`.
+- **User-Facing Behavior:** Manage and clone mosque profiles (`MosqueListScreen`, `MosqueEditorScreen`, transactional `MosqueRepository.duplicateMosque`), author `FIXED`, `WEEKLY`, `DATE_RANGE`, and `DATE_OVERRIDE` schedules, manage date-specific `ManualOverride` entries with quick `Today`/`Tomorrow` chips, Material `DatePickerDialog` date picking, existing-override prefill, and past-override cleanup (`MosqueOverridesCard`), configure Friday Jumu'ah (`khutbah`, `jumuah`, `secondJumuah`), bulk-apply Iqamah offsets, copy fixed schedules, CSV-import with slot diff preview (`MosqueDiffPreviewCard`), and share individual mosque bundles offline via scannable QR code (`MosqueQrShareDialog` using pure-Kotlin `QrMatrixEncoder` up to 1,171 UTF-8 bytes), `.json` export, or pasted JSON/QR import (`MosqueJsonPasteImportDialog`, always assigning new UUIDs).
+- **Files:** `ui/screens/{MosqueScreens,MosqueEditorScreen,MosqueEditorCards,MosqueOverridesCard,MosqueDiffPreviewCard,MosqueScheduleDialogs,MosqueEditorInlineDialogs,MosqueShareDialogs}.kt`, `domain/model/QrMatrixEncoder.kt`, `data/repository/MosqueRepository.kt`, `prayer/{MosqueScheduleResolver,MosqueScheduleDiff,PrayerValidation}.kt`.
 - **Status:** ✅ Working
 
 ### 4.3 30-Day Printable A4 PDF, CSV & `.ics` Exports
@@ -241,7 +241,7 @@ Namaz Times is a **single-module** (`:app`), **single-activity** (`MainActivity`
   - Warm Night (`warmNightTintEnabled`): Dark `#120E09`, Light `#F6EFE0` + 7 Solar Sky Phase backdrop gradients
   - Accents: `GOLD` (`#F5B700`/`#FFCB2E`), `EMERALD` (`#0D9464`/`#34D399`), `SAPPHIRE` (`#2563EB`/`#60A5FA`), plus Android 12+ Dynamic Color.
 - **Typography (`core/design/Typography.kt`):** `PlusJakartaSansFamily`, `AmiriFontFamily`, `JetBrainsMonoFamily` (`tnum` tabular figures), user text scaling (`0.92x`, `1.0x`, `1.15x`).
-- **Accessibility & RTL:** `48.dp` minimum touch targets, `testTag` identifiers, semantic `heading()` roles, `LiveRegionMode.Polite` on live alerts/counters, `colorBlindSafeMarkers`, `highContrastGlass`, `supportsRtl="true"`, and 122 core & screen-header strings localized across `values/`, `values-ar/`, and `values-ur/`.
+- **Accessibility & RTL:** `48.dp` minimum touch targets, `testTag` identifiers, semantic `heading()` roles, `LiveRegionMode.Polite` on live alerts/counters, `colorBlindSafeMarkers`, `highContrastGlass`, `supportsRtl="true"`, and 205 core, dialog, and form strings localized across `values/`, `values-ar/`, and `values-ur/`.
 
 ---
 
@@ -328,7 +328,7 @@ NODE_PATH=/usr/local/lib/node_modules firebase emulators:exec \
 
 | Category | Location / File | Description & Impact |
 |---|---|---|
-| **Partial Localization Coverage** | `app/src/main/res/values*/strings.xml`, `ui/screens/*.kt` | 144 navigation, header, search, onboarding, Ramadan, routine, diff preview, privacy, and Zakat strings are synchronized across EN, AR, and UR. Older form fields and secondary alert copy still contain hardcoded English strings. |
+| **Partial Localization Coverage** | `app/src/main/res/values*/strings.xml`, `ui/screens/*.kt` | 205 navigation, header, search, onboarding, Ramadan, routine, diff preview, dated override picker, mosque form/dialog, calculation/Hijri/location/privacy heading, backup, and notification sound strings are synchronized across EN, AR, and UR. Secondary explanatory helper paragraphs and inner validation text still contain English strings. |
 | **Release Shrinking Disabled** | `app/build.gradle.kts:43` | `release { isMinifyEnabled = false }` is preserved to avoid unverified R8 stripping without hardware testing, resulting in a larger release APK. |
 | **Root Prompt/Design Artifacts** | `NAMAZ_TIMES_MASTER_IMPROVEMENT_PROMPT.md`, `Namaz_Times_Google_AI_Studio_Master_Prompt.md`, `minimalist-electric-cyan-portfolio-design.md`, `.env.example` | Reference markdown files remain at repo root alongside app code. |
 | **Manifest `allowBackup="false"` vs XML Rules** | `app/src/main/AndroidManifest.xml:25-28` | `allowBackup="false"` disables OS cloud auto-backup intentionally (app provides its own encrypted `.namaz.enc.json` & local snapshots), making the `@xml/backup_rules` reference redundant metadata. |
@@ -339,7 +339,7 @@ NODE_PATH=/usr/local/lib/node_modules firebase emulators:exec \
 ## 10. Open Areas for Improvement
 
 ### 🐛 Bug Fixes & Reliability
-1. **Externalize Remaining Detail-Screen Form & Dialog Copy (`ui/screens/*.kt`, `res/values*/strings.xml`):** Complete EN/AR/UR string extraction for inner form fields and alert dialogs inside `MosqueEditorCards`, `NotificationSettingsCards`, `CalculationHijriSettingsScreens`, and `BackupScreen` so Arabic/Urdu have zero mixed-language dialogs.
+1. **Externalize Remaining Detail-Screen Explanatory Helper & Validation Copy (`ui/screens/*.kt`, `res/values*/strings.xml`):** Complete EN/AR/UR string extraction for long descriptive helper sentences and inline field error messages inside `MosqueEditorCards`, `NotificationSettingsCards`, `CalculationHijriSettingsScreens`, `SettingsScreens`, and `PrivacySettingsScreen` so Arabic/Urdu have zero mixed-language copy.
 2. **Verify R8 Shrinking & Release Mapping (`app/build.gradle.kts`, `app/proguard-rules.pro`):** Test `isMinifyEnabled = true` and `isShrinkResources = true` against Firestore reflection, Room entities, and Compose UI on a real release APK build.
 
 ### ⚡ Performance & Code-Quality Wins
@@ -348,7 +348,6 @@ NODE_PATH=/usr/local/lib/node_modules firebase emulators:exec \
 ### 🧭 UX Flow & Existing-Feature Enhancements
 4. **Camera QR Scanner Import Companion (`MosqueScreens.kt`, `MosqueShareDialogs.kt`):** Currently `MosqueJsonPasteImportDialog` supports pasting QR-decoded JSON/text cleanly with zero extra permissions; adding an optional ML Kit / CameraX QR scanner button would allow one-tap camera scanning between two phones offline.
 5. **Timed Multi-Step Routine Progression Audio/Voice Cues (`DevotionalRoutinesScreen.kt`):** Extend custom devotional routines with optional per-step counters or completion streaks stored in Room.
-6. **Dated Override Deletion Controls in Timetable Diff View (`MosqueEditorScreen.kt`):** Allow inspecting and clearing individual dated `ManualOverride` rows from a compact calendar/override list inside the Mosque Editor.
 
 ### 🎨 UI & Ecosystem Expansions
 7. **Per-Widget Configuration & Material Accent Sync (`widgets/`, `WidgetConfigurationActivity`):** Let users choose a pinned mosque/place and toggle Hijri/Iqamah visibility per home-screen widget instance at pin time.
@@ -370,7 +369,7 @@ NODE_PATH=/usr/local/lib/node_modules firebase emulators:exec \
 | State models, tab/detail slices, ViewModel & coordinators | `app/src/main/java/com/example/ui/{AppUiModels,AppTabUiStates,AppDetailUiStates,AppViewModel,AppViewModelRoutines,App*Coordinator}.kt` |
 | Mosque priority vs. Adhan calculation merge rules | `app/src/main/java/com/example/prayer/{MosqueScheduleResolver,PrayerScheduleService,AdhanPrayerCalculator}.kt` |
 | Alarm scheduling, maintenance job, snooze, silence & boot | `app/src/main/java/com/example/prayer/{ScheduleRebuildCoordinator,ScheduleMaintenanceJobService,PrayerAlarmScheduler,RoutineReminderOccurrenceBuilder,NotificationActionReceiver,PrayerSilenceManager}.kt`, `receivers/BootReceiver.kt` |
-| Mosque timetable diff & CSV/JSON/PDF/ICS exports | `app/src/main/java/com/example/prayer/{MosqueScheduleDiff,MonthlyTimetableBuilder,MonthlyTimetablePdfExporter,IcsCalendarExporter,HistoryCsvExporter}.kt`, `ui/screens/MosqueDiffPreviewCard.kt` |
+| Mosque timetable diff, dated overrides & exports | `app/src/main/java/com/example/prayer/{MosqueScheduleDiff,MonthlyTimetableBuilder,MonthlyTimetablePdfExporter,IcsCalendarExporter,HistoryCsvExporter}.kt`, `ui/screens/{MosqueDiffPreviewCard,MosqueOverridesCard}.kt` |
 | Offline Mosque QR matrix & JSON import/export | `app/src/main/java/com/example/domain/model/QrMatrixEncoder.kt`, `ui/screens/MosqueShareDialogs.kt`, `data/repository/MosqueRepository.kt` |
 | Ramadan dashboard & Devotional routine builder | `app/src/main/java/com/example/domain/model/RamadanAndRoutineModels.kt`, `ui/screens/{RamadanDashboardScreen,DevotionalRoutinesScreen}.kt` |
 | Universal local search | `app/src/main/java/com/example/domain/model/UniversalSearchEngine.kt`, `ui/screens/UniversalSearchScreen.kt` |
