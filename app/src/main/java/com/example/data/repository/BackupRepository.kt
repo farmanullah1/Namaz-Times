@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.withTransaction
 import com.example.data.local.NamazDatabase
 import com.example.domain.model.AppSettings
+import kotlinx.coroutines.CancellationException
 import org.json.JSONObject
 import java.io.File
 import java.nio.file.Files
@@ -159,6 +160,8 @@ class BackupRepository(
         val previousSettings = settingsRepository.current()
         try {
             applyJsonToDatabase(json, replaceExisting)
+        } catch (cancel: CancellationException) {
+            throw cancel
         } catch (error: Exception) {
             return Result.failure(
                 IllegalArgumentException(
@@ -174,6 +177,8 @@ class BackupRepository(
             try {
                 settingsRepository.save(validatedSettings)
                 settingsApplied = true
+            } catch (cancel: CancellationException) {
+                throw cancel
             } catch (error: Exception) {
                 runCatching {
                     safetyJson?.let { applyJsonToDatabase(JSONObject(it), replaceExisting = true) }
@@ -220,12 +225,16 @@ class BackupRepository(
         )
     }
 
-    suspend fun clearAllLocalData(autoBackupManager: AutoBackupManager): Result<Unit> = runCatching {
+    suspend fun clearAllLocalData(autoBackupManager: AutoBackupManager): Result<Unit> = try {
         database.withTransaction { wipeAll() }
         settingsRepository.resetLocalSettings(keepOnboardingComplete = true)
         autoBackupManager.clearAllSnapshots()
         safetyBackupDir().listFiles()?.forEach { runCatching { it.delete() } }
-        Unit
+        Result.success(Unit)
+    } catch (cancel: CancellationException) {
+        throw cancel
+    } catch (error: Throwable) {
+        Result.failure(error)
     }
 
     private suspend fun applyJsonToDatabase(json: JSONObject, replaceExisting: Boolean) {

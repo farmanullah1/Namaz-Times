@@ -30,15 +30,15 @@ object AppLockManager {
 
         return when (biometricResult) {
             BiometricManager.BIOMETRIC_SUCCESS -> AppLockAvailability.AVAILABLE
-            BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED -> AppLockAvailability.NOT_ENROLLED
-            else -> {
+            BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED -> {
                 val keyguard = context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
                 if (keyguard?.isDeviceSecure == true) {
-                    AppLockAvailability.NOT_ENROLLED
-                } else {
                     AppLockAvailability.UNAVAILABLE
+                } else {
+                    AppLockAvailability.NOT_ENROLLED
                 }
             }
+            else -> AppLockAvailability.UNAVAILABLE
         }
     }
 
@@ -49,6 +49,10 @@ object AppLockManager {
         onSuccess: () -> Unit,
         onError: (String) -> Unit
     ) {
+        if (activity.isFinishing || activity.isDestroyed) {
+            onError("App window is not active.")
+            return
+        }
         when (checkAvailability(activity)) {
             AppLockAvailability.NOT_ENROLLED -> {
                 onError("Set up a device PIN, pattern, or biometric in Android Settings first.")
@@ -61,37 +65,38 @@ object AppLockManager {
             AppLockAvailability.AVAILABLE -> Unit
         }
 
-        val executor = ContextCompat.getMainExecutor(activity)
-        val prompt = BiometricPrompt(
-            activity,
-            executor,
-            object : BiometricPrompt.AuthenticationCallback() {
-                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
-                    onSuccess()
-                }
+        runCatching {
+            val executor = ContextCompat.getMainExecutor(activity)
+            val prompt = BiometricPrompt(
+                activity,
+                executor,
+                object : BiometricPrompt.AuthenticationCallback() {
+                    override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                        onSuccess()
+                    }
 
-                override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
-                    if (errorCode == BiometricPrompt.ERROR_USER_CANCELED ||
-                        errorCode == BiometricPrompt.ERROR_NEGATIVE_BUTTON ||
-                        errorCode == BiometricPrompt.ERROR_CANCELED
-                    ) {
-                        onError("Unlock cancelled.")
-                    } else {
-                        onError(errString.toString().ifBlank { "Authentication failed." })
+                    override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                        if (errorCode == BiometricPrompt.ERROR_USER_CANCELED ||
+                            errorCode == BiometricPrompt.ERROR_NEGATIVE_BUTTON ||
+                            errorCode == BiometricPrompt.ERROR_CANCELED
+                        ) {
+                            onError("Unlock cancelled.")
+                        } else {
+                            onError(errString.toString().ifBlank { "Authentication failed." })
+                        }
                     }
                 }
-            }
-        )
+            )
 
-        val promptInfo = BiometricPrompt.PromptInfo.Builder()
-            .setTitle(title)
-            .setSubtitle(subtitle)
-            .setAllowedAuthenticators(ALLOWED_AUTHENTICATORS)
-            .build()
+            val promptInfo = BiometricPrompt.PromptInfo.Builder()
+                .setTitle(title)
+                .setSubtitle(subtitle)
+                .setAllowedAuthenticators(ALLOWED_AUTHENTICATORS)
+                .build()
 
-        runCatching { prompt.authenticate(promptInfo) }
-            .onFailure { err ->
-                onError(err.message ?: "Could not open device unlock prompt.")
-            }
+            prompt.authenticate(promptInfo)
+        }.onFailure { err ->
+            onError(err.message ?: "Could not open device unlock prompt.")
+        }
     }
 }

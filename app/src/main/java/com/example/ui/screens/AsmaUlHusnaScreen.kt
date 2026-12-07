@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -34,6 +35,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -70,9 +72,9 @@ fun AsmaUlHusnaScreen(
     val c = LocalAppColors.current
     val bottomPad = LocalContentPadding.current.calculateBottomPadding()
     val studied = state.settings.studiedAsmaNumbers
-    var currentIndex by remember { mutableIntStateOf(0) }
-    var searchQuery by remember { mutableStateOf("") }
-    var filterMode by remember { mutableStateOf("all") } // "all", "unstudied", "studied"
+    var currentIndex by rememberSaveable { mutableIntStateOf(0) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var filterMode by rememberSaveable { mutableStateOf("all") } // "all", "unstudied", "studied"
 
     val allNames = AsmaUlHusnaCatalog.all
     val currentCard = allNames[currentIndex.coerceIn(0, allNames.lastIndex)]
@@ -115,18 +117,19 @@ fun AsmaUlHusnaScreen(
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
                                 "Study progress",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.SemiBold,
-                                color = c.textPrimary
+                                color = c.textPrimary,
+                                modifier = Modifier.weight(1f)
                             )
                             Pill(
                                 text = "${studied.size} / 99 learned",
-                                color = if (studied.size >= 99) c.success else c.accent,
+                                color = if (studied.size >= 99) c.success else c.accentInk,
                                 background = if (studied.size >= 99) c.success.copy(alpha = 0.16f) else c.accentSoft
                             )
                         }
@@ -149,14 +152,16 @@ fun AsmaUlHusnaScreen(
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Pill(
-                                text = "#${currentCard.number} of 99",
-                                color = c.accent,
-                                background = c.accentSoft
-                            )
+                            Box(modifier = Modifier.weight(1f)) {
+                                Pill(
+                                    text = "#${currentCard.number} of 99",
+                                    color = c.accentInk,
+                                    background = c.accentSoft
+                                )
+                            }
                             Surface(
                                 shape = RoundedCornerShape(999.dp),
                                 color = if (isCurrentStudied) c.success.copy(alpha = 0.16f) else c.glassSurfaceStrong,
@@ -192,7 +197,7 @@ fun AsmaUlHusnaScreen(
                                 fontFamily = AmiriFontFamily,
                                 fontSize = 44.sp
                             ),
-                            color = c.accent,
+                            color = c.accentInk,
                             textAlign = TextAlign.Center
                         )
 
@@ -256,7 +261,10 @@ fun AsmaUlHusnaScreen(
                             leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null, tint = c.textSecondary) },
                             trailingIcon = if (searchQuery.isNotEmpty()) {
                                 {
-                                    IconButton(onClick = { searchQuery = "" }) {
+                                    IconButton(
+                                        onClick = { searchQuery = "" },
+                                        modifier = Modifier.size(48.dp)
+                                    ) {
                                         Icon(Icons.Outlined.Clear, contentDescription = "Clear search", tint = c.textSecondary)
                                     }
                                 }
@@ -308,7 +316,7 @@ fun AsmaUlHusnaScreen(
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Row(
                             modifier = Modifier.weight(1f),
@@ -320,7 +328,7 @@ fun AsmaUlHusnaScreen(
                                     fontFamily = JetBrainsMonoFamily,
                                     fontFeatureSettings = "tnum"
                                 ),
-                                color = if (isSelected) c.accent else c.textSecondary,
+                                color = if (isSelected) c.accentInk else c.textSecondary,
                                 modifier = Modifier.width(34.dp)
                             )
                             Column(Modifier.weight(1f)) {
@@ -328,7 +336,7 @@ fun AsmaUlHusnaScreen(
                                     text = item.transliteration,
                                     style = MaterialTheme.typography.bodyLarge,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = if (isSelected) c.accent else c.textPrimary
+                                    color = if (isSelected) c.accentInk else c.textPrimary
                                 )
                                 Text(
                                     text = item.meaning,
@@ -337,13 +345,11 @@ fun AsmaUlHusnaScreen(
                                 )
                             }
                         }
-                        Spacer(Modifier.width(8.dp))
                         Text(
                             text = item.arabic,
                             style = MaterialTheme.typography.titleLarge.copy(fontFamily = AmiriFontFamily),
-                            color = c.accent
+                            color = c.accentInk
                         )
-                        Spacer(Modifier.width(8.dp))
                         Icon(
                             imageVector = if (itemStudied) Icons.Filled.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
                             contentDescription = if (itemStudied) "Learned" else "Not yet learned",

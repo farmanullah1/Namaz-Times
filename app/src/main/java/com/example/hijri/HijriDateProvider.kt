@@ -45,7 +45,8 @@ class HijriDateProvider {
     ): HijriInfo {
         val boundaryDate = if (settings.sunsetBoundary && maghribPassed) date.plusDays(1) else date
         val adjustedDate = boundaryDate.plusDays(settings.adjustmentDays.toLong())
-        val hijri = HijrahDate.from(adjustedDate)
+        val hijri = runCatching { HijrahDate.from(adjustedDate) }
+            .getOrElse { HijrahDate.now() }
 
         val day = hijri.get(ChronoField.DAY_OF_MONTH)
         val month = hijri.get(ChronoField.MONTH_OF_YEAR)
@@ -80,24 +81,30 @@ class HijriDateProvider {
         settings: HijriSettings,
         maghribPassed: Boolean
     ): HijriMonthGrid {
+        val safeOffset = monthOffset.coerceIn(-MAX_MONTH_OFFSET, MAX_MONTH_OFFSET)
         val boundaryToday = if (settings.sunsetBoundary && maghribPassed) today.plusDays(1) else today
         val effectiveToday = boundaryToday.plusDays(settings.adjustmentDays.toLong())
-        val currentHijri = HijrahDate.from(effectiveToday)
-        val targetStart = currentHijri
-            .with(ChronoField.DAY_OF_MONTH, 1)
-            .plus(monthOffset.toLong(), ChronoUnit.MONTHS)
+        val currentHijri = runCatching { HijrahDate.from(effectiveToday) }.getOrElse { HijrahDate.now() }
+        val baseMonthStart = currentHijri.with(ChronoField.DAY_OF_MONTH, 1)
+        val targetStart = runCatching {
+            baseMonthStart.plus(safeOffset.toLong(), ChronoUnit.MONTHS)
+        }.getOrElse { baseMonthStart }
 
         val monthNumber = targetStart.get(ChronoField.MONTH_OF_YEAR)
         val year = targetStart.get(ChronoField.YEAR)
         val length = targetStart.lengthOfMonth()
 
-        val firstGregorian = LocalDate.from(targetStart).minusDays(settings.adjustmentDays.toLong())
+        val firstGregorian = runCatching {
+            LocalDate.from(targetStart).minusDays(settings.adjustmentDays.toLong())
+        }.getOrElse { effectiveToday }
         // 0 = Monday .. 6 = Sunday
         val leadingEmptyCells = (firstGregorian.dayOfWeek.value - 1).coerceIn(0, 6)
 
         val days = (1..length).map { day ->
             val hijriDay = targetStart.with(ChronoField.DAY_OF_MONTH, day.toLong())
-            val gDate = LocalDate.from(hijriDay).minusDays(settings.adjustmentDays.toLong())
+            val gDate = runCatching {
+                LocalDate.from(hijriDay).minusDays(settings.adjustmentDays.toLong())
+            }.getOrElse { firstGregorian.plusDays((day - 1).toLong()) }
             val isWhiteDay = day in 13..15
             val isMonThu = gDate.dayOfWeek == java.time.DayOfWeek.MONDAY ||
                 gDate.dayOfWeek == java.time.DayOfWeek.THURSDAY
@@ -152,6 +159,7 @@ class HijriDateProvider {
     }.joinToString("")
 
     companion object {
+        private const val MAX_MONTH_OFFSET = 240
         private val monthNames = listOf(
             "Muharram", "Safar", "Rabi' al-Awwal", "Rabi' al-Thani",
             "Jumada al-Awwal", "Jumada al-Thani", "Rajab", "Sha'ban",

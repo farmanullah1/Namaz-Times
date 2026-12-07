@@ -34,6 +34,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -79,7 +80,7 @@ internal fun SmartQuickSwitchSheet(
 ) {
     val c = LocalAppColors.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var tempHours by remember { mutableIntStateOf(2) }
+    var tempHours by rememberSaveable { mutableIntStateOf(2) }
     val activeMosqueId = state.today?.mosque?.id
 
     ModalBottomSheet(
@@ -123,7 +124,10 @@ internal fun SmartQuickSwitchSheet(
                     style = MaterialTheme.typography.labelMedium,
                     color = c.textSecondary
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     listOf(1, 2, 4, 8).forEach { hrs ->
                         GlassChip(
                             label = "${hrs}h",
@@ -170,7 +174,7 @@ internal fun SmartQuickSwitchSheet(
                                 Text("${tempHours}h temp", color = c.textSecondary)
                             }
                             TextButton(onClick = { onSelectMosque(mosque) }) {
-                                Text(if (selected) "Active" else "Select", color = c.accent)
+                                Text(if (selected) "Active" else "Select", color = c.accentInk)
                             }
                         }
                     }
@@ -211,19 +215,22 @@ internal fun PrayerDetailDialog(
         title = {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(prayer.title, color = c.textPrimary)
+                Text(prayer.title, color = c.textPrimary, modifier = Modifier.weight(1f))
                 Text(
                     prayer.arabicTitle,
                     style = MaterialTheme.typography.titleLarge.copy(fontFamily = AmiriFontFamily),
-                    color = c.accent
+                    color = c.accentInk
                 )
             }
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 LabeledValue("Adhan", resolved?.adhan?.let { formatClock(it, zone, use24Hour) } ?: "Not entered")
                 LabeledValue("Iqamah", resolved?.iqamah?.let { formatClock(it, zone, use24Hour) } ?: "Iqamah not entered")
                 LabeledValue("Source", resolved?.adhanSource?.label ?: "Not available")
@@ -248,9 +255,9 @@ internal fun PrayerDetailDialog(
         },
         confirmButton = {
             if (record == null) {
-                TextButton(onClick = onMarkPrayed) { Text("Mark as prayed", color = c.accent) }
+                TextButton(onClick = onMarkPrayed) { Text("Mark as prayed", color = c.accentInk) }
             } else {
-                TextButton(onClick = { onUndo(record) }) { Text("Undo", color = c.accent) }
+                TextButton(onClick = { onUndo(record) }) { Text("Undo", color = c.accentInk) }
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Close", color = c.textSecondary) } }
@@ -264,10 +271,10 @@ internal fun MarkPrayedDialog(
     onSave: (PrayerName, String, String, String) -> Unit
 ) {
     val c = LocalAppColors.current
-    var prayer by remember { mutableStateOf(defaultPrayer) }
-    var context by remember { mutableStateOf("Mosque") }
-    var tags by remember { mutableStateOf("") }
-    var note by remember { mutableStateOf("") }
+    var prayer by rememberSaveable { mutableStateOf(defaultPrayer) }
+    var context by rememberSaveable { mutableStateOf("Mosque") }
+    var tags by rememberSaveable { mutableStateOf("") }
+    var note by rememberSaveable { mutableStateOf("") }
     val contexts = listOf("Mosque", "Congregation", "Alone", "Travelling", "Other")
 
     GlassAlertDialog(
@@ -323,7 +330,7 @@ internal fun MarkPrayedDialog(
         },
         confirmButton = {
             TextButton(onClick = { onSave(prayer, context, tags, note) }) {
-                Text("Save", color = c.accent)
+                Text("Save", color = c.accentInk)
             }
         },
         dismissButton = {
@@ -354,7 +361,7 @@ internal fun MonthlyTimetableDialog(
         title = {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(Modifier.weight(1f)) {
@@ -368,7 +375,7 @@ internal fun MonthlyTimetableDialog(
                     )
                 }
                 IconButton(onClick = onShare, modifier = Modifier.size(48.dp)) {
-                    Icon(Icons.Outlined.Share, contentDescription = "Share 30-day timetable", tint = c.accent)
+                    Icon(Icons.Outlined.Share, contentDescription = "Share 30-day timetable", tint = c.accentInk)
                 }
             }
         },
@@ -429,19 +436,20 @@ internal fun MonthlyTimetableDialog(
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
                                     text = day.date.format(dateFmt),
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = if (day.isFriday) c.accent else c.textPrimary
+                                    color = if (day.isFriday) c.accentInk else c.textPrimary,
+                                    modifier = Modifier.weight(1f)
                                 )
                                 Text(
                                     text = if (day.isFriday) "${day.hijriLabel} · Jumu'ah" else day.hijriLabel,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = if (day.isFriday) c.accent else c.textSecondary
+                                    color = if (day.isFriday) c.accentInk else c.textSecondary
                                 )
                             }
                             Row(
@@ -474,7 +482,7 @@ internal fun MonthlyTimetableDialog(
                                                     fontFamily = JetBrainsMonoFamily,
                                                     fontFeatureSettings = "tnum"
                                                 ),
-                                                color = c.accent
+                                                color = c.accentInk
                                             )
                                         }
                                     }
@@ -486,7 +494,7 @@ internal fun MonthlyTimetableDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onShare) { Text("Share text", color = c.accent) }
+            TextButton(onClick = onShare) { Text("Share text", color = c.accentInk) }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("Close", color = c.textSecondary) }

@@ -6,6 +6,7 @@ import com.example.R
 import com.example.data.local.NamazDatabase
 import com.example.data.repository.MosqueRepository
 import com.example.data.repository.SettingsRepository
+import com.google.firebase.FirebaseApp
 import com.google.firebase.firestore.CollectionReference
 import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.FirebaseFirestore
@@ -34,18 +35,22 @@ class FirestoreSyncRepository(
     private val authRepository: GoogleAuthRepository
 ) {
     private val appContext = context.applicationContext
-    private val firestore: FirebaseFirestore by lazy {
+
+    private fun resolveFirestore(): FirebaseFirestore {
+        if (FirebaseApp.getApps(appContext).isEmpty()) {
+            FirebaseApp.initializeApp(appContext)
+        }
         val dbId = appContext.getString(R.string.firestore_database_id)
-        FirebaseFirestore.getInstance(dbId)
+        return FirebaseFirestore.getInstance(dbId)
     }
 
     suspend fun syncNow(): Result<CloudSyncSummary> {
-        val uid = authRepository.currentUser()?.uid
-            ?: return Result.failure(IllegalStateException("Sign in with Google to sync your cloud backup."))
-
-        val userDoc = firestore.collection("users").document(uid)
-
+        var uid: String? = null
         return try {
+            uid = authRepository.currentUser()?.uid
+                ?: return Result.failure(IllegalStateException("Sign in with Google to sync your cloud backup."))
+            val firestore = resolveFirestore()
+            val userDoc = firestore.collection("users").document(uid)
             val remote = RemoteSyncSnapshot(
                 profileSettings = fetchDoc(userDoc.collection("profile").document("settings")),
                 places = fetchCollection(userDoc.collection("places")),
@@ -224,16 +229,14 @@ class FirestoreSyncRepository(
             )
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Exception) {
-            Result.failure(handleFirestoreError(e, OperationType.WRITE, "users/$uid"))
+        } catch (e: Throwable) {
+            Result.failure(handleFirestoreError(e, OperationType.WRITE, "users/${uid ?: "signed-out"}"))
         }
     }
 
     /** Deletes all user-scoped Firestore documents without touching local device data. */
     suspend fun deleteAllCloudData(): Result<Int> {
-        val uid = authRepository.currentUser()?.uid
-            ?: return Result.failure(IllegalStateException("Sign in with Google to delete cloud data."))
-        val userDoc = firestore.collection("users").document(uid)
+        var uid: String? = null
         val collections = listOf(
             "profile",
             "places",
@@ -250,6 +253,10 @@ class FirestoreSyncRepository(
             "tombstones"
         )
         return try {
+            uid = authRepository.currentUser()?.uid
+                ?: return Result.failure(IllegalStateException("Sign in with Google to delete cloud data."))
+            val firestore = resolveFirestore()
+            val userDoc = firestore.collection("users").document(uid)
             val refsToDelete = mutableListOf<DocumentReference>()
             collections.forEach { name ->
                 val snap = try {
@@ -272,8 +279,8 @@ class FirestoreSyncRepository(
             Result.success(refsToDelete.size)
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Exception) {
-            Result.failure(handleFirestoreError(e, OperationType.DELETE, "users/$uid"))
+        } catch (e: Throwable) {
+            Result.failure(handleFirestoreError(e, OperationType.DELETE, "users/${uid ?: "signed-out"}"))
         }
     }
 

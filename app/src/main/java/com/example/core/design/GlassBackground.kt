@@ -30,14 +30,18 @@ fun GlassBackground(
     val colors = LocalAppColors.current
     val motion = LocalMotion.current
     val skyPhase = LocalSkyPhase.current
-    val transition = rememberInfiniteTransition(label = "backgroundDrift")
-    // Target equals start when motion is reduced or flat frost is selected, so nothing moves.
-    val drift by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = if (motion.reduced || !celestialBackdrop) 0f else 1f,
-        animationSpec = infiniteRepeatable(tween(75_000, easing = LinearEasing), RepeatMode.Reverse),
-        label = "drift"
-    )
+    val drift = if (motion.reduced || !celestialBackdrop) {
+        0f
+    } else {
+        val transition = rememberInfiniteTransition(label = "backgroundDrift")
+        val animatedDrift by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(75_000, easing = LinearEasing), RepeatMode.Reverse),
+            label = "drift"
+        )
+        animatedDrift
+    }
 
     val phaseTint = if (skyPhase != null && colors.glowA != Color.Transparent) {
         colors.glowA.copy(alpha = if (colors.isDark) 0.16f else 0.22f)
@@ -58,7 +62,8 @@ fun GlassBackground(
     ) {
         if (celestialBackdrop) {
             Canvas(Modifier.fillMaxSize()) {
-                val radius = size.minDimension * 0.9f
+                if (size.minDimension <= 1f) return@Canvas
+                val radius = (size.minDimension * 0.9f).coerceAtLeast(1f)
                 val centerA = Offset(size.width * (0.15f + 0.10f * drift), size.height * 0.10f)
                 val centerB = Offset(size.width * (0.90f - 0.10f * drift), size.height * 0.75f)
                 drawCircle(
@@ -107,7 +112,7 @@ fun GlassBackground(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color(0x0EFF9826))
+                    .background(colors.warning.copy(alpha = 0.055f))
             )
         }
     }

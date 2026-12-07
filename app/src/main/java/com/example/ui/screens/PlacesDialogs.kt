@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -24,12 +25,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.core.design.ErrorBanner
@@ -43,6 +46,7 @@ import com.example.core.design.LocalAppColors
 import com.example.core.design.Pill
 import com.example.core.design.SecondaryButton
 import com.example.core.design.SettingSwitchRow
+import com.example.core.time.safeRoundToInt
 import com.example.domain.model.AsrShadowFactor
 import com.example.domain.model.CalculationPreset
 import com.example.domain.model.GeoMath
@@ -53,6 +57,7 @@ import com.example.domain.model.SavedPlace
 import com.example.domain.model.SuggestedCalculation
 import com.example.ui.components.OfflineCityPickerDialog
 import java.time.ZoneId
+import java.util.Locale
 import java.util.UUID
 
 @Composable
@@ -68,31 +73,58 @@ internal fun PlaceCard(
     val c = LocalAppColors.current
     FrostedCard {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(place.displayName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = c.textPrimary)
-                Spacer(Modifier.width(8.dp))
-                if (place.isPriorityLocation) Pill("Priority")
-                if (!place.isEnabled) Pill("Disabled")
-                Spacer(Modifier.weight(1f))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        place.displayName,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = c.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (place.isPriorityLocation) Pill("Priority")
+                    if (!place.isEnabled) Pill("Disabled")
+                }
                 Text("Rank ${place.priorityRank}", style = MaterialTheme.typography.labelSmall, color = c.textSecondary)
             }
             LabeledValue(
                 "Coordinates",
                 if (place.latitude != null && place.longitude != null) {
-                    String.format("%.5f, %.5f", place.latitude, place.longitude)
+                    String.format(Locale.US, "%.5f, %.5f", place.latitude, place.longitude)
                 } else {
                     "Not set"
                 }
             )
             LabeledValue("Boundary", "${place.geofenceRadiusMeters} m · ${place.timezoneId}")
             LabeledValue("Mosque", mosqueName ?: "Not linked — calculated fallback")
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                TextButton(onClick = onEdit) { Text("Edit", color = c.accent) }
-                TextButton(onClick = onSelect, enabled = place.mosqueProfileId != null) {
-                    Text("Select", color = if (place.mosqueProfileId != null) c.accent else c.textSecondary)
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                TextButton(onClick = onEdit, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) { Text("Edit", color = c.accentInk) }
+                TextButton(
+                    onClick = onSelect,
+                    enabled = place.mosqueProfileId != null,
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                ) {
+                    Text("Select", color = if (place.mosqueProfileId != null) c.accentInk else c.textSecondary)
                 }
-                if (mosqueName != null) TextButton(onClick = onEditMosque) { Text("Timetable", color = c.accent) }
-                TextButton(onClick = onDelete) { Text("Delete", color = c.error) }
+                if (mosqueName != null) {
+                    TextButton(onClick = onEditMosque, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) {
+                        Text("Timetable", color = c.accentInk)
+                    }
+                }
+                TextButton(onClick = onDelete, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) { Text("Delete", color = c.error) }
             }
             SettingSwitchRow(
                 title = "Enabled",
@@ -115,20 +147,20 @@ internal fun PlaceEditorDialog(
     onSave: (SavedPlace) -> Unit
 ) {
     val c = LocalAppColors.current
-    var name by remember { mutableStateOf(initial?.displayName ?: "") }
-    var latitude by remember { mutableStateOf(initial?.latitude?.toString() ?: "") }
-    var longitude by remember { mutableStateOf(initial?.longitude?.toString() ?: "") }
-    var radius by remember { mutableStateOf((initial?.geofenceRadiusMeters ?: 250).toString()) }
-    var timezone by remember { mutableStateOf(initial?.timezoneId ?: ZoneId.systemDefault().id) }
-    var priority by remember { mutableStateOf((initial?.priorityRank ?: 100).toString()) }
-    var isPriority by remember { mutableStateOf(initial?.isPriorityLocation ?: false) }
-    var enabled by remember { mutableStateOf(initial?.isEnabled ?: true) }
-    var linkedMosqueId by remember { mutableStateOf(initial?.mosqueProfileId) }
-    var mosqueMenu by remember { mutableStateOf(false) }
-    var showCityPicker by remember { mutableStateOf(false) }
+    var name by rememberSaveable(initial?.id) { mutableStateOf(initial?.displayName ?: "") }
+    var latitude by rememberSaveable(initial?.id) { mutableStateOf(initial?.latitude?.toString() ?: "") }
+    var longitude by rememberSaveable(initial?.id) { mutableStateOf(initial?.longitude?.toString() ?: "") }
+    var radius by rememberSaveable(initial?.id) { mutableStateOf((initial?.geofenceRadiusMeters ?: 250).toString()) }
+    var timezone by rememberSaveable(initial?.id) { mutableStateOf(initial?.timezoneId ?: ZoneId.systemDefault().id) }
+    var priority by rememberSaveable(initial?.id) { mutableStateOf((initial?.priorityRank ?: 100).toString()) }
+    var isPriority by rememberSaveable(initial?.id) { mutableStateOf(initial?.isPriorityLocation ?: false) }
+    var enabled by rememberSaveable(initial?.id) { mutableStateOf(initial?.isEnabled ?: true) }
+    var linkedMosqueId by rememberSaveable(initial?.id) { mutableStateOf(initial?.mosqueProfileId) }
+    var mosqueMenu by rememberSaveable { mutableStateOf(false) }
+    var showCityPicker by rememberSaveable { mutableStateOf(false) }
     var pickedSuggestion by remember { mutableStateOf<SuggestedCalculation?>(null) }
-    var suggestionApplied by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
+    var suggestionApplied by rememberSaveable { mutableStateOf(false) }
+    var error by rememberSaveable { mutableStateOf<String?>(null) }
 
     val parsedLat = latitude.trim().takeIf { it.isNotEmpty() }?.toDoubleOrNull()
     val parsedLon = longitude.trim().takeIf { it.isNotEmpty() }?.toDoubleOrNull()
@@ -202,7 +234,7 @@ internal fun PlaceEditorDialog(
                 }
                 lastLocation?.let {
                     Text(
-                        "Last fix: ${String.format("%.5f, %.5f", it.latitude, it.longitude)} (±${it.accuracyMeters.toInt()} m)",
+                        "Last fix: ${String.format(Locale.US, "%.5f, %.5f", it.latitude, it.longitude)} (±${it.accuracyMeters.safeRoundToInt()} m)",
                         style = MaterialTheme.typography.labelSmall,
                         color = c.textSecondary
                     )
@@ -210,7 +242,7 @@ internal fun PlaceEditorDialog(
                         latitude = it.latitude.toString()
                         longitude = it.longitude.toString()
                         error = null
-                    }) { Text("Copy last fix into this place", color = c.accent) }
+                    }) { Text("Copy last fix into this place", color = c.accentInk) }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     GlassOutlinedTextField(
@@ -334,7 +366,7 @@ internal fun PlaceEditorDialog(
                         updatedAt = System.currentTimeMillis()
                     )
                 )
-            }) { Text("Save", color = c.accent) }
+            }) { Text("Save", color = c.accentInk) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = c.textSecondary) } }
     )
@@ -364,13 +396,16 @@ internal fun TemporarySelectionDialog(
     onConfirm: (String, String?, Int) -> Unit
 ) {
     val c = LocalAppColors.current
-    var selectedMosqueId by remember { mutableStateOf(mosques.firstOrNull()?.id) }
-    var hours by remember { mutableIntStateOf(2) }
+    var selectedMosqueId by rememberSaveable { mutableStateOf(mosques.firstOrNull()?.id) }
+    var hours by rememberSaveable { mutableIntStateOf(2) }
     GlassAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Temporary mosque", color = c.textPrimary) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 Text("Hold this mosque for a chosen time, then return to your normal mode.", color = c.textSecondary)
                 if (mosques.isEmpty()) {
                     Text("Add a mosque profile first.", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
@@ -380,11 +415,14 @@ internal fun TemporarySelectionDialog(
                         shape = RoundedCornerShape(14.dp),
                         color = if (selectedMosqueId == mosque.id) c.accentSoft else c.glassSurface,
                         border = BorderStroke(1.dp, if (selectedMosqueId == mosque.id) c.accent else c.glassBorder),
-                        onClick = { selectedMosqueId = mosque.id }
+                        onClick = { selectedMosqueId = mosque.id },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
                     ) {
                         Text(
                             mosque.name,
-                            modifier = Modifier.fillMaxWidth().padding(12.dp),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 14.dp),
                             style = MaterialTheme.typography.bodyMedium,
                             color = c.textPrimary
                         )
@@ -413,7 +451,7 @@ internal fun TemporarySelectionDialog(
                     val linkedPlace = places.firstOrNull { it.mosqueProfileId == mosqueId }
                     onConfirm(mosqueId, linkedPlace?.id, hours)
                 }
-            ) { Text("Start override", color = c.accent) }
+            ) { Text("Start override", color = c.accentInk) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = c.textSecondary) } }
     )

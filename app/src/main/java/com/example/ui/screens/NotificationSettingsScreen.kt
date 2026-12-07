@@ -3,18 +3,19 @@ package com.example.ui.screens
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -31,6 +32,7 @@ import com.example.core.design.ScreenHeader
 import com.example.core.design.SecondaryButton
 import com.example.core.design.SectionTitle
 import com.example.core.design.SettingSwitchRow
+import com.example.core.design.launchSafely
 import com.example.domain.model.PrayerName
 import com.example.domain.model.ReminderPreference
 import com.example.domain.model.ReminderSoundMode
@@ -49,11 +51,11 @@ fun NotificationSettingsScreen(
     val context = LocalContext.current
     val settings = state.settings
     val activeMosque = state.today?.mosque
-    var silenceMinutes by remember(settings.prayerSilenceMinutes) { mutableStateOf(settings.prayerSilenceMinutes.toString()) }
-    var silenceError by remember { mutableStateOf<String?>(null) }
-    var snoozeMinutes by remember(settings.snoozeMinutes) { mutableStateOf(settings.snoozeMinutes.toString()) }
-    var snoozeError by remember { mutableStateOf<String?>(null) }
-    var showCustomSoundError by remember { mutableStateOf<String?>(null) }
+    var silenceMinutes by rememberSaveable(settings.prayerSilenceMinutes) { mutableStateOf(settings.prayerSilenceMinutes.toString()) }
+    var silenceError by rememberSaveable { mutableStateOf<String?>(null) }
+    var snoozeMinutes by rememberSaveable(settings.snoozeMinutes) { mutableStateOf(settings.snoozeMinutes.toString()) }
+    var snoozeError by rememberSaveable { mutableStateOf<String?>(null) }
+    var showCustomSoundError by rememberSaveable { mutableStateOf<String?>(null) }
     var preferences by remember(activeMosque?.id, state.snapshot.reminderPreferences) {
         mutableStateOf(
             PrayerName.obligatories.map { prayer ->
@@ -118,9 +120,12 @@ fun NotificationSettingsScreen(
                             },
                             modifier = Modifier.testTag("toggle_ongoing_countdown")
                         )
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             Pill(if (state.notificationsAllowed) "Notifications allowed" else "Blocked by Android")
-                            Spacer(Modifier.width(6.dp))
                             Pill(if (state.adhanChannelEnabled) "Prayer channel on" else "Prayer channel off")
                         }
                         SecondaryButton("Open app notification settings", onClick = permissions.openAppNotificationSettings)
@@ -136,12 +141,16 @@ fun NotificationSettingsScreen(
                     customSoundError = showCustomSoundError,
                     onSelectMode = { mode ->
                         if (mode == ReminderSoundMode.CUSTOM_AUDIO) {
-                            audioLauncher.launch(arrayOf("audio/*"))
+                            audioLauncher.launchSafely(arrayOf("audio/*"))
+                                .onFailure { showCustomSoundError = "No audio file picker is available on this device." }
                         } else {
                             viewModel.setReminderSound(mode, settings.customAdhanUri)
                         }
                     },
-                    onChooseCustomAudio = { audioLauncher.launch(arrayOf("audio/*")) },
+                    onChooseCustomAudio = {
+                        audioLauncher.launchSafely(arrayOf("audio/*"))
+                            .onFailure { showCustomSoundError = "No audio file picker is available on this device." }
+                    },
                     onDismissCustomSoundError = { showCustomSoundError = null },
                     onTestSound = { viewModel.testReminderSound() },
                     onSetSpokenAnnouncements = { viewModel.setSpokenAnnouncements(it) },

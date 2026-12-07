@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -13,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,6 +39,7 @@ import com.example.core.design.LocalAppColors
 import com.example.core.design.Pill
 import com.example.core.design.PrimaryButton
 import com.example.core.design.SecondaryButton
+import com.example.core.design.findActivity
 import com.example.data.cloud.CloudAuthState
 import java.time.Instant
 import java.time.ZoneId
@@ -57,7 +61,7 @@ internal fun CloudSyncCard(
 ) {
     val c = LocalAppColors.current
     val context = LocalContext.current
-    var showPolicyDetails by remember { mutableStateOf(false) }
+    var showPolicyDetails by rememberSaveable { mutableStateOf(false) }
     val syncFormatter = remember { DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm", Locale.getDefault()) }
     val formattedLastSync = remember(lastCloudSyncMillis) {
         lastCloudSyncMillis?.let {
@@ -69,7 +73,7 @@ internal fun CloudSyncCard(
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
@@ -77,7 +81,9 @@ internal fun CloudSyncCard(
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = c.textPrimary,
-                    modifier = Modifier.semantics { heading() }
+                    modifier = Modifier
+                        .weight(1f)
+                        .semantics { heading() }
                 )
                 Pill(
                     text = when {
@@ -107,7 +113,7 @@ internal fun CloudSyncCard(
                     PrimaryButton(
                         text = if (busy) "Signing in..." else stringResource(R.string.cloud_sync_sign_in),
                         enabled = !busy,
-                        onClick = { onSignIn(context) },
+                        onClick = { onSignIn(context.findActivity() ?: context) },
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("cloud_sign_in_button")
@@ -159,17 +165,19 @@ internal fun CloudSyncCard(
                 Text(
                     text = statusMessage,
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (syncFailed) c.error else c.accent,
+                    color = if (syncFailed) c.error else c.accentInk,
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
                 )
             }
             TextButton(
                 onClick = { showPolicyDetails = !showPolicyDetails },
-                modifier = Modifier.testTag("cloud_sync_policy_toggle")
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("cloud_sync_policy_toggle")
             ) {
                 Text(
                     text = if (showPolicyDetails) "Hide sync policy" else "What syncs vs stays local",
-                    color = c.accent
+                    color = c.accentInk
                 )
             }
             if (showPolicyDetails) {
@@ -197,9 +205,9 @@ internal fun BackupPassphraseDialog(
     onConfirm: (String) -> Unit
 ) {
     val c = LocalAppColors.current
-    var passphrase by remember { mutableStateOf("") }
-    var confirmPassphrase by remember { mutableStateOf("") }
-    var localError by remember { mutableStateOf<String?>(null) }
+    var passphrase by rememberSaveable { mutableStateOf("") }
+    var confirmPassphrase by rememberSaveable { mutableStateOf("") }
+    var localError by rememberSaveable { mutableStateOf<String?>(null) }
 
     val displayError = errorText ?: localError
 
@@ -216,7 +224,10 @@ internal fun BackupPassphraseDialog(
             )
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 Text(
                     text = if (mode == EncryptedBackupMode.ENCRYPT_EXPORT) {
                         "Uses AES-256-GCM encryption on this device. Remember this passphrase — lost passphrases cannot be recovered."
@@ -280,7 +291,7 @@ internal fun BackupPassphraseDialog(
             ) {
                 Text(
                     text = if (mode == EncryptedBackupMode.ENCRYPT_EXPORT) "Continue" else "Unlock",
-                    color = c.accent
+                    color = c.accentInk
                 )
             }
         },

@@ -22,6 +22,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -34,6 +35,7 @@ import com.example.core.design.InfoBanner
 import com.example.core.design.LocalAppColors
 import com.example.core.design.ScreenHeader
 import com.example.core.design.SectionTitle
+import com.example.core.design.launchSafely
 import com.example.data.local.PrayerHistoryRecord
 import com.example.domain.model.PrayerName
 import com.example.navigation.LocalContentPadding
@@ -42,7 +44,10 @@ import com.example.ui.AppUiState
 import com.example.ui.AppViewModel
 import com.example.ui.computePrayerLoggingStreak
 import com.example.ui.components.PrayerHistoryHeatmap
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
@@ -57,12 +62,13 @@ fun HistoryScreen(
     val c = LocalAppColors.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var showQadaDialog by remember { mutableStateOf(false) }
-    var showBulkMarkDialog by remember { mutableStateOf(false) }
-    var showMonthlySummaryDialog by remember { mutableStateOf(false) }
-    var query by remember { mutableStateOf("") }
-    var prayerFilter by remember { mutableStateOf<PrayerName?>(null) }
-    var editingRecord by remember { mutableStateOf<PrayerHistoryRecord?>(null) }
+    var showQadaDialog by rememberSaveable { mutableStateOf(false) }
+    var showBulkMarkDialog by rememberSaveable { mutableStateOf(false) }
+    var showMonthlySummaryDialog by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var prayerFilter by rememberSaveable { mutableStateOf<PrayerName?>(null) }
+    var editingRecordId by rememberSaveable { mutableStateOf<String?>(null) }
+    val editingRecord = editingRecordId?.let { id -> state.recentHistory.firstOrNull { it.id == id } }
     val anchorDate = state.today?.today ?: LocalDate.now()
     val streak = remember(state.recentHistory, anchorDate) {
         computePrayerLoggingStreak(state.recentHistory, anchorDate)
@@ -81,11 +87,14 @@ fun HistoryScreen(
         scope.launch {
             runCatching {
                 val csv = viewModel.exportHistoryCsv()
-                context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(csv) }
-                    ?: error("Could not open selected CSV destination.")
+                withContext(Dispatchers.IO) {
+                    context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(csv) }
+                        ?: error("Could not open selected CSV destination.")
+                }
             }.onSuccess {
                 viewModel.reportInfo("Exported prayer history CSV")
             }.onFailure { err ->
+                if (err is CancellationException) throw err
                 viewModel.reportError("Export", err.message ?: "Could not save CSV file.")
             }
         }
@@ -146,7 +155,7 @@ fun HistoryScreen(
                 HistoryDateRecordsCard(
                     date = date,
                     records = grouped[date].orEmpty(),
-                    onEditRecord = { editingRecord = it },
+                    onEditRecord = { editingRecordId = it.id },
                     onUndoRecord = { viewModel.undoPrayed(it) }
                 )
             }
@@ -202,7 +211,10 @@ fun HistoryScreen(
                     HistoryMonthlySummaryCard(
                         summary = monthlySummary,
                         onOpenSummaryDialog = { showMonthlySummaryDialog = true },
-                        onExportCsv = { csvExportLauncher.launch("namaz-history-${anchorDate}.csv") }
+                        onExportCsv = {
+                            csvExportLauncher.launchSafely("namaz-history-${anchorDate}.csv")
+                                .onFailure { viewModel.reportError("Export", "No file manager is available to save CSV files.") }
+                        }
                     )
                 }
                 item {
@@ -273,7 +285,10 @@ fun HistoryScreen(
                     HistoryMonthlySummaryCard(
                         summary = monthlySummary,
                         onOpenSummaryDialog = { showMonthlySummaryDialog = true },
-                        onExportCsv = { csvExportLauncher.launch("namaz-history-${anchorDate}.csv") }
+                        onExportCsv = {
+                            csvExportLauncher.launchSafely("namaz-history-${anchorDate}.csv")
+                                .onFailure { viewModel.reportError("Export", "No file manager is available to save CSV files.") }
+                        }
                     )
                     HistoryLast30SummaryCard(
                         recentHistory = state.recentHistory,
@@ -339,10 +354,10 @@ fun HistoryScreen(
     editingRecord?.let { record ->
         EditHistoryDialog(
             record = record,
-            onDismiss = { editingRecord = null },
+            onDismiss = { editingRecordId = null },
             onSave = { updated ->
                 viewModel.updateHistoryRecord(updated)
-                editingRecord = null
+                editingRecordId = null
             }
         )
     }
@@ -352,7 +367,8 @@ fun HistoryScreen(
             summary = monthlySummary,
             onExportCsv = {
                 showMonthlySummaryDialog = false
-                csvExportLauncher.launch("namaz-history-${anchorDate}.csv")
+                csvExportLauncher.launchSafely("namaz-history-${anchorDate}.csv")
+                    .onFailure { viewModel.reportError("Export", "No file manager is available to save CSV files.") }
             },
             onDismiss = { showMonthlySummaryDialog = false }
         )

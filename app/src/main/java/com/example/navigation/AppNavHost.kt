@@ -7,6 +7,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
@@ -53,6 +54,15 @@ fun navigateToTab(navController: NavHostController, destination: AppDestination)
             launchSingleTop = true
             restoreState = true
         }
+    }
+}
+
+internal fun safePopBackStack(navController: NavHostController) {
+    val currentEntry = navController.currentBackStackEntry ?: return
+    if (currentEntry.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) &&
+        navController.previousBackStackEntry != null
+    ) {
+        navController.popBackStack()
     }
 }
 
@@ -109,16 +119,16 @@ fun AppNavHost(
                 permissions = permissions,
                 widthSizeClass = widthSizeClass,
                 onOpenPlaces = { navigateToTab(navController, AppDestination.PLACES) },
-                onOpenMosques = { navController.navigate(DetailRoutes.MOSQUE_LIST) },
+                onOpenMosques = { navController.navigate(DetailRoutes.MOSQUE_LIST) { launchSingleTop = true } },
                 onOpenQibla = { navigateToTab(navController, AppDestination.QIBLA) },
                 onOpenQuran = { navigateToTab(navController, AppDestination.QURAN) },
-                onOpenReliability = { navController.navigate(DetailRoutes.RELIABILITY) },
-                onOpenNotificationSettings = { navController.navigate(DetailRoutes.NOTIFICATION) },
-                onOpenHijri = { navController.navigate(DetailRoutes.HIJRI) },
-                onOpenTasbih = { navController.navigate(DetailRoutes.TASBIH) },
-                onOpenAdhkar = { navController.navigate(DetailRoutes.ADHKAR) },
-                onOpenNames99 = { navController.navigate(DetailRoutes.NAMES_99) },
-                onOpenSearch = { navController.navigate(DetailRoutes.SEARCH) }
+                onOpenReliability = { navController.navigate(DetailRoutes.RELIABILITY) { launchSingleTop = true } },
+                onOpenNotificationSettings = { navController.navigate(DetailRoutes.NOTIFICATION) { launchSingleTop = true } },
+                onOpenHijri = { navController.navigate(DetailRoutes.HIJRI) { launchSingleTop = true } },
+                onOpenTasbih = { navController.navigate(DetailRoutes.TASBIH) { launchSingleTop = true } },
+                onOpenAdhkar = { navController.navigate(DetailRoutes.ADHKAR) { launchSingleTop = true } },
+                onOpenNames99 = { navController.navigate(DetailRoutes.NAMES_99) { launchSingleTop = true } },
+                onOpenSearch = { navController.navigate(DetailRoutes.SEARCH) { launchSingleTop = true } }
             )
         }
 
@@ -138,8 +148,8 @@ fun AppNavHost(
                 state = state,
                 viewModel = viewModel,
                 permissions = permissions,
-                onOpenMosqueEditor = { mosqueId -> navController.navigate(DetailRoutes.mosqueEditor(mosqueId)) },
-                onOpenMosqueList = { navController.navigate(DetailRoutes.MOSQUE_LIST) },
+                onOpenMosqueEditor = { mosqueId -> navController.navigate(DetailRoutes.mosqueEditor(mosqueId)) { launchSingleTop = true } },
+                onOpenMosqueList = { navController.navigate(DetailRoutes.MOSQUE_LIST) { launchSingleTop = true } },
                 widthSizeClass = widthSizeClass
             )
         }
@@ -149,7 +159,7 @@ fun AppNavHost(
             MoreScreen(
                 state = state,
                 viewModel = viewModel,
-                onNavigateRoute = { route -> navController.navigate(route) },
+                onNavigateRoute = { route -> navController.navigate(route) { launchSingleTop = true } },
                 widthSizeClass = widthSizeClass
             )
         }
@@ -159,8 +169,8 @@ fun AppNavHost(
             MosqueListScreen(
                 state = state,
                 viewModel = viewModel,
-                onBack = { navController.popBackStack() },
-                onEdit = { mosqueId -> navController.navigate(DetailRoutes.mosqueEditor(mosqueId)) },
+                onBack = { safePopBackStack(navController) },
+                onEdit = { mosqueId -> navController.navigate(DetailRoutes.mosqueEditor(mosqueId)) { launchSingleTop = true } },
                 widthSizeClass = widthSizeClass
             )
         }
@@ -182,7 +192,7 @@ fun AppNavHost(
                 state = state,
                 viewModel = viewModel,
                 mosqueId = mosqueId,
-                onBack = { navController.popBackStack() },
+                onBack = { safePopBackStack(navController) },
                 widthSizeClass = widthSizeClass
             )
         }
@@ -192,14 +202,14 @@ fun AppNavHost(
             HistoryScreen(
                 state = state,
                 viewModel = viewModel,
-                onBack = { navController.popBackStack() },
+                onBack = { safePopBackStack(navController) },
                 widthSizeClass = widthSizeClass
             )
         }
 
         detailComposable(DetailRoutes.CALCULATION, specs) {
             val state by viewModel.prayerSettingsDetailState.collectAsStateWithLifecycle()
-            CalculationSettingsScreen(state = state, viewModel = viewModel, onBack = { navController.popBackStack() })
+            CalculationSettingsScreen(state = state, viewModel = viewModel, onBack = { safePopBackStack(navController) })
         }
 
         detailComposable(DetailRoutes.NOTIFICATION, specs) {
@@ -208,13 +218,13 @@ fun AppNavHost(
                 state = state,
                 viewModel = viewModel,
                 permissions = permissions,
-                onBack = { navController.popBackStack() }
+                onBack = { safePopBackStack(navController) }
             )
         }
 
         detailComposable(DetailRoutes.HIJRI, specs) {
             val state by viewModel.prayerSettingsDetailState.collectAsStateWithLifecycle()
-            HijriSettingsScreen(state = state, viewModel = viewModel, onBack = { navController.popBackStack() })
+            HijriSettingsScreen(state = state, viewModel = viewModel, onBack = { safePopBackStack(navController) })
         }
 
         detailComposable(DetailRoutes.LOCATION, specs) {
@@ -223,7 +233,7 @@ fun AppNavHost(
                 state = state,
                 viewModel = viewModel,
                 permissions = permissions,
-                onBack = { navController.popBackStack() }
+                onBack = { safePopBackStack(navController) }
             )
         }
 
@@ -233,23 +243,23 @@ fun AppNavHost(
                 state = state,
                 viewModel = viewModel,
                 permissions = permissions,
-                onBack = { navController.popBackStack() }
+                onBack = { safePopBackStack(navController) }
             )
         }
 
         detailComposable(DetailRoutes.TASBIH, specs) {
             val state by viewModel.devotionalDetailState.collectAsStateWithLifecycle()
-            TasbihScreen(state = state, viewModel = viewModel, onBack = { navController.popBackStack() })
+            TasbihScreen(state = state, viewModel = viewModel, onBack = { safePopBackStack(navController) })
         }
 
         detailComposable(DetailRoutes.ADHKAR, specs) {
             val state by viewModel.devotionalDetailState.collectAsStateWithLifecycle()
-            AdhkarScreen(state = state, viewModel = viewModel, onBack = { navController.popBackStack() })
+            AdhkarScreen(state = state, viewModel = viewModel, onBack = { safePopBackStack(navController) })
         }
 
         detailComposable(DetailRoutes.NAMES_99, specs) {
             val state by viewModel.devotionalDetailState.collectAsStateWithLifecycle()
-            AsmaUlHusnaScreen(state = state, viewModel = viewModel, onBack = { navController.popBackStack() })
+            AsmaUlHusnaScreen(state = state, viewModel = viewModel, onBack = { safePopBackStack(navController) })
         }
 
         detailComposable(DetailRoutes.ZAKAT, specs) {
@@ -258,7 +268,7 @@ fun AppNavHost(
                 state = state,
                 viewModel = viewModel,
                 widthSizeClass = widthSizeClass,
-                onBack = { navController.popBackStack() }
+                onBack = { safePopBackStack(navController) }
             )
         }
 
@@ -267,8 +277,8 @@ fun AppNavHost(
             BackupScreen(
                 state = state,
                 viewModel = viewModel,
-                onOpenPrivacy = { navController.navigate(DetailRoutes.PRIVACY) },
-                onBack = { navController.popBackStack() }
+                onOpenPrivacy = { navController.navigate(DetailRoutes.PRIVACY) { launchSingleTop = true } },
+                onBack = { safePopBackStack(navController) }
             )
         }
 
@@ -278,17 +288,17 @@ fun AppNavHost(
                 state = state,
                 viewModel = viewModel,
                 onOpenBackup = { navController.navigate(DetailRoutes.BACKUP) { launchSingleTop = true } },
-                onBack = { navController.popBackStack() }
+                onBack = { safePopBackStack(navController) }
             )
         }
 
         detailComposable(DetailRoutes.APPEARANCE, specs) {
             val state by viewModel.systemDetailState.collectAsStateWithLifecycle()
-            AppearanceScreen(state = state, viewModel = viewModel, onBack = { navController.popBackStack() })
+            AppearanceScreen(state = state, viewModel = viewModel, onBack = { safePopBackStack(navController) })
         }
 
         detailComposable(DetailRoutes.ABOUT, specs) {
-            AboutScreen(onBack = { navController.popBackStack() })
+            AboutScreen(onBack = { safePopBackStack(navController) })
         }
 
         composable(DetailRoutes.ONBOARDING) {
@@ -297,7 +307,11 @@ fun AppNavHost(
                 state = state,
                 viewModel = viewModel,
                 permissions = permissions,
-                onFinish = { navController.popBackStack(AppDestination.TODAY.route, inclusive = false) }
+                onFinish = {
+                    if (navController.currentBackStackEntry?.destination?.route == DetailRoutes.ONBOARDING) {
+                        navController.popBackStack(AppDestination.TODAY.route, inclusive = false)
+                    }
+                }
             )
         }
 
@@ -306,13 +320,13 @@ fun AppNavHost(
             UniversalSearchScreen(
                 state = state,
                 viewModel = viewModel,
-                onBack = { navController.popBackStack() },
+                onBack = { safePopBackStack(navController) },
                 onOpenTabRoute = { route ->
                     val dest = AppDestination.fromRoute(route) ?: AppDestination.TODAY
                     navigateToTab(navController, dest)
                 },
-                onOpenDetailRoute = { route -> navController.navigate(route) },
-                onEditMosque = { mosqueId -> navController.navigate(DetailRoutes.mosqueEditor(mosqueId)) }
+                onOpenDetailRoute = { route -> navController.navigate(route) { launchSingleTop = true } },
+                onEditMosque = { mosqueId -> navController.navigate(DetailRoutes.mosqueEditor(mosqueId)) { launchSingleTop = true } }
             )
         }
 
@@ -321,7 +335,7 @@ fun AppNavHost(
             RamadanDashboardScreen(
                 state = state,
                 viewModel = viewModel,
-                onBack = { navController.popBackStack() }
+                onBack = { safePopBackStack(navController) }
             )
         }
 
@@ -330,7 +344,7 @@ fun AppNavHost(
             DevotionalRoutinesScreen(
                 state = state,
                 viewModel = viewModel,
-                onBack = { navController.popBackStack() }
+                onBack = { safePopBackStack(navController) }
             )
         }
     }

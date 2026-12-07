@@ -1,6 +1,7 @@
 package com.example.domain.model
 
 import androidx.compose.runtime.Immutable
+import java.util.Locale
 
 @Immutable
 data class OfflineCity(
@@ -109,19 +110,19 @@ object OfflineCityCatalog {
     val regions: List<String> = listOf("All", "MENA", "Europe", "South Asia", "SE Asia", "East Asia", "Americas", "Africa", "Oceania", "Central Asia")
 
     fun search(query: String, region: String = "All"): List<OfflineCity> {
-        val clean = query.trim().lowercase()
+        val clean = query.trim().lowercase(Locale.ROOT)
         return cities.filter { city ->
             val regionOk = region == "All" || city.region.equals(region, ignoreCase = true)
             val queryOk = clean.isEmpty() ||
-                city.city.lowercase().contains(clean) ||
-                city.country.lowercase().contains(clean) ||
-                city.timezoneId.lowercase().contains(clean)
+                city.city.lowercase(Locale.ROOT).contains(clean) ||
+                city.country.lowercase(Locale.ROOT).contains(clean) ||
+                city.timezoneId.lowercase(Locale.ROOT).contains(clean)
             regionOk && queryOk
         }
     }
 
     fun suggestedCalculationFor(city: OfflineCity): SuggestedCalculation {
-        val country = city.country.lowercase()
+        val country = city.country.lowercase(Locale.ROOT)
         return when {
             country in setOf("saudi arabia", "uae", "qatar", "kuwait", "oman", "bahrain") ->
                 SuggestedCalculation(

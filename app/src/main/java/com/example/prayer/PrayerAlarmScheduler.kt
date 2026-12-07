@@ -20,7 +20,7 @@ class PrayerAlarmScheduler(private val context: Context) {
     fun canUseExactAlarms(): Boolean {
         val manager = alarmManager ?: return false
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            manager.canScheduleExactAlarms()
+            runCatching { manager.canScheduleExactAlarms() }.getOrDefault(false)
         } else {
             true
         }
@@ -51,20 +51,22 @@ class PrayerAlarmScheduler(private val context: Context) {
 
     fun cancel(eventId: String, requestCode: Int) {
         val manager = alarmManager ?: return
-        val intent = Intent(context, PrayerAlarmReceiver::class.java).apply {
-            action = ACTION_PRAYER_ALARM
-            data = Uri.parse("$SCHEME://prayer-alarm/$eventId")
-            putExtra(EXTRA_EVENT_ID, eventId)
-        }
-        val pendingIntent = PendingIntent.getBroadcast(
-            context,
-            requestCode,
-            intent,
-            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
-        )
-        pendingIntent?.let {
-            manager.cancel(it)
-            it.cancel()
+        runCatching {
+            val intent = Intent(context, PrayerAlarmReceiver::class.java).apply {
+                action = ACTION_PRAYER_ALARM
+                data = Uri.parse("$SCHEME://prayer-alarm/$eventId")
+                putExtra(EXTRA_EVENT_ID, eventId)
+            }
+            val pendingIntent = PendingIntent.getBroadcast(
+                context,
+                requestCode,
+                intent,
+                PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+            )
+            pendingIntent?.let {
+                manager.cancel(it)
+                it.cancel()
+            }
         }
     }
 
@@ -79,7 +81,7 @@ class PrayerAlarmScheduler(private val context: Context) {
             SILENCE_RESTORE_REQUEST_CODE,
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
+        ) ?: return Result.failure(IllegalStateException("Could not create silence restore PendingIntent"))
         return try {
             if (canUseExactAlarms()) {
                 manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pendingIntent)
@@ -88,6 +90,8 @@ class PrayerAlarmScheduler(private val context: Context) {
             }
             Result.success(Unit)
         } catch (error: SecurityException) {
+            Result.failure(error)
+        } catch (error: RuntimeException) {
             Result.failure(error)
         }
     }

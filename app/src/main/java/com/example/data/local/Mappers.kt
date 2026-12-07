@@ -94,14 +94,20 @@ object Mappers {
         updatedAt = updatedAt
     )
 
+    private fun parseLocalDateOrNull(raw: String?): LocalDate? =
+        raw?.takeIf { it.isNotBlank() }?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+
+    private fun parseLocalDate(raw: String?, fallback: LocalDate = LocalDate.now()): LocalDate =
+        parseLocalDateOrNull(raw) ?: fallback
+
     fun MosqueScheduleEntity.toDomain(): MosqueSchedule = MosqueSchedule(
         id = id,
         mosqueId = mosqueId,
         kind = ScheduleKind.entries.firstOrNull { it.name == kind } ?: ScheduleKind.FIXED,
         label = label,
         weekday = weekday,
-        effectiveFrom = effectiveFrom?.let { LocalDate.parse(it) },
-        effectiveUntil = effectiveUntil?.let { LocalDate.parse(it) },
+        effectiveFrom = parseLocalDateOrNull(effectiveFrom),
+        effectiveUntil = parseLocalDateOrNull(effectiveUntil),
         revision = revision,
         isActive = isActive,
         createdAt = createdAt,
@@ -152,7 +158,7 @@ object Mappers {
 
     fun ManualOverrideEntity.toDomain(): ManualOverride = ManualOverride(
         mosqueId = mosqueId,
-        date = LocalDate.parse(date),
+        date = parseLocalDate(date),
         prayer = PrayerName.fromKey(prayer) ?: PrayerName.FAJR,
         adhan = adhan,
         iqamah = iqamah,
@@ -188,7 +194,7 @@ object Mappers {
         prayer = PrayerName.fromKey(prayer) ?: PrayerName.FAJR,
         eventType = PrayerEventType.entries.firstOrNull { it.name == eventType } ?: PrayerEventType.ADHAN,
         instant = Instant.ofEpochMilli(instantMillis),
-        localDate = LocalDate.parse(localDate),
+        localDate = parseLocalDate(localDate),
         mosqueId = mosqueId,
         placeId = placeId,
         source = TimeSource.entries.firstOrNull { it.name == source } ?: TimeSource.CALCULATED,
@@ -215,7 +221,7 @@ object Mappers {
     fun PrayerHistoryEntity.toDomain(): com.example.data.local.PrayerHistoryRecord = com.example.data.local.PrayerHistoryRecord(
         id = id,
         prayer = PrayerName.fromKey(prayer) ?: PrayerName.FAJR,
-        trackingDate = LocalDate.parse(trackingDate),
+        trackingDate = parseLocalDate(trackingDate),
         scheduledAdhan = scheduledAdhanMillis?.let { Instant.ofEpochMilli(it) },
         scheduledIqamah = scheduledIqamahMillis?.let { Instant.ofEpochMilli(it) },
         completedAt = Instant.ofEpochMilli(completedAtMillis),
@@ -230,14 +236,14 @@ object Mappers {
     fun QadaRecordEntity.toDomain(): QadaRecord = QadaRecord(
         id = id,
         prayer = PrayerName.fromKey(prayer) ?: PrayerName.FAJR,
-        performedDate = LocalDate.parse(performedDate),
+        performedDate = parseLocalDate(performedDate),
         note = note,
         createdAt = createdAt
     )
 
     fun QuranSessionEntity.toDomain(): QuranSession = QuranSession(
         id = id,
-        dateKey = LocalDate.parse(dateKey),
+        dateKey = parseLocalDate(dateKey),
         occurredAt = Instant.ofEpochMilli(occurredAtMillis),
         rukus = rukus,
         surah = surah,
@@ -248,7 +254,7 @@ object Mappers {
     )
 
     fun QuranGoalEntity.toDomain(): QuranGoal = QuranGoal(
-        effectiveFrom = LocalDate.parse(effectiveFrom),
+        effectiveFrom = parseLocalDate(effectiveFrom),
         dailyGoal = dailyGoal
     )
 

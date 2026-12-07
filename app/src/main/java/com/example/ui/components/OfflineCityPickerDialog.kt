@@ -7,12 +7,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Clear
 import androidx.compose.material.icons.outlined.LocationCity
@@ -27,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,8 +51,8 @@ fun OfflineCityPickerDialog(
     onDismiss: () -> Unit
 ) {
     val c = LocalAppColors.current
-    var query by remember { mutableStateOf("") }
-    var selectedRegion by remember { mutableStateOf("All") }
+    var query by rememberSaveable { mutableStateOf("") }
+    var selectedRegion by rememberSaveable { mutableStateOf("All") }
 
     val matchingCities = remember(query, selectedRegion) {
         OfflineCityCatalog.search(query = query, region = selectedRegion)
@@ -64,7 +66,7 @@ fun OfflineCityPickerDialog(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Outlined.LocationCity, contentDescription = null, tint = c.accent)
+                Icon(Icons.Outlined.LocationCity, contentDescription = null, tint = c.accentInk)
                 Text("Pick offline city", color = c.textPrimary)
             }
         },
@@ -72,6 +74,7 @@ fun OfflineCityPickerDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .testTag("city_picker_dialog"),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
@@ -122,7 +125,7 @@ fun OfflineCityPickerDialog(
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(250.dp),
+                            .heightIn(min = 140.dp, max = 250.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         items(matchingCities, key = { it.id }) { city ->
@@ -139,7 +142,7 @@ fun OfflineCityPickerDialog(
                                 Row(
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     Column(Modifier.weight(1f)) {
                                         Text(
@@ -163,7 +166,7 @@ fun OfflineCityPickerDialog(
                                             color = c.textSecondary
                                         )
                                     }
-                                    Pill(city.region, color = c.accent, background = c.accentSoft)
+                                    Pill(city.region, color = c.accentInk, background = c.accentSoft)
                                 }
                             }
                         }

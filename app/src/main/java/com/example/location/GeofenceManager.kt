@@ -5,13 +5,16 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.util.Log
+import com.example.domain.model.GeoMath
 import com.example.domain.model.SavedPlace
 import com.google.android.gms.location.Geofence
 import com.google.android.gms.location.GeofencingClient
 import com.google.android.gms.location.GeofencingRequest
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.tasks.Task
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeout
 import kotlin.coroutines.resume
 
 /**
@@ -47,18 +50,22 @@ class GeofenceManager(private val context: Context) {
             await(geofencingClient.removeGeofences(pendingIntent))
             if (eligible.isEmpty()) return Result.success(0)
 
-            val geofences = eligible.map { place ->
+            val geofences = eligible.mapNotNull { place ->
+                val lat = place.latitude ?: return@mapNotNull null
+                val lon = place.longitude ?: return@mapNotNull null
+                if (!GeoMath.isValidLatitude(lat) || !GeoMath.isValidLongitude(lon)) return@mapNotNull null
                 Geofence.Builder()
                     .setRequestId(place.id)
                     .setCircularRegion(
-                        place.latitude!!,
-                        place.longitude!!,
+                        lat,
+                        lon,
                         place.geofenceRadiusMeters.coerceAtLeast(MIN_RADIUS_METERS).toFloat()
                     )
                     .setExpirationDuration(Geofence.NEVER_EXPIRE)
                     .setTransitionTypes(Geofence.GEOFENCE_TRANSITION_ENTER or Geofence.GEOFENCE_TRANSITION_EXIT)
                     .build()
             }
+            if (geofences.isEmpty()) return Result.success(0)
             val request = GeofencingRequest.Builder()
                 .setInitialTrigger(GeofencingRequest.INITIAL_TRIGGER_ENTER)
                 .addGeofences(geofences)
@@ -96,9 +103,14 @@ class GeofenceManager(private val context: Context) {
         )
     }
 
-    private suspend fun <T> await(task: Task<T>): T = suspendCancellableCoroutine { continuation ->
-        task.addOnSuccessListener { value -> if (continuation.isActive) continuation.resume(value) }
-            .addOnFailureListener { error -> if (continuation.isActive) continuation.cancel(error) }
+    private suspend fun <T> await(task: Task<T>): T = withTimeout(TASK_TIMEOUT_MILLIS) {
+        suspendCancellableCoroutine { continuation ->
+            task.addOnSuccessListener { value -> if (continuation.isActive) continuation.resume(value) }
+                .addOnFailureListener { error -> if (continuation.isActive) continuation.cancel(error) }
+                .addOnCanceledListener {
+                    if (continuation.isActive) continuation.cancel(CancellationException("Geofence task cancelled"))
+                }
+        }
     }
 
     companion object {
@@ -106,6 +118,7 @@ class GeofenceManager(private val context: Context) {
         const val GEOFENCE_REQUEST_CODE = 770_001
         const val MAX_GEOFENCES = 95
         const val MIN_RADIUS_METERS = 100
+        private const val TASK_TIMEOUT_MILLIS = 10_000L
         private const val TAG = "GeofenceManager"
     }
 }

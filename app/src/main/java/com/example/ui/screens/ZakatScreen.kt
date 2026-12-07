@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -20,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,28 +66,28 @@ fun ZakatScreen(
     val bottomPad = LocalContentPadding.current.calculateBottomPadding()
     val isCompact = widthSizeClass == WindowWidthSizeClass.Compact
 
-    var activeSection by remember { mutableStateOf(ZakatSection.ZAKAT) }
-    var standard by remember(settings.zakatNisabStandard) {
+    var activeSection by rememberSaveable { mutableStateOf(ZakatSection.ZAKAT) }
+    var standard by rememberSaveable(settings.zakatNisabStandard) {
         mutableStateOf(ZakatNisabStandard.fromKey(settings.zakatNisabStandard))
     }
-    var cashText by remember { mutableStateOf("") }
-    var goldGramsText by remember { mutableStateOf("") }
-    var silverGramsText by remember { mutableStateOf("") }
-    var investmentsText by remember { mutableStateOf("") }
-    var receivablesText by remember { mutableStateOf("") }
-    var liabilitiesText by remember { mutableStateOf("") }
+    var cashText by rememberSaveable { mutableStateOf("") }
+    var goldGramsText by rememberSaveable { mutableStateOf("") }
+    var silverGramsText by rememberSaveable { mutableStateOf("") }
+    var investmentsText by rememberSaveable { mutableStateOf("") }
+    var receivablesText by rememberSaveable { mutableStateOf("") }
+    var liabilitiesText by rememberSaveable { mutableStateOf("") }
 
-    var goldPriceText by remember(settings.zakatGoldPricePerGram) {
+    var goldPriceText by rememberSaveable(settings.zakatGoldPricePerGram) {
         mutableStateOf(settings.zakatGoldPricePerGram)
     }
-    var silverPriceText by remember(settings.zakatSilverPricePerGram) {
+    var silverPriceText by rememberSaveable(settings.zakatSilverPricePerGram) {
         mutableStateOf(settings.zakatSilverPricePerGram)
     }
-    var fidyahDaysText by remember { mutableStateOf("1") }
-    var fidyahMealCostText by remember(settings.fidyahMealCost) {
+    var fidyahDaysText by rememberSaveable { mutableStateOf("1") }
+    var fidyahMealCostText by rememberSaveable(settings.fidyahMealCost) {
         mutableStateOf(settings.fidyahMealCost)
     }
-    var currencyCodeText by remember(settings.zakatCurrencyCode) {
+    var currencyCodeText by rememberSaveable(settings.zakatCurrencyCode) {
         mutableStateOf(settings.zakatCurrencyCode)
     }
 
@@ -121,7 +123,7 @@ fun ZakatScreen(
             else -> c.textSecondary
         }
         val statusText = when {
-            !zakatBreakdown.hasNisabPrice -> "Enter ${standard.title.lowercase()} price/g to verify Nisab"
+            !zakatBreakdown.hasNisabPrice -> "Enter ${standard.title.lowercase(Locale.ROOT)} price/g to verify Nisab"
             zakatBreakdown.eligible -> "Above Nisab — Zakat due"
             else -> "Below Nisab threshold"
         }
@@ -134,18 +136,19 @@ fun ZakatScreen(
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
                         text = if (activeSection == ZakatSection.ZAKAT) "Estimated Zakat Due" else "Fidyah Estimate",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = c.textPrimary
+                        color = c.textPrimary,
+                        modifier = Modifier.weight(1f)
                     )
                     Pill(
                         text = if (activeSection == ZakatSection.ZAKAT) statusText else "${fidyahBreakdown.missedDays} day(s)",
-                        color = if (activeSection == ZakatSection.ZAKAT) statusColor else c.accent,
+                        color = if (activeSection == ZakatSection.ZAKAT) statusColor else c.accentInk,
                         background = c.glassSurfaceStrong
                     )
                 }
@@ -158,7 +161,7 @@ fun ZakatScreen(
                             fontFeatureSettings = "tnum",
                             fontWeight = FontWeight.Bold
                         ),
-                        color = if (zakatBreakdown.eligible) c.accent else c.textPrimary,
+                        color = if (zakatBreakdown.eligible) c.accentInk else c.textPrimary,
                         modifier = Modifier.testTag("zakat_due_value")
                     )
                     LabeledValue("Total wealth", formatCurrencyAmount(zakatBreakdown.grossWealth, currencyCodeText))
@@ -184,7 +187,7 @@ fun ZakatScreen(
                             fontFeatureSettings = "tnum",
                             fontWeight = FontWeight.Bold
                         ),
-                        color = c.accent,
+                        color = c.accentInk,
                         modifier = Modifier.testTag("fidyah_total_value")
                     )
                     LabeledValue("Days", "${fidyahBreakdown.missedDays}")
@@ -252,7 +255,12 @@ fun ZakatScreen(
 
     @Composable
     fun SectionTabsRow() {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
             ZakatSection.entries.forEach { sec ->
                 GlassFilterChip(label = sec.label, selected = activeSection == sec, onClick = { activeSection = sec })
             }

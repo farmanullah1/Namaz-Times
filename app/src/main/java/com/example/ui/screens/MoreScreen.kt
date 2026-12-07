@@ -21,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -49,8 +50,8 @@ fun MoreScreen(
             context.packageManager.getPackageInfo(context.packageName, 0).versionName
         }.getOrNull()
     }
-    var searchQuery by remember { mutableStateOf("") }
-    var selectedCategory by remember { mutableStateOf(MoreCategory.ALL) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var selectedCategory by rememberSaveable { mutableStateOf(MoreCategory.ALL) }
     val needle = searchQuery.trim()
     fun matches(texts: Array<out String>): Boolean =
         needle.isEmpty() || texts.any { it.contains(needle, ignoreCase = true) }

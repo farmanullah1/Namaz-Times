@@ -20,6 +20,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,6 +44,7 @@ import com.example.core.design.LabeledValue
 import com.example.core.design.LocalAppColors
 import com.example.core.design.Pill
 import com.example.core.design.TimeEntryField
+import java.util.Locale
 import com.example.data.local.PrayerHistoryRecord
 import com.example.domain.model.PrayerName
 import com.example.domain.model.WallClock
@@ -67,7 +69,7 @@ internal fun MonthlySummaryDialog(
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     LabeledValue("Prayers", "${summary.totalLoggedPrayers}")
                     LabeledValue("Overall", "${summary.overallPercent}%")
@@ -84,7 +86,7 @@ internal fun MonthlySummaryDialog(
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(Modifier.weight(1f)) {
@@ -101,14 +103,14 @@ internal fun MonthlySummaryDialog(
                                     color = c.textSecondary
                                 )
                             }
-                            Pill("${row.percent}%", color = c.accent, background = c.accentSoft)
+                            Pill("${row.percent}%", color = c.accentInk, background = c.accentSoft)
                         }
                     }
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = onExportCsv) { Text("Export CSV", color = c.accent) }
+            TextButton(onClick = onExportCsv) { Text("Export CSV", color = c.accentInk) }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("Close", color = c.textSecondary) }
@@ -124,13 +126,13 @@ internal fun EditHistoryDialog(
 ) {
     val c = LocalAppColors.current
     val zone = remember { ZoneId.systemDefault() }
-    var timeText by remember(record.id) {
+    var timeText by rememberSaveable(record.id) {
         mutableStateOf(WallClock.format(record.completedAt.atZone(zone).toLocalTime()).orEmpty())
     }
-    var context by remember(record.id) { mutableStateOf(record.context) }
-    var tags by remember(record.id) { mutableStateOf(record.tags) }
-    var note by remember(record.id) { mutableStateOf(record.note) }
-    var error by remember(record.id) { mutableStateOf<String?>(null) }
+    var context by rememberSaveable(record.id) { mutableStateOf(record.context) }
+    var tags by rememberSaveable(record.id) { mutableStateOf(record.tags) }
+    var note by rememberSaveable(record.id) { mutableStateOf(record.note) }
+    var error by rememberSaveable(record.id) { mutableStateOf<String?>(null) }
 
     GlassAlertDialog(
         onDismissRequest = onDismiss,
@@ -206,7 +208,7 @@ internal fun EditHistoryDialog(
                         )
                     )
                 }
-            }) { Text("Save", color = c.accent) }
+            }) { Text("Save", color = c.accentInk) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = c.textSecondary) } }
     )
@@ -219,11 +221,19 @@ internal fun BulkMarkPrayersDialog(
     onSave: (LocalDate, Set<PrayerName>, String, String) -> Unit
 ) {
     val c = LocalAppColors.current
-    var dateText by remember { mutableStateOf(anchorDate.toString()) }
-    var selectedPrayers by remember { mutableStateOf(PrayerName.obligatories.toSet()) }
-    var context by remember { mutableStateOf("Mosque") }
-    var note by remember { mutableStateOf("") }
-    var error by remember { mutableStateOf<String?>(null) }
+    var dateText by rememberSaveable { mutableStateOf(anchorDate.toString()) }
+    var selectedPrayerKeys by rememberSaveable {
+        mutableStateOf(PrayerName.obligatories.joinToString(",") { it.name })
+    }
+    val selectedPrayers = remember(selectedPrayerKeys) {
+        selectedPrayerKeys.split(',')
+            .filter { it.isNotBlank() }
+            .mapNotNull { name -> runCatching { PrayerName.valueOf(name) }.getOrNull() }
+            .toSet()
+    }
+    var context by rememberSaveable { mutableStateOf("Mosque") }
+    var note by rememberSaveable { mutableStateOf("") }
+    var error by rememberSaveable { mutableStateOf<String?>(null) }
 
     val parsedDate = remember(dateText) { runCatching { LocalDate.parse(dateText.trim()) }.getOrNull() }
     val dateInvalid = dateText.isNotBlank() && parsedDate == null
@@ -273,23 +283,28 @@ internal fun BulkMarkPrayersDialog(
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Prayers", style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
+                    Text(
+                        "Prayers",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = c.textSecondary,
+                        modifier = Modifier.weight(1f)
+                    )
                     TextButton(
                         onClick = {
-                            selectedPrayers = if (selectedPrayers.size == PrayerName.obligatories.size) {
-                                emptySet()
+                            selectedPrayerKeys = if (selectedPrayers.size == PrayerName.obligatories.size) {
+                                ""
                             } else {
-                                PrayerName.obligatories.toSet()
+                                PrayerName.obligatories.joinToString(",") { it.name }
                             }
                             error = null
                         }
                     ) {
                         Text(
                             if (selectedPrayers.size == PrayerName.obligatories.size) "Clear all" else "Select all 5",
-                            color = c.accent
+                            color = c.accentInk
                         )
                     }
                 }
@@ -303,10 +318,11 @@ internal fun BulkMarkPrayersDialog(
                             label = option.title,
                             selected = isChecked,
                             onClick = {
-                                selectedPrayers = if (isChecked) selectedPrayers - option else selectedPrayers + option
+                                val next = if (isChecked) selectedPrayers - option else selectedPrayers + option
+                                selectedPrayerKeys = next.joinToString(",") { it.name }
                                 error = null
                             },
-                            modifier = Modifier.testTag("bulk_mark_prayer_${option.name.lowercase()}")
+                            modifier = Modifier.testTag("bulk_mark_prayer_${option.name.lowercase(Locale.ROOT)}")
                         )
                     }
                 }
@@ -354,7 +370,7 @@ internal fun BulkMarkPrayersDialog(
                     onSave(date, selectedPrayers, context, note.trim())
                 },
                 modifier = Modifier.testTag("bulk_mark_save_button")
-            ) { Text("Mark ${selectedPrayers.size}", color = c.accent) }
+            ) { Text("Mark ${selectedPrayers.size}", color = c.accentInk) }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("Cancel", color = c.textSecondary) }
@@ -368,10 +384,10 @@ internal fun QadaDialog(
     onSave: (PrayerName, LocalDate, String) -> Unit
 ) {
     val c = LocalAppColors.current
-    var prayer by remember { mutableStateOf(PrayerName.FAJR) }
-    var dateText by remember { mutableStateOf(LocalDate.now().toString()) }
-    var note by remember { mutableStateOf("") }
-    var error by remember { mutableStateOf<String?>(null) }
+    var prayer by rememberSaveable { mutableStateOf(PrayerName.FAJR) }
+    var dateText by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
+    var note by rememberSaveable { mutableStateOf("") }
+    var error by rememberSaveable { mutableStateOf<String?>(null) }
     val parsedDate = remember(dateText) { runCatching { LocalDate.parse(dateText.trim()) }.getOrNull() }
     val dateInvalid = dateText.isNotBlank() && parsedDate == null
 
@@ -379,7 +395,10 @@ internal fun QadaDialog(
         onDismissRequest = onDismiss,
         title = { Text("Add a Qada record", color = c.textPrimary) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 Text("Prayer", style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
                 Row(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
@@ -430,7 +449,7 @@ internal fun QadaDialog(
                 } else {
                     onSave(prayer, date, note.trim())
                 }
-            }) { Text("Save", color = c.accent) }
+            }) { Text("Save", color = c.accentInk) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = c.textSecondary) } }
     )

@@ -21,12 +21,14 @@ internal class AppClockTickerCoordinator(
 ) {
 
     suspend fun runStartupMaintenance() {
-        runCatching { graph.silenceManager.restoreIfDue() }
-            .onFailure { recordDiagnostic("Silence", it.message ?: "Could not restore DND", true) }
-        runCatching { graph.activeSelection.expireTemporaryIfNeeded() }
-            .onSuccess { expired ->
-                if (expired) uiState.update { it.copy(message = "The temporary mosque override expired.") }
-            }
+        withContext(Dispatchers.IO) {
+            runCatching { graph.silenceManager.restoreIfDue() }
+                .onFailure { recordDiagnostic("Silence", it.message ?: "Could not restore DND", true) }
+            runCatching { graph.activeSelection.expireTemporaryIfNeeded() }
+                .onSuccess { expired ->
+                    if (expired) uiState.update { it.copy(message = "The temporary mosque override expired.") }
+                }
+        }
         reloadAll()
         delay(1500L)
         runCatching {
@@ -65,11 +67,14 @@ internal class AppClockTickerCoordinator(
                 evaluateClockAndRollovers()
             } catch (cancel: CancellationException) {
                 throw cancel
-            } catch (error: Exception) {
+            } catch (error: Throwable) {
                 recordDiagnostic("Ticker", error.message ?: "Timer tick failed", true)
             }
         }
     }
+
+    @Volatile
+    private var lastRolloverTriggerMillis = 0L
 
     suspend fun evaluateClockAndRollovers() {
         val state = uiState.value
@@ -79,14 +84,19 @@ internal class AppClockTickerCoordinator(
             nowMillis = now,
             countdownMillis = next?.minus(now)?.coerceAtLeast(0) ?: 0
         )
+        if (state.loading) return
         val today = state.today ?: return
         val localDate = Instant.ofEpochMilli(now).atZone(today.zone).toLocalDate()
-        if (localDate != refreshLoader.lastReloadedDate || (next != null && now >= next)) {
-            reloadAll()
-        }
+        val dateOrNextRollover = localDate != refreshLoader.lastReloadedDate || (next != null && now >= next)
         val tempExpiry = state.settings.temporaryExpiresAtMillis
-        if (tempExpiry != null && tempExpiry <= now) {
-            graph.activeSelection.expireTemporaryIfNeeded()
+        val tempExpired = tempExpiry != null && tempExpiry <= now
+        if ((dateOrNextRollover || tempExpired) && now - lastRolloverTriggerMillis >= 2_500L) {
+            lastRolloverTriggerMillis = now
+            if (tempExpired) {
+                withContext(Dispatchers.IO) {
+                    graph.activeSelection.expireTemporaryIfNeeded()
+                }
+            }
             reloadAll()
         }
     }

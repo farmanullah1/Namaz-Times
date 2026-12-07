@@ -5,6 +5,7 @@ import com.example.domain.model.CandidatePlace
 import com.example.domain.model.GeoMath
 import com.example.domain.model.MosqueProfile
 import com.example.domain.model.SavedPlace
+import java.util.Locale
 
 data class LocationFix(
     val latitude: Double,
@@ -47,6 +48,20 @@ class LocationConfidenceEvaluator {
                 stale = false,
                 accuracyRejected = false,
                 message = "No location fix yet. Manual selection remains available.",
+                usable = false
+            )
+        }
+        if (!GeoMath.isValidLatitude(fix.latitude) ||
+            !GeoMath.isValidLongitude(fix.longitude) ||
+            !fix.accuracyMeters.isFinite() ||
+            fix.accuracyMeters < 0f
+        ) {
+            return LocationEvaluation(
+                candidates = emptyList(),
+                confidence = CompassConfidence.LOW,
+                stale = false,
+                accuracyRejected = true,
+                message = "Invalid location fix received. Keeping the last confirmed selection.",
                 usable = false
             )
         }
@@ -107,7 +122,7 @@ class LocationConfidenceEvaluator {
             confidence = confidence,
             stale = false,
             accuracyRejected = false,
-            message = "Location accuracy ${fix.accuracyMeters.toInt()} m · ${confidence.name.lowercase()} confidence",
+            message = "Location accuracy ${fix.accuracyMeters.toInt()} m · ${confidence.name.lowercase(Locale.US)} confidence",
             usable = true
         )
     }

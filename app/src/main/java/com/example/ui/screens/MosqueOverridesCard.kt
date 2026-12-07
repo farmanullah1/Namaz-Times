@@ -30,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -80,7 +81,7 @@ internal fun MosqueManualOverrideCard(
     var overrideError by remember(selectedDate, selectedPrayer) {
         mutableStateOf<String?>(null)
     }
-    var showDatePicker by remember { mutableStateOf(false) }
+    var showDatePicker by rememberSaveable { mutableStateOf(false) }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SectionTitle(stringResource(R.string.override_form_title), modifier = Modifier.padding(top = 0.dp))
@@ -115,17 +116,17 @@ internal fun MosqueManualOverrideCard(
                         Icon(
                             imageVector = Icons.Outlined.CalendarMonth,
                             contentDescription = stringResource(R.string.override_pick_date),
-                            tint = c.accent,
+                            tint = c.accentInk,
                             modifier = Modifier
                                 .padding(end = 6.dp)
                                 .size(18.dp)
                         )
-                        Text(stringResource(R.string.override_pick_date), color = c.accent)
+                        Text(stringResource(R.string.override_pick_date), color = c.accentInk)
                     }
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
@@ -135,13 +136,15 @@ internal fun MosqueManualOverrideCard(
                             fontFeatureSettings = "tnum"
                         ),
                         color = c.textPrimary,
-                        modifier = Modifier.testTag("override_selected_date_label")
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("override_selected_date_label")
                     )
                     if (existingForSelection != null) {
                         Box(modifier = Modifier.testTag("override_existing_loaded_pill")) {
                             Pill(
                                 text = stringResource(R.string.override_existing_loaded),
-                                color = c.accent,
+                                color = c.accentInk,
                                 background = c.accentSoft
                             )
                         }
@@ -231,7 +234,7 @@ internal fun MosqueManualOverrideCard(
                     },
                     modifier = Modifier.testTag("override_date_picker_confirm")
                 ) {
-                    Text(stringResource(R.string.action_save), color = c.accent)
+                    Text(stringResource(R.string.action_save), color = c.accentInk)
                 }
             },
             dismissButton = {
@@ -266,11 +269,13 @@ internal fun MosqueOverridesCard(
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             SectionTitle(
                 text = stringResource(R.string.overrides_section_title),
-                modifier = Modifier.padding(top = 0.dp)
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(top = 0.dp)
             )
             if (pastCount > 0) {
                 TextButton(
@@ -330,7 +335,7 @@ internal fun MosqueOverridesCard(
                             Row(
                                 modifier = Modifier.padding(start = 12.dp, top = 6.dp, bottom = 6.dp, end = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Column(
                                     modifier = Modifier.weight(1f),

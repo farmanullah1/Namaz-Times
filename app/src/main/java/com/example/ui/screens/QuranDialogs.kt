@@ -22,6 +22,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,7 +55,7 @@ internal fun KhatamPaceDialog(
 ) {
     val c = LocalAppColors.current
     val remaining = (QuranStructureData.TOTAL_RUKUS - totalCompleted).coerceAtLeast(1)
-    var selectedDays by remember { mutableIntStateOf(30) }
+    var selectedDays by rememberSaveable { mutableIntStateOf(30) }
     val targetDate = remember(selectedDays) { LocalDate.now().plusDays(selectedDays.toLong()) }
     val requiredPace = remember(selectedDays, remaining) {
         QuranStructureData.calculateRequiredPace(remaining, targetDate = targetDate)
@@ -122,10 +123,15 @@ internal fun KhatamPaceDialog(
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Target Duration", style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
+                    Text(
+                        "Target Duration",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = c.textSecondary,
+                        modifier = Modifier.weight(1f)
+                    )
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         GlassFilterChip(
                             label = "-5d",
@@ -159,11 +165,17 @@ internal fun KhatamPaceDialog(
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = c.textPrimary)
-                                Pill("${QuranStructureData.calculateRequiredPace(remaining, targetDate = LocalDate.now().plusDays(days.toLong()))} / day", color = c.accent, background = c.accentSoft)
+                                Text(
+                                    label,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium,
+                                    color = c.textPrimary,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Pill("${QuranStructureData.calculateRequiredPace(remaining, targetDate = LocalDate.now().plusDays(days.toLong()))} / day", color = c.accentInk, background = c.accentSoft)
                             }
                         }
                     }
@@ -188,7 +200,7 @@ internal fun KhatamPaceDialog(
                             "$requiredPace Rukus / day",
                             style = MaterialTheme.typography.headlineSmall.copy(
                                 fontWeight = FontWeight.Bold,
-                                color = c.accent,
+                                color = c.accentInk,
                                 fontFeatureSettings = "tnum"
                             )
                         )
@@ -203,7 +215,7 @@ internal fun KhatamPaceDialog(
         },
         confirmButton = {
             TextButton(onClick = { onApplyTarget(targetDate) }) {
-                Text("Set Goal ($requiredPace/day)", color = c.accent)
+                Text("Set Goal ($requiredPace/day)", color = c.accentInk)
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = c.textSecondary) } }
@@ -216,11 +228,11 @@ internal fun AddReadingDialog(
     onSave: (Int, String?, Int?, String) -> Unit
 ) {
     val c = LocalAppColors.current
-    var countText by remember { mutableStateOf("1") }
-    var surah by remember { mutableStateOf("") }
-    var rukuText by remember { mutableStateOf("") }
-    var note by remember { mutableStateOf("") }
-    var error by remember { mutableStateOf<String?>(null) }
+    var countText by rememberSaveable { mutableStateOf("1") }
+    var surah by rememberSaveable { mutableStateOf("") }
+    var rukuText by rememberSaveable { mutableStateOf("") }
+    var note by rememberSaveable { mutableStateOf("") }
+    var error by rememberSaveable { mutableStateOf<String?>(null) }
 
     val parsedCount = countText.toIntOrNull()
     val countInvalid = countText.isBlank() || parsedCount == null || parsedCount !in 1..50
@@ -294,7 +306,7 @@ internal fun AddReadingDialog(
                     }
                 }
                 onSave(count, surah.trim().takeIf { it.isNotEmpty() }, rukuText.toIntOrNull(), note.trim())
-            }) { Text("Save", color = c.accent) }
+            }) { Text("Save", color = c.accentInk) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = c.textSecondary) } }
     )
@@ -308,9 +320,9 @@ internal fun CorrectDayDialog(
     onSave: (Int, String) -> Unit
 ) {
     val c = LocalAppColors.current
-    var totalText by remember { mutableStateOf(currentTotal.toString()) }
-    var reason by remember { mutableStateOf("") }
-    var error by remember { mutableStateOf<String?>(null) }
+    var totalText by rememberSaveable(currentTotal) { mutableStateOf(currentTotal.toString()) }
+    var reason by rememberSaveable { mutableStateOf("") }
+    var error by rememberSaveable { mutableStateOf<String?>(null) }
     val totalParsed = totalText.toIntOrNull()
     val totalInvalid = totalText.isBlank() || totalParsed == null || totalParsed !in 0..100
 
@@ -318,7 +330,10 @@ internal fun CorrectDayDialog(
         onDismissRequest = onDismiss,
         title = { Text("Correct ${date.format(DateTimeFormatter.ofPattern("d MMM", Locale.getDefault()))}", color = c.textPrimary) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 Text(
                     "Recorded total: $currentTotal Ruku. Enter the corrected total for this day.",
                     style = MaterialTheme.typography.bodySmall,
@@ -368,7 +383,7 @@ internal fun CorrectDayDialog(
                     return@TextButton
                 }
                 onSave(total, reason.trim())
-            }) { Text("Save correction", color = c.accent) }
+            }) { Text("Save correction", color = c.accentInk) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = c.textSecondary) } }
     )

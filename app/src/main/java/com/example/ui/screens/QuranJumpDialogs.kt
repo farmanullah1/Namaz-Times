@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -20,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,7 +43,7 @@ internal fun SurahJuzJumpDialog(
     onDismiss: () -> Unit
 ) {
     val c = LocalAppColors.current
-    var filter by remember { mutableStateOf("") }
+    var filter by rememberSaveable { mutableStateOf("") }
     val filteredSurahs = remember(filter) {
         val needle = filter.trim()
         if (needle.isEmpty()) QuranStructureData.surahs
@@ -99,7 +101,7 @@ internal fun SurahJuzJumpDialog(
                             Row(
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Column(Modifier.weight(1f)) {
                                     Text(
@@ -117,7 +119,7 @@ internal fun SurahJuzJumpDialog(
                                 Text(
                                     surah.nameArabic,
                                     style = MaterialTheme.typography.titleMedium.copy(fontFamily = AmiriFontFamily),
-                                    color = c.accent
+                                    color = c.accentInk
                                 )
                             }
                         }
@@ -140,13 +142,16 @@ internal fun RukuNoteDialog(
     onSave: (String) -> Unit
 ) {
     val c = LocalAppColors.current
-    var text by remember(initialNote) { mutableStateOf(initialNote) }
+    var text by rememberSaveable(initialNote) { mutableStateOf(initialNote) }
     GlassAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Reflection note", color = c.textPrimary) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(title, style = MaterialTheme.typography.titleSmall, color = c.accent)
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(title, style = MaterialTheme.typography.titleSmall, color = c.accentInk)
                 GlassOutlinedTextField(
                     value = text,
                     onValueChange = { text = it },
@@ -158,7 +163,7 @@ internal fun RukuNoteDialog(
         },
         confirmButton = {
             TextButton(onClick = { onSave(text) }) {
-                Text(if (text.isBlank()) "Clear" else "Save", color = c.accent)
+                Text(if (text.isBlank()) "Clear" else "Save", color = c.accentInk)
             }
         },
         dismissButton = {

@@ -14,6 +14,7 @@ import com.example.domain.model.ScheduleEntry
 import com.example.domain.model.ScheduleKind
 import com.example.prayer.CsvImportPreview
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.util.UUID
@@ -350,20 +351,27 @@ internal class AppPlacesAndSettingsCoordinator(private val ctx: AppCoordinatorCo
         val settings = ctx.uiState.value.settings
         when (settings.reminderSoundMode) {
             ReminderSoundMode.CUSTOM_AUDIO -> {
-                val played = runCatching { ctx.audioPlayer.playCustomAudio(settings.customAdhanUri) }.getOrDefault(false)
-                if (!played) {
-                    ctx.reportError("Audio", "Imported Adhan audio could not be played. Choose the audio file again.", false, "Audio issue", null, null)
-                } else {
-                    ctx.updateState { it.copy(audioPreviewLabel = "Imported Adhan audio") }
-                    ctx.postMessage("Playing your imported Adhan audio.", false, null, null)
+                ctx.scope.launch(ctx.exceptionGuard) {
+                    val played = withContext(Dispatchers.IO) {
+                        runCatching { ctx.audioPlayer.playCustomAudio(settings.customAdhanUri) }.getOrDefault(false)
+                    }
+                    if (!played) {
+                        ctx.reportError("Audio", "Imported Adhan audio could not be played. Choose the audio file again.", false, "Audio issue", null, null)
+                    } else {
+                        ctx.updateState { it.copy(audioPreviewLabel = "Imported Adhan audio") }
+                        ctx.postMessage("Playing your imported Adhan audio.", false, null, null)
+                    }
                 }
             }
             ReminderSoundMode.SILENT -> ctx.postMessage("Reminder sound is set to silent.", false, null, null)
             ReminderSoundMode.VIBRATE -> ctx.postMessage("Reminder sound is set to vibration only.", false, null, null)
             else -> {
-                runCatching { ctx.audioPlayer.playShortTone() }
-                    .onSuccess { ctx.postMessage("Played the system reminder tone.", false, null, null) }
-                    .onFailure { ctx.reportError("Audio", "Could not play system notification tone.", false, "Audio issue", null, null) }
+                ctx.scope.launch(ctx.exceptionGuard) {
+                    val toneResult = withContext(Dispatchers.IO) { runCatching { ctx.audioPlayer.playShortTone() } }
+                    toneResult
+                        .onSuccess { ctx.postMessage("Played the system reminder tone.", false, null, null) }
+                        .onFailure { ctx.reportError("Audio", "Could not play system notification tone.", false, "Audio issue", null, null) }
+                }
             }
         }
     }

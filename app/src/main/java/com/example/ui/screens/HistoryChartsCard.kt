@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,7 +40,7 @@ internal fun PrayerConsistencyChartsCard(
     colorBlindSafe: Boolean = true
 ) {
     val c = LocalAppColors.current
-    var chartTab by remember { mutableIntStateOf(0) } // 0 = Weekly (7d), 1 = By Prayer (30d)
+    var chartTab by rememberSaveable { mutableIntStateOf(0) } // 0 = Weekly (7d), 1 = By Prayer (30d)
 
     val last7Days = remember(anchorDate, history) {
         val grouped = history.groupBy { it.trackingDate }
@@ -89,9 +90,10 @@ internal fun PrayerConsistencyChartsCard(
                         .fillMaxWidth()
                         .height(108.dp)
                 ) {
+                    val maxH = size.height - 10.dp.toPx()
+                    if (size.minDimension <= 1f || maxH <= 1f) return@Canvas
                     val slotWidth = size.width / last7Days.size.coerceAtLeast(1)
                     val barWidth = (slotWidth * 0.44f).coerceAtLeast(10.dp.toPx())
-                    val maxH = size.height - 10.dp.toPx()
                     last7Days.forEachIndexed { idx, (_, count) ->
                         val left = idx * slotWidth + (slotWidth - barWidth) / 2f
                         drawRoundRect(
@@ -167,9 +169,10 @@ internal fun PrayerConsistencyChartsCard(
                         .fillMaxWidth()
                         .height(108.dp)
                 ) {
+                    val maxH = size.height - 10.dp.toPx()
+                    if (size.minDimension <= 1f || maxH <= 1f) return@Canvas
                     val slotWidth = size.width / perPrayer30d.size.coerceAtLeast(1)
                     val barWidth = (slotWidth * 0.46f).coerceAtLeast(14.dp.toPx())
-                    val maxH = size.height - 10.dp.toPx()
                     perPrayer30d.forEachIndexed { idx, (_, daysMarked) ->
                         val left = idx * slotWidth + (slotWidth - barWidth) / 2f
                         drawRoundRect(

@@ -31,6 +31,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -106,7 +107,7 @@ fun FastingCompanionCard(
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
@@ -114,7 +115,7 @@ fun FastingCompanionCard(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.weight(1f)
                 ) {
-                    Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = c.accent, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = c.accentInk, modifier = Modifier.size(18.dp))
                     Column {
                         Text(
                             text = "Fasting · الصيام",
@@ -131,7 +132,7 @@ fun FastingCompanionCard(
                 }
                 Pill(
                     text = "${state.settings.fastingDates.size} logged",
-                    color = c.accent,
+                    color = c.accentInk,
                     background = c.accentSoft
                 )
             }
@@ -143,7 +144,7 @@ fun FastingCompanionCard(
                     fontFeatureSettings = "tnum"
                 ),
                 fontWeight = FontWeight.Bold,
-                color = c.accent
+                color = c.accentInk
             )
 
             Row(
@@ -211,13 +212,13 @@ fun FastingCompanionCard(
                         Icon(
                             imageVector = if (fastedToday) Icons.Filled.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
                             contentDescription = null,
-                            tint = if (fastedToday) c.success else c.accent,
+                            tint = if (fastedToday) c.success else c.accentInk,
                             modifier = Modifier.size(18.dp)
                         )
                         Text(
                             text = if (fastedToday) "Fasted today" else "Mark today's fast",
                             style = MaterialTheme.typography.labelLarge,
-                            color = if (fastedToday) c.success else c.accent
+                            color = if (fastedToday) c.success else c.accentInk
                         )
                     }
                 }
@@ -240,7 +241,7 @@ fun JumuahChecklistCard(
 ) {
     val c = LocalAppColors.current
     val motion = LocalMotion.current
-    var expanded by remember { mutableStateOf(true) }
+    var expanded by rememberSaveable { mutableStateOf(true) }
     val items = DevotionalCatalog.jumuahChecklist
     val doneCount = items.count { checkedIds.contains(it.id) }
 
@@ -254,7 +255,7 @@ fun JumuahChecklistCard(
                     .defaultMinSize(minHeight = 48.dp)
                     .clickable { expanded = !expanded },
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Column(Modifier.weight(1f)) {
                     Text(
@@ -275,7 +276,7 @@ fun JumuahChecklistCard(
                 ) {
                     Pill(
                         text = "$doneCount / ${items.size}",
-                        color = if (doneCount >= items.size) c.success else c.accent,
+                        color = if (doneCount >= items.size) c.success else c.accentInk,
                         background = if (doneCount >= items.size) c.success.copy(alpha = 0.16f) else c.accentSoft
                     )
                     Icon(
@@ -327,7 +328,7 @@ fun JumuahChecklistCard(
                             Text(
                                 text = item.arabicTerm,
                                 style = MaterialTheme.typography.labelMedium.copy(fontFamily = AmiriFontFamily),
-                                color = c.accent
+                                color = c.accentInk
                             )
                         }
                     }

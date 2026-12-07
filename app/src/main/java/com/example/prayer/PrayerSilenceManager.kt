@@ -37,7 +37,7 @@ class PrayerSilenceManager(
 
     fun hasPolicyAccess(): Boolean {
         val manager = notificationManager ?: return false
-        return manager.isNotificationPolicyAccessGranted
+        return runCatching { manager.isNotificationPolicyAccessGranted }.getOrDefault(false)
     }
 
     fun openPolicyAccessSettings(): Intent =
@@ -57,7 +57,8 @@ class PrayerSilenceManager(
             )
         }
         val manager = notificationManager ?: return SilenceResult(false, "Notification service unavailable.")
-        val currentFilter = manager.currentInterruptionFilter
+        val currentFilter = runCatching { manager.currentInterruptionFilter }
+            .getOrElse { return SilenceResult(false, "Do Not Disturb state is unavailable.") }
         if (currentFilter == NotificationManager.INTERRUPTION_FILTER_PRIORITY ||
             currentFilter == NotificationManager.INTERRUPTION_FILTER_NONE
         ) {
@@ -103,13 +104,15 @@ class PrayerSilenceManager(
             runCatching { NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID_SILENCE) }
             return false
         }
-        val current = manager.currentInterruptionFilter
+        val current = runCatching { manager.currentInterruptionFilter }.getOrNull()
         val appOwned = current == NotificationManager.INTERRUPTION_FILTER_PRIORITY
         val restored = if (appOwned) {
             try {
                 manager.setInterruptionFilter(previous)
                 true
             } catch (_: SecurityException) {
+                false
+            } catch (_: Throwable) {
                 false
             }
         } else {
@@ -150,29 +153,33 @@ class PrayerSilenceManager(
     fun canSilence(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && hasPolicyAccess()
 
     private fun postActiveSilenceNotification(minutes: Int) {
+        if (!NotificationChannels.canPostNotifications(context)) return
         val compat = NotificationManagerCompat.from(context)
-        if (!compat.areNotificationsEnabled()) return
-        val contentIntent = PendingIntent.getActivity(
-            context,
-            NOTIFICATION_ID_SILENCE,
-            Intent(context, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                putExtra(MainActivity.EXTRA_DESTINATION, MainActivity.DESTINATION_TODAY)
-            },
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        val restoreIntent = PendingIntent.getBroadcast(
-            context,
-            NOTIFICATION_ID_SILENCE + 1,
-            Intent(context, NotificationActionReceiver::class.java).apply {
-                action = NotificationActionReceiver.ACTION_RESTORE_SILENCE
-                data = Uri.parse("namaz-times://action/restore-silence")
-            },
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        val notification = NotificationCompat.Builder(context, NotificationChannels.channelIdFor("RELIABILITY").let {
-            com.example.core.notifications.PrayerChannel.RELIABILITY.id
-        })
+        if (!runCatching { compat.areNotificationsEnabled() }.getOrDefault(false)) return
+        runCatching { NotificationChannels.ensureChannels(context) }
+        val contentIntent = runCatching {
+            PendingIntent.getActivity(
+                context,
+                NOTIFICATION_ID_SILENCE,
+                Intent(context, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                    putExtra(MainActivity.EXTRA_DESTINATION, MainActivity.DESTINATION_TODAY)
+                },
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+        }.getOrNull()
+        val restoreIntent = runCatching {
+            PendingIntent.getBroadcast(
+                context,
+                NOTIFICATION_ID_SILENCE + 1,
+                Intent(context, NotificationActionReceiver::class.java).apply {
+                    action = NotificationActionReceiver.ACTION_RESTORE_SILENCE
+                    data = Uri.parse("namaz-times://action/restore-silence")
+                },
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+        }.getOrNull()
+        val builder = NotificationCompat.Builder(context, com.example.core.notifications.PrayerChannel.RELIABILITY.id)
             .setSmallIcon(R.drawable.ic_stat_prayer)
             .setColor(Color.parseColor("#0D4E38"))
             .setContentTitle("Prayer silence active ($minutes min)")
@@ -180,10 +187,16 @@ class PrayerSilenceManager(
             .setCategory(NotificationCompat.CATEGORY_STATUS)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
-            .setContentIntent(contentIntent)
-            .addAction(0, "Restore ringer now", restoreIntent)
-            .build()
-        runCatching { compat.notify(NOTIFICATION_ID_SILENCE, notification) }
+        contentIntent?.let { builder.setContentIntent(it) }
+        restoreIntent?.let { builder.addAction(0, "Restore ringer now", it) }
+        val notification = builder.build()
+        try {
+            compat.notify(NOTIFICATION_ID_SILENCE, notification)
+        } catch (_: SecurityException) {
+            // Permission revoked concurrently on Android 13+.
+        } catch (_: Throwable) {
+            // Ignore transient NotificationManager failures.
+        }
     }
 
     companion object {

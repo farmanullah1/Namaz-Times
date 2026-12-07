@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -33,6 +34,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -51,6 +53,8 @@ import com.example.core.design.SecondaryButton
 import com.example.core.design.SecondaryGlassButton
 import com.example.core.design.SectionTitle
 import com.example.core.design.TabHeader
+import com.example.core.design.findActivity
+import com.example.core.design.launchSafely
 import com.example.domain.model.LocationMode
 import com.example.domain.model.MosqueProfile
 import com.example.domain.model.SavedPlace
@@ -58,7 +62,11 @@ import com.example.navigation.LocalContentPadding
 import com.example.navigation.PermissionActions
 import com.example.ui.AppUiState
 import com.example.ui.AppViewModel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.Locale
 
 private enum class PlacesSegment(val title: String) {
     PLACES("Places"),
@@ -78,28 +86,38 @@ fun PlacesScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    var segment by remember { mutableStateOf(PlacesSegment.PLACES) }
-    var search by remember { mutableStateOf("") }
+    var segment by rememberSaveable { mutableStateOf(PlacesSegment.PLACES) }
+    var search by rememberSaveable { mutableStateOf("") }
 
-    var editorTarget by remember { mutableStateOf<SavedPlace?>(null) }
-    var showEditor by remember { mutableStateOf(false) }
-    var showTemporaryDialog by remember { mutableStateOf(false) }
-    var deletePlaceTarget by remember { mutableStateOf<SavedPlace?>(null) }
-    var deleteMosqueTarget by remember { mutableStateOf<MosqueProfile?>(null) }
-    var showBackgroundExplanation by remember { mutableStateOf(false) }
-    var importFeedback by remember { mutableStateOf<String?>(null) }
+    var editorTargetId by rememberSaveable { mutableStateOf<String?>(null) }
+    var showEditor by rememberSaveable { mutableStateOf(false) }
+    var showTemporaryDialog by rememberSaveable { mutableStateOf(false) }
+    var deletePlaceTargetId by rememberSaveable { mutableStateOf<String?>(null) }
+    var deleteMosqueTargetId by rememberSaveable { mutableStateOf<String?>(null) }
+    var showBackgroundExplanation by rememberSaveable { mutableStateOf(false) }
+    var importFeedback by rememberSaveable { mutableStateOf<String?>(null) }
+    val editorTarget = editorTargetId?.let { id -> state.snapshot.places.firstOrNull { it.id == id } }
+    val deletePlaceTarget = deletePlaceTargetId?.let { id -> state.snapshot.places.firstOrNull { it.id == id } }
+    val deleteMosqueTarget = deleteMosqueTargetId?.let { id -> state.snapshot.mosque(id) }
 
     val importMosqueLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
-        runCatching {
-            context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-        }.onSuccess { raw ->
-            if (raw.isNullOrBlank()) importFeedback = "The selected file was empty."
-            else {
-                viewModel.importMosqueJson(raw)
-                importFeedback = null
+        scope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                }
+            }.onSuccess { raw ->
+                if (raw.isNullOrBlank()) importFeedback = "The selected file was empty."
+                else {
+                    viewModel.importMosqueJson(raw)
+                    importFeedback = null
+                }
+            }.onFailure { err ->
+                if (err is CancellationException) throw err
+                importFeedback = "The selected file could not be read."
             }
-        }.onFailure { importFeedback = "The selected file could not be read." }
+        }
     }
 
     val filteredPlaces = remember(state.snapshot.places, search) {
@@ -144,8 +162,11 @@ fun PlacesScreen(
                     .setType("text/plain")
                     .putExtra(Intent.EXTRA_SUBJECT, "${mosque.name} timetable")
                     .putExtra(Intent.EXTRA_TEXT, json)
+                val chooser = Intent.createChooser(intent, "Export mosque profile").apply {
+                    if (context.findActivity() == null) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
                 runCatching {
-                    context.startActivity(Intent.createChooser(intent, "Export mosque profile"))
+                    context.startActivity(chooser)
                 }.onFailure { err ->
                     viewModel.reportError(
                         area = "Export",
@@ -178,7 +199,7 @@ fun PlacesScreen(
                         value = tab,
                         label = tab.title,
                         icon = if (tab == PlacesSegment.PLACES) Icons.Outlined.Place else Icons.Outlined.Mosque,
-                        testTag = "places_segment_${tab.name.lowercase()}"
+                        testTag = "places_segment_${tab.name.lowercase(Locale.US)}"
                     )
                 },
                 selected = segment,
@@ -190,7 +211,7 @@ fun PlacesScreen(
                 leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null, tint = c.textSecondary) },
                 trailingIcon = if (search.isNotEmpty()) {
                     {
-                        IconButton(onClick = { search = "" }) {
+                        IconButton(onClick = { search = "" }, modifier = Modifier.size(48.dp)) {
                             Icon(Icons.Outlined.Close, contentDescription = "Clear search", tint = c.textSecondary)
                         }
                     }
@@ -207,7 +228,7 @@ fun PlacesScreen(
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 PrimaryGlassButton(
                     "Add place",
-                    onClick = { editorTarget = null; showEditor = true },
+                    onClick = { editorTargetId = null; showEditor = true },
                     modifier = Modifier.weight(1f)
                 )
                 SecondaryGlassButton(
@@ -233,7 +254,10 @@ fun PlacesScreen(
                 )
                 SecondaryGlassButton(
                     "Import JSON",
-                    onClick = { importMosqueLauncher.launch(arrayOf("application/json", "text/plain")) },
+                    onClick = {
+                        importMosqueLauncher.launchSafely(arrayOf("application/json", "text/plain"))
+                            .onFailure { importFeedback = "No file picker application is available on this device." }
+                    },
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -258,7 +282,7 @@ fun PlacesScreen(
                         title = "No saved places",
                         body = "Add Defence, Clifton, Hala New City, Home or Office. Link any area to a mosque profile with its own timetable.",
                         actionLabel = "Add your first place",
-                        onAction = { showEditor = true }
+                        onAction = { editorTargetId = null; showEditor = true }
                     )
                 }
             }
@@ -276,8 +300,8 @@ fun PlacesScreen(
                 PlaceCard(
                     place = place,
                     mosqueName = state.snapshot.mosque(place.mosqueProfileId)?.name,
-                    onEdit = { editorTarget = place; showEditor = true },
-                    onDelete = { deletePlaceTarget = place },
+                    onEdit = { editorTargetId = place.id; showEditor = true },
+                    onDelete = { deletePlaceTargetId = place.id },
                     onSelect = { viewModel.selectManual(place.mosqueProfileId, place.id) },
                     onToggle = { enabled -> viewModel.savePlace(place.copy(isEnabled = enabled)) },
                     onEditMosque = { place.mosqueProfileId?.let(onOpenMosqueEditor) }
@@ -316,7 +340,7 @@ fun PlacesScreen(
                     onOpenTimetable = { onOpenMosqueEditor(mosque.id) },
                     onUseMosque = { viewModel.selectManual(mosque.id, null) },
                     onExportMosque = { exportMosque(mosque) },
-                    onDeleteMosque = { deleteMosqueTarget = mosque },
+                    onDeleteMosque = { deleteMosqueTargetId = mosque.id },
                     onToggleEnabled = { enabled -> viewModel.saveMosque(mosque.copy(isEnabled = enabled)) }
                 )
             }
@@ -469,14 +493,14 @@ fun PlacesScreen(
         showBackgroundExplanation = showBackgroundExplanation,
         onConfirmDeletePlace = { place ->
             viewModel.deletePlace(place.id)
-            deletePlaceTarget = null
+            deletePlaceTargetId = null
         },
-        onDismissDeletePlace = { deletePlaceTarget = null },
+        onDismissDeletePlace = { deletePlaceTargetId = null },
         onConfirmDeleteMosque = { mosque ->
             viewModel.deleteMosque(mosque.id)
-            deleteMosqueTarget = null
+            deleteMosqueTargetId = null
         },
-        onDismissDeleteMosque = { deleteMosqueTarget = null },
+        onDismissDeleteMosque = { deleteMosqueTargetId = null },
         onConfirmBackgroundLocation = {
             showBackgroundExplanation = false
             permissions.requestBackgroundLocation()

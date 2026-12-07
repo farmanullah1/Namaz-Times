@@ -205,4 +205,13 @@
     <string name="privacy_delete_separate_title">حذف البيانات بشكل منفصل</string>
     <string name="privacy_delete_cloud_btn">حذف نسخة Google السحابية</string>
     <string name="privacy_app_locked_title">تطبيق مواقيت الصلاة مقفل</string>
+    <string name="hero_no_upcoming_title">لا توجد صلاة قادمة</string>
+    <string name="hero_no_upcoming_body">أضف جدول مسجد أو اسمح بالموقع لتحديد الأوقات بدقة. لا يتم افتراض أي وقت.</string>
+    <string name="hero_setup_mosque">إعداد مسجد</string>
+    <string name="hero_tomorrow">غداً</string>
+    <string name="hero_next_prayer">الصلاة القادمة</string>
+    <string name="quran_daily_tilawat">التلاوة اليومية</string>
+    <string name="quran_day_streak">سلسلة %1$d يوم</string>
+    <string name="today_header_title">اليوم</string>
+    <string name="today_jumuah_title">الجمعة</string>
 </resources>

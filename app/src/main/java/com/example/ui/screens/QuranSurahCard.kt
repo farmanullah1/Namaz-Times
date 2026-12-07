@@ -77,7 +77,7 @@ internal fun SavedBookmarksNotesCard(
                     .defaultMinSize(minHeight = 48.dp)
                     .clickable { onToggleExpanded() },
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Column(Modifier.weight(1f)) {
                     Text(
@@ -120,7 +120,7 @@ internal fun SavedBookmarksNotesCard(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 if (bookmarked) {
-                                    Icon(Icons.Filled.Bookmark, contentDescription = null, tint = c.accent, modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Filled.Bookmark, contentDescription = null, tint = c.accentInk, modifier = Modifier.size(16.dp))
                                 } else {
                                     Icon(Icons.Outlined.EditNote, contentDescription = null, tint = c.textSecondary, modifier = Modifier.size(16.dp))
                                 }
@@ -139,7 +139,7 @@ internal fun SavedBookmarksNotesCard(
                                         )
                                     }
                                 }
-                                Pill("Jump", color = c.accent, background = c.accentSoft)
+                                Pill("Jump", color = c.accentInk, background = c.accentSoft)
                             }
                         }
                     }
@@ -192,19 +192,22 @@ internal fun SurahRukuCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Text(
                             "${surah.number}. ${surah.nameEnglish}",
                             style = MaterialTheme.typography.bodyLarge,
                             fontWeight = FontWeight.SemiBold,
-                            color = c.textPrimary
+                            color = c.textPrimary,
+                            modifier = Modifier.weight(1f, fill = false)
                         )
-                        Spacer(Modifier.width(8.dp))
                         Text(
                             surah.nameArabic,
                             style = MaterialTheme.typography.titleMedium.copy(fontFamily = AmiriFontFamily),
                             fontWeight = FontWeight.Bold,
-                            color = c.accent
+                            color = c.accentInk
                         )
                     }
                     val revelationLabel = if (surah.isMadani) {
@@ -232,7 +235,7 @@ internal fun SurahRukuCard(
                             Icon(
                                 imageVector = Icons.Filled.Bookmark,
                                 contentDescription = "$surahBookmarkCount bookmarked Ruku",
-                                tint = c.accent,
+                                tint = c.accentInk,
                                 modifier = Modifier.size(16.dp)
                             )
                         }
@@ -240,7 +243,7 @@ internal fun SurahRukuCard(
                             Icon(
                                 imageVector = Icons.Outlined.EditNote,
                                 contentDescription = "$surahNoteCount reflection notes",
-                                tint = c.accent,
+                                tint = c.accentInk,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -316,7 +319,7 @@ internal fun SurahRukuCard(
                                     Text(
                                         noteText,
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = c.accent,
+                                        color = c.accentInk,
                                         maxLines = 2
                                     )
                                 }
@@ -328,7 +331,7 @@ internal fun SurahRukuCard(
                                 Icon(
                                     imageVector = Icons.Outlined.EditNote,
                                     contentDescription = "Edit Ruku reflection note",
-                                    tint = if (!noteText.isNullOrBlank()) c.accent else c.textSecondary
+                                    tint = if (!noteText.isNullOrBlank()) c.accentInk else c.textSecondary
                                 )
                             }
                             IconButton(
@@ -338,7 +341,7 @@ internal fun SurahRukuCard(
                                 Icon(
                                     imageVector = if (isBookmarked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
                                     contentDescription = if (isBookmarked) "Remove bookmark" else "Bookmark Ruku",
-                                    tint = if (isBookmarked) c.accent else c.textSecondary
+                                    tint = if (isBookmarked) c.accentInk else c.textSecondary
                                 )
                             }
                         }

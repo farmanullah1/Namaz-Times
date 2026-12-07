@@ -1,6 +1,5 @@
 package com.example
 
-import android.app.Activity
 import android.content.Intent
 import android.graphics.Color
 import android.os.Build
@@ -17,7 +16,6 @@ import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSiz
 import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -30,6 +28,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import com.example.core.design.AppTheme
 import com.example.core.design.resolveEffectiveTheme
 import com.example.navigation.AppShell
@@ -37,7 +36,10 @@ import com.example.privacy.AppLockAvailability
 import com.example.privacy.AppLockManager
 import com.example.ui.AppViewModel
 import com.example.ui.screens.AppLockGateOverlay
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainActivity : FragmentActivity() {
 
@@ -67,14 +69,14 @@ class MainActivity : FragmentActivity() {
 
             val view = LocalView.current
             if (!view.isInEditMode) {
-                SideEffect {
+                LaunchedEffect(effectiveDark, shellTheme.flagSecureEnabled) {
                     val barStyle = if (effectiveDark) {
                         SystemBarStyle.dark(Color.TRANSPARENT)
                     } else {
                         SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
                     }
                     enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
-                    val window = (view.context as? Activity)?.window ?: return@SideEffect
+                    val window = this@MainActivity.window
                     val controller = WindowCompat.getInsetsController(window, view)
                     controller.isAppearanceLightStatusBars = !effectiveDark
                     controller.isAppearanceLightNavigationBars = !effectiveDark
@@ -95,9 +97,16 @@ class MainActivity : FragmentActivity() {
             var lockError by remember { mutableStateOf<String?>(null) }
             var promptInFlight by remember { mutableStateOf(false) }
             var autoTriggeredThisLock by remember { mutableStateOf(false) }
+            var lockAvailability by remember { mutableStateOf<AppLockAvailability?>(null) }
 
             LaunchedEffect(shellTheme.loading, shellTheme.appLockEnabled) {
                 if (!shellTheme.loading) {
+                    if (shellTheme.appLockEnabled && lockAvailability == null) {
+                        lockAvailability = withContext(Dispatchers.Default) {
+                            runCatching { AppLockManager.checkAvailability(this@MainActivity) }
+                                .getOrDefault(AppLockAvailability.NOT_ENROLLED)
+                        }
+                    }
                     if (prevLoading) {
                         prevLoading = false
                         prevLockPref = shellTheme.appLockEnabled
@@ -118,7 +127,17 @@ class MainActivity : FragmentActivity() {
             DisposableEffect(lifecycleOwner, shellTheme.appLockEnabled) {
                 val observer = LifecycleEventObserver { _, event ->
                     when (event) {
-                        Lifecycle.Event.ON_START -> viewModel.setForegroundActive(true)
+                        Lifecycle.Event.ON_START -> {
+                            viewModel.setForegroundActive(true)
+                            if (shellTheme.appLockEnabled || isAppLocked) {
+                                lifecycleOwner.lifecycleScope.launch {
+                                    lockAvailability = withContext(Dispatchers.Default) {
+                                        runCatching { AppLockManager.checkAvailability(this@MainActivity) }
+                                            .getOrDefault(AppLockAvailability.NOT_ENROLLED)
+                                    }
+                                }
+                            }
+                        }
                         Lifecycle.Event.ON_STOP -> {
                             viewModel.setForegroundActive(false)
                             if (shellTheme.appLockEnabled &&
@@ -137,7 +156,6 @@ class MainActivity : FragmentActivity() {
                 onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
             }
 
-            val lockAvailability = AppLockManager.checkAvailability(this)
             fun launchAppLockPrompt() {
                 if (promptInFlight) return
                 promptInFlight = true
@@ -156,7 +174,7 @@ class MainActivity : FragmentActivity() {
                 )
             }
 
-            LaunchedEffect(isAppLocked, shellTheme.appLockEnabled, shellTheme.loading) {
+            LaunchedEffect(isAppLocked, shellTheme.appLockEnabled, shellTheme.loading, lockAvailability) {
                 if (isAppLocked && shellTheme.appLockEnabled && !shellTheme.loading &&
                     !autoTriggeredThisLock && lockAvailability == AppLockAvailability.AVAILABLE
                 ) {
@@ -187,7 +205,7 @@ class MainActivity : FragmentActivity() {
             ) {
                 if (isAppLocked && shellTheme.appLockEnabled && !shellTheme.loading) {
                     AppLockGateOverlay(
-                        availability = lockAvailability,
+                        availability = lockAvailability ?: AppLockAvailability.AVAILABLE,
                         errorMessage = lockError,
                         onUnlockClick = { launchAppLockPrompt() },
                         onDisableMissingLock = {
@@ -216,17 +234,26 @@ class MainActivity : FragmentActivity() {
         handleIntent(intent)
     }
 
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
         val handler = TasbihVolumeKeyDispatcher.handler
         if (handler != null &&
-            (event.keyCode == KeyEvent.KEYCODE_VOLUME_UP || event.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN)
+            (keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN)
         ) {
-            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+            if ((event?.repeatCount ?: 0) == 0) {
                 handler()
             }
             return true
         }
-        return super.dispatchKeyEvent(event)
+        return super.onKeyDown(keyCode, event)
+    }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent?): Boolean {
+        if (TasbihVolumeKeyDispatcher.handler != null &&
+            (keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN)
+        ) {
+            return true
+        }
+        return super.onKeyUp(keyCode, event)
     }
 
     private fun handleIntent(intent: Intent?) {

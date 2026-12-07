@@ -3,6 +3,7 @@ package com.example.ui.screens
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -29,6 +30,7 @@ import com.example.core.design.SecondaryGlassButton
 import com.example.core.design.SourceChip
 import com.example.core.design.SourceKind
 import com.example.core.time.formatClock
+import com.example.core.time.safeRoundToInt
 import com.example.domain.model.GeoMath
 import com.example.domain.model.LastLocation
 import com.example.domain.model.MosqueProfile
@@ -37,7 +39,7 @@ import com.example.qibla.QiblaCalculator
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import kotlin.math.roundToInt
+import java.util.Locale
 
 @Composable
 internal fun QiblaLocationCalibrationSection(
@@ -75,7 +77,7 @@ internal fun QiblaLocationCalibrationSection(
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
@@ -84,21 +86,26 @@ internal fun QiblaLocationCalibrationSection(
                         fontWeight = FontWeight.SemiBold,
                         color = c.textPrimary
                     )
-                    SourceChip(
-                        kind = locationSourceKind,
-                        label = locationSourceLabel,
-                        icon = if (mosque?.latitude != null) Icons.Outlined.Mosque else Icons.Filled.LocationOn
-                    )
+                    Box(
+                        modifier = Modifier.weight(1f),
+                        contentAlignment = Alignment.CenterEnd
+                    ) {
+                        SourceChip(
+                            kind = locationSourceKind,
+                            label = locationSourceLabel,
+                            icon = if (mosque?.latitude != null) Icons.Outlined.Mosque else Icons.Filled.LocationOn
+                        )
+                    }
                 }
                 if (latitude != null && longitude != null) {
-                    LabeledValue("Coordinates", String.format("%.5f, %.5f", latitude, longitude))
+                    LabeledValue("Coordinates", String.format(Locale.US, "%.5f, %.5f", latitude, longitude))
                 }
                 if (lastKnown != null) {
                     val localDateTime = Instant.ofEpochMilli(lastKnown.timestampMillis).atZone(ZoneId.systemDefault())
-                    val dayStr = localDateTime.format(DateTimeFormatter.ofPattern("d MMM"))
+                    val dayStr = localDateTime.format(DateTimeFormatter.ofPattern("d MMM", Locale.getDefault()))
                     val clockStr = formatClock(localDateTime.toLocalTime(), use24Hour)
                     Text(
-                        "Last GPS check $dayStr, $clockStr · within ${lastKnown.accuracyMeters.roundToInt()} m",
+                        "Last GPS check $dayStr, $clockStr · within ${lastKnown.accuracyMeters.safeRoundToInt()} m",
                         style = MaterialTheme.typography.labelSmall,
                         color = c.textSecondary
                     )

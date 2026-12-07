@@ -205,4 +205,13 @@
     <string name="privacy_delete_separate_title">ڈیٹا الگ الگ حذف کریں</string>
     <string name="privacy_delete_cloud_btn">گوگل کلاؤڈ بیک اپ ڈیٹا حذف کریں</string>
     <string name="privacy_app_locked_title">نماز کے اوقات مقفل ہے</string>
+    <string name="hero_no_upcoming_title">کوئی آنے والی نماز نہیں</string>
+    <string name="hero_no_upcoming_body">اوقات کے تعین کے لیے مسجد کا جدول شامل کریں یا مقام کی اجازت دیں۔ کوئی وقت خود سے فرض نہیں کیا جاتا۔</string>
+    <string name="hero_setup_mosque">مسجد سیٹ اپ کریں</string>
+    <string name="hero_tomorrow">کل</string>
+    <string name="hero_next_prayer">اگلی نماز</string>
+    <string name="quran_daily_tilawat">روزانہ تلاوت</string>
+    <string name="quran_day_streak">%1$d دن کا تسلسل</string>
+    <string name="today_header_title">آج</string>
+    <string name="today_jumuah_title">جمعہ</string>
 </resources>

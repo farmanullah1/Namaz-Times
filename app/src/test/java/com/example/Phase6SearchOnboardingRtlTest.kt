@@ -41,6 +41,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
 class Phase6SearchOnboardingRtlTest {
 
     @get:Rule
@@ -187,7 +188,7 @@ class Phase6SearchOnboardingRtlTest {
         composeRule.onNodeWithTag("nav_more").assertIsDisplayed()
     }
 
-    @Config(qualifiers = "ar")
+    @Config(sdk = [36], qualifiers = "ar")
     @Test
     fun arabicResources_resolveCorrectly() {
         val context = ApplicationProvider.getApplicationContext<Context>()
@@ -196,7 +197,7 @@ class Phase6SearchOnboardingRtlTest {
         assertEquals("بحث شامل", context.getString(R.string.universal_search_title))
     }
 
-    @Config(qualifiers = "ur")
+    @Config(sdk = [36], qualifiers = "ur")
     @Test
     fun urduResources_resolveCorrectly() {
         val context = ApplicationProvider.getApplicationContext<Context>()

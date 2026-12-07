@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -68,7 +69,7 @@ internal fun HistorySearchAndFilterCard(
                 placeholder = { Text("Note, tag or context") },
                 trailingIcon = if (query.isNotEmpty()) {
                     {
-                        IconButton(onClick = { onQueryChange("") }) {
+                        IconButton(onClick = { onQueryChange("") }, modifier = Modifier.size(48.dp)) {
                             Icon(Icons.Outlined.Close, contentDescription = "Clear search", tint = c.textSecondary)
                         }
                     }
@@ -116,14 +117,20 @@ internal fun HistoryLast30SummaryCard(
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Last 30 days", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = c.textPrimary)
+                Text(
+                    "Last 30 days",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = c.textPrimary,
+                    modifier = Modifier.weight(1f)
+                )
                 if (streak > 0) {
                     Pill(
                         text = "$streak day${if (streak == 1) "" else "s"} streak",
-                        color = c.accent,
+                        color = c.accentInk,
                         background = c.accentSoft
                     )
                 }
@@ -171,16 +178,17 @@ internal fun HistoryMonthlySummaryCard(
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
                     summary.monthLabel,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = c.textPrimary
+                    color = c.textPrimary,
+                    modifier = Modifier.weight(1f)
                 )
-                Pill("${summary.overallPercent}%", color = c.accent, background = c.accentSoft)
+                Pill("${summary.overallPercent}%", color = c.accentInk, background = c.accentSoft)
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -237,9 +245,17 @@ internal fun HistoryQadaAdjusterCard(
     val c = LocalAppColors.current
     FrostedCard {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Qada quick adjuster", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = c.textPrimary)
-                Spacer(Modifier.width(8.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    "Qada quick adjuster",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = c.textPrimary,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
                 Pill("${qadaRecords.size} logged")
             }
             PrayerName.obligatories.forEach { prayer ->
@@ -263,7 +279,7 @@ internal fun HistoryQadaAdjusterCard(
                             .clip(CircleShape)
                             .background(c.glassSurfaceStrong)
                             .border(1.dp, c.glassBorder, CircleShape)
-                            .testTag("qada_dec_${prayer.name.lowercase()}")
+                            .testTag("qada_dec_${prayer.name.lowercase(Locale.ROOT)}")
                     ) {
                         Icon(
                             Icons.Outlined.Remove,
@@ -277,7 +293,7 @@ internal fun HistoryQadaAdjusterCard(
                             fontFamily = JetBrainsMonoFamily,
                             fontFeatureSettings = "tnum"
                         ),
-                        color = c.accent,
+                        color = c.accentInk,
                         modifier = Modifier.padding(horizontal = 6.dp)
                     )
                     IconButton(
@@ -287,19 +303,21 @@ internal fun HistoryQadaAdjusterCard(
                             .clip(CircleShape)
                             .background(c.accentSoft)
                             .border(1.dp, c.accent.copy(alpha = 0.45f), CircleShape)
-                            .testTag("qada_inc_${prayer.name.lowercase()}")
+                            .testTag("qada_inc_${prayer.name.lowercase(Locale.ROOT)}")
                     ) {
                         Icon(
                             Icons.Outlined.Add,
                             contentDescription = "Increase ${prayer.title} Qada",
-                            tint = c.accent
+                            tint = c.accentInk
                         )
                     }
                 }
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 Text("Qada records", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = c.textPrimary)
-                Spacer(Modifier.width(8.dp))
                 Pill("${qadaRecords.size}")
             }
             if (qadaRecords.isEmpty()) {
@@ -310,14 +328,20 @@ internal fun HistoryQadaAdjusterCard(
                 )
             }
             qadaRecords.forEach { record ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     Column(Modifier.weight(1f)) {
                         Text("${record.prayer.title} · ${record.performedDate}", style = MaterialTheme.typography.bodyMedium, color = c.textPrimary)
                         if (record.note.isNotBlank()) {
                             Text(record.note, style = MaterialTheme.typography.labelSmall, color = c.textSecondary)
                         }
                     }
-                    TextButton(onClick = { onDeleteQada(record.id) }) { Text("Remove", color = c.error) }
+                    TextButton(
+                        onClick = { onDeleteQada(record.id) },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                    ) { Text("Remove", color = c.error) }
                 }
             }
             SecondaryButton("Add Qada record", onClick = onOpenAddQada)
@@ -343,7 +367,10 @@ internal fun HistoryDateRecordsCard(
                 color = c.textPrimary
             )
             records.sortedBy { it.prayer.ordinal }.forEach { record ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
                     Column(Modifier.weight(1f)) {
                         Text(record.prayer.title, style = MaterialTheme.typography.bodyLarge, color = c.textPrimary)
                         Text(
@@ -362,8 +389,14 @@ internal fun HistoryDateRecordsCard(
                             color = c.textSecondary
                         )
                     }
-                    TextButton(onClick = { onEditRecord(record) }) { Text("Edit", color = c.accent) }
-                    TextButton(onClick = { onUndoRecord(record.id) }) { Text("Undo", color = c.textSecondary) }
+                    TextButton(
+                        onClick = { onEditRecord(record) },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                    ) { Text("Edit", color = c.accentInk) }
+                    TextButton(
+                        onClick = { onUndoRecord(record.id) },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                    ) { Text("Undo", color = c.textSecondary) }
                 }
             }
         }

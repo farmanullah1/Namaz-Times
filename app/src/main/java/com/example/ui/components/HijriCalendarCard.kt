@@ -28,6 +28,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,7 +65,7 @@ fun HijriCalendarCard(
 ) {
     val c = LocalAppColors.current
     val provider = remember { HijriDateProvider() }
-    var monthOffset by remember { mutableIntStateOf(0) }
+    var monthOffset by rememberSaveable { mutableIntStateOf(0) }
     val grid = remember(monthOffset, today, settings, maghribPassed) {
         provider.monthGrid(
             monthOffset = monthOffset,
@@ -112,7 +113,7 @@ fun HijriCalendarCard(
                     Text(
                         text = grid.monthNameArabic,
                         style = MaterialTheme.typography.bodyMedium.copy(fontFamily = AmiriFontFamily),
-                        color = c.accent,
+                        color = c.accentInk,
                         maxLines = 1
                     )
                 }
@@ -156,7 +157,7 @@ fun HijriCalendarCard(
                         textAlign = TextAlign.Center,
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = if (idx == 4 || idx == 0 || idx == 3) FontWeight.Bold else FontWeight.Medium,
-                        color = if (idx == 4) c.accent else c.textSecondary,
+                        color = if (idx == 4) c.accentInk else c.textSecondary,
                         maxLines = 1
                     )
                 }
@@ -237,7 +238,7 @@ fun HijriCalendarCard(
                                             color = when {
                                                 day.isToday -> c.onAccent
                                                 isLoggedFast -> c.success
-                                                day.isFriday -> c.accent
+                                                day.isFriday -> c.accentInk
                                                 else -> c.textPrimary
                                             },
                                             maxLines = 1
@@ -258,7 +259,7 @@ fun HijriCalendarCard(
                                                 color = when {
                                                     day.isToday -> c.onAccent
                                                     isLoggedFast -> c.success
-                                                    else -> c.accent
+                                                    else -> c.accentInk
                                                 },
                                                 maxLines = 1
                                             )
@@ -308,7 +309,7 @@ fun HijriCalendarCard(
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
@@ -335,7 +336,7 @@ fun HijriCalendarCard(
                                 text = "Sunnah: ${sel.sunnahFastLabels.joinToString(" · ")}",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Medium,
-                                color = c.accent
+                                color = c.accentInk
                             )
                         }
                         if (onToggleFastDate != null) {

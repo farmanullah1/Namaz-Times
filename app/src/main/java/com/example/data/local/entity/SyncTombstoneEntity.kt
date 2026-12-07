@@ -5,6 +5,7 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
+import java.util.Locale
 
 enum class SyncEntityType(val collectionName: String) {
     PLACE("places"),
@@ -47,7 +48,7 @@ object TombstoneIds {
         if (raw.length in 1..128 && VALID_ID_REGEX.matches(raw)) return raw
         val digest = MessageDigest.getInstance("SHA-256")
             .digest(raw.toByteArray(StandardCharsets.UTF_8))
-            .joinToString("") { "%02x".format(it) }
+            .joinToString("") { String.format(Locale.US, "%02x", it) }
             .take(24)
         val prefix = raw.replace(Regex("[^a-zA-Z0-9_\\-]"), "_").take(40).trim('_')
         return if (prefix.isNotEmpty()) "${prefix}_$digest" else "id_$digest"

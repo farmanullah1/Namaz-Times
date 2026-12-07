@@ -42,7 +42,7 @@ fun FiqhGuideDialog(
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.MenuBook,
                     contentDescription = null,
-                    tint = c.accent,
+                    tint = c.accentInk,
                     modifier = Modifier.size(24.dp)
                 )
                 Spacer(Modifier.width(8.dp))
@@ -105,7 +105,7 @@ fun FiqhGuideDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("Close", color = c.accent)
+                Text("Close", color = c.accentInk)
             }
         }
     )
@@ -142,13 +142,13 @@ private fun FiqhProofCard(
                     modifier = Modifier.weight(1f)
                 )
                 Spacer(Modifier.width(8.dp))
-                Pill("Sunnah", color = c.accent, background = c.accentSoft)
+                Pill("Sunnah", color = c.accentInk, background = c.accentSoft)
             }
             Text(
                 arabic,
                 style = MaterialTheme.typography.bodyMedium.copy(
                     fontWeight = FontWeight.Bold,
-                    color = c.accent,
+                    color = c.accentInk,
                     lineHeight = 22.sp
                 )
             )

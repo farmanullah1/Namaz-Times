@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -22,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -80,7 +82,7 @@ internal fun TasbihTargetCard(
                             Text(
                                 text = label,
                                 style = MaterialTheme.typography.labelLarge.copy(fontFamily = JetBrainsMonoFamily),
-                                color = if (selected) c.accent else c.textPrimary
+                                color = if (selected) c.accentInk else c.textPrimary
                             )
                         }
                     }
@@ -124,13 +126,13 @@ internal fun TasbihHapticCadenceCard(
                         modifier = Modifier
                             .weight(1f)
                             .defaultMinSize(minHeight = 48.dp)
-                            .testTag("tasbih_haptic_${mode.name.lowercase()}")
+                            .testTag("tasbih_haptic_${mode.name.lowercase(Locale.ROOT)}")
                     ) {
                         Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 6.dp, vertical = 10.dp)) {
                             Text(
                                 text = mode.label,
                                 style = MaterialTheme.typography.labelMedium,
-                                color = if (selected) c.accent else c.textPrimary,
+                                color = if (selected) c.accentInk else c.textPrimary,
                                 maxLines = 1
                             )
                         }
@@ -181,10 +183,10 @@ internal fun TasbihHistoryCard(
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(Modifier.weight(1f)) {
                     Text(
                         "7-Day Dhikr History",
                         style = MaterialTheme.typography.titleMedium,
@@ -200,7 +202,7 @@ internal fun TasbihHistoryCard(
                 }
                 Pill(
                     text = "Lifetime: $lifetimeCount",
-                    color = c.accent,
+                    color = c.accentInk,
                     background = c.accentSoft
                 )
             }
@@ -225,7 +227,7 @@ internal fun TasbihHistoryCard(
                                 fontFamily = JetBrainsMonoFamily,
                                 fontFeatureSettings = "tnum"
                             ),
-                            color = if (dayTotal > 0) c.accent else c.textSecondary
+                            color = if (dayTotal > 0) c.accentInk else c.textSecondary
                         )
                         Spacer(Modifier.height(4.dp))
                         Box(
@@ -241,7 +243,7 @@ internal fun TasbihHistoryCard(
                         Text(
                             text = if (isTodayBar) "Today" else date.format(dayFmt).take(3),
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (isTodayBar) c.accent else c.textSecondary,
+                            color = if (isTodayBar) c.accentInk else c.textSecondary,
                             maxLines = 1
                         )
                     }
@@ -258,11 +260,11 @@ internal fun CustomTasbihPresetDialog(
     onSave: (CustomTasbihPreset) -> Unit
 ) {
     val c = LocalAppColors.current
-    var transliteration by remember(initial) { mutableStateOf(initial?.transliteration.orEmpty()) }
-    var arabic by remember(initial) { mutableStateOf(initial?.arabic.orEmpty()) }
-    var meaning by remember(initial) { mutableStateOf(initial?.meaning.orEmpty()) }
-    var targetText by remember(initial) { mutableStateOf((initial?.target ?: 33).toString()) }
-    var error by remember { mutableStateOf<String?>(null) }
+    var transliteration by rememberSaveable(initial?.id) { mutableStateOf(initial?.transliteration.orEmpty()) }
+    var arabic by rememberSaveable(initial?.id) { mutableStateOf(initial?.arabic.orEmpty()) }
+    var meaning by rememberSaveable(initial?.id) { mutableStateOf(initial?.meaning.orEmpty()) }
+    var targetText by rememberSaveable(initial?.id) { mutableStateOf((initial?.target ?: 33).toString()) }
+    var error by rememberSaveable(initial?.id) { mutableStateOf<String?>(null) }
 
     val targetParsed = targetText.trim().toIntOrNull()
     val targetInvalid = targetText.isBlank() || targetParsed == null || targetParsed !in 0..1000
@@ -271,7 +273,10 @@ internal fun CustomTasbihPresetDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (initial == null) "Add custom dhikr" else "Edit custom dhikr", color = c.textPrimary) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 GlassOutlinedTextField(
                     value = transliteration,
                     onValueChange = {
@@ -341,7 +346,7 @@ internal fun CustomTasbihPresetDialog(
                         target = parsedTarget
                     )
                 )
-            }) { Text("Save", color = c.accent) }
+            }) { Text("Save", color = c.accentInk) }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("Cancel", color = c.textSecondary) }

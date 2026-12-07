@@ -9,10 +9,12 @@ import android.content.Context
 import android.os.PersistableBundle
 import android.util.Log
 import com.example.NamazTimesApplication
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
 /**
@@ -21,12 +23,20 @@ import kotlinx.coroutines.launch
  */
 class AutoBackupJobService : JobService() {
 
+    private var activeScope: CoroutineScope? = null
     private var activeJob: Job? = null
+
+    @Volatile
+    private var stopped = false
 
     override fun onStartJob(params: JobParameters): Boolean {
         val application = applicationContext as? NamazTimesApplication ?: return false
+        stopped = false
         activeJob?.cancel()
-        activeJob = CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+        activeScope?.cancel()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        activeScope = scope
+        activeJob = scope.launch {
             var shouldRetry = false
             try {
                 val settings = application.graph.settingsRepository.current()
@@ -53,19 +63,26 @@ class AutoBackupJobService : JobService() {
                         )
                     }
                 )
+            } catch (cancel: CancellationException) {
+                throw cancel
             } catch (error: Exception) {
                 shouldRetry = true
                 Log.e(TAG, "Periodic auto-backup job failed", error)
             } finally {
-                jobFinished(params, shouldRetry)
+                if (!stopped) {
+                    runCatching { jobFinished(params, shouldRetry) }
+                }
             }
         }
         return true
     }
 
     override fun onStopJob(params: JobParameters): Boolean {
+        stopped = true
         activeJob?.cancel()
+        activeScope?.cancel()
         activeJob = null
+        activeScope = null
         return true
     }
 
@@ -83,7 +100,7 @@ object AutoBackupScheduler {
      * Synchronizes periodic auto-backup scheduling using KEEP semantics when already armed for
      * the same interval, or cancels the job cleanly when disabled.
      */
-    fun sync(context: Context, enabled: Boolean, intervalDays: Int): Boolean {
+    fun sync(context: Context, enabled: Boolean, intervalDays: Int): Boolean = runCatching {
         val scheduler = context.getSystemService(Context.JOB_SCHEDULER_SERVICE) as? JobScheduler ?: return false
         val cleanDays = intervalDays.coerceIn(1, 30)
         if (!enabled) {
@@ -103,6 +120,6 @@ object AutoBackupScheduler {
             .setRequiresBatteryNotLow(true)
             .setExtras(extras)
             .build()
-        return scheduler.schedule(info) == JobScheduler.RESULT_SUCCESS
-    }
+        scheduler.schedule(info) == JobScheduler.RESULT_SUCCESS
+    }.getOrDefault(false)
 }

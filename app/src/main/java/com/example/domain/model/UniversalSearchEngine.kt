@@ -1,6 +1,7 @@
 package com.example.domain.model
 
 import androidx.compose.runtime.Immutable
+import java.util.Locale
 
 enum class UniversalSearchCategory(val label: String) {
     ALL("All"),
@@ -169,11 +170,11 @@ object UniversalSearchEngine {
         extraTools: List<SearchToolEntry> = emptyList(),
         limit: Int = 40
     ): List<UniversalSearchResult> {
-        val needle = query.trim().lowercase()
+        val needle = query.trim().lowercase(Locale.ROOT)
         val normNeedle = needle.replace("-", "").replace("'", "").replace(" ", "")
         fun String.matchesQuery(): Boolean {
             if (needle.isEmpty()) return true
-            val low = lowercase()
+            val low = lowercase(Locale.ROOT)
             if (low.contains(needle)) return true
             return normNeedle.length >= 2 && low.replace("-", "").replace("'", "").replace(" ", "").contains(normNeedle)
         }

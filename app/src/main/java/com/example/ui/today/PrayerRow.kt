@@ -55,6 +55,7 @@ import com.example.R
 import com.example.core.design.AnimatedCheck
 import com.example.core.design.LocalAppColors
 import com.example.domain.model.PrayerName
+import java.util.Locale
 import kotlin.math.roundToInt
 
 enum class PrayerRowState { UPCOMING, CURRENT, PASSED, MARKED }
@@ -156,7 +157,7 @@ fun PrayerRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .offset { IntOffset(visualOffset.roundToInt(), 0) }
+                .offset { IntOffset(if (visualOffset.isFinite()) visualOffset.roundToInt() else 0, 0) }
                 .heightIn(min = if (compact) 56.dp else 72.dp)
                 .clip(cornerShape)
                 .background(rowBg)
@@ -194,7 +195,9 @@ fun PrayerRow(
                             dragAccum = 0f
                         },
                         onHorizontalDrag = { _, delta ->
-                            dragAccum = (dragAccum + delta).coerceIn(-maxDragPx, maxDragPx)
+                            if (delta.isFinite()) {
+                                dragAccum = (dragAccum + delta).coerceIn(-maxDragPx, maxDragPx)
+                            }
                         }
                     )
                 }
@@ -213,7 +216,7 @@ fun PrayerRow(
             Icon(
                 row.icon,
                 contentDescription = null,
-                tint = if (isCurrent) c.onAccent else c.accent,
+                tint = if (isCurrent) c.onAccent else c.accentInk,
                 modifier = Modifier.size(if (compact) 20.dp else 24.dp)
             )
         }
@@ -299,7 +302,7 @@ fun PrayerRow(
                 .semantics {
                     stateDescription = if (isMarked) prayedDesc else notMarkedDesc
                 }
-                .testTag("prayer_toggle_${row.prayer.name.lowercase()}"),
+                .testTag("prayer_toggle_${row.prayer.name.lowercase(Locale.ROOT)}"),
             contentAlignment = Alignment.Center
         ) {
             AnimatedCheck(checked = isMarked, size = 34.dp)

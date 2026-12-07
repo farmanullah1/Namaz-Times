@@ -16,6 +16,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import java.time.Instant
 import java.time.LocalTime
+import java.util.Locale
 
 val LocalUse24HourClock = staticCompositionLocalOf { false }
 val LocalCelestialBackdrop = staticCompositionLocalOf { true }
@@ -42,7 +43,7 @@ enum class ThemeMode(val prefValue: String, val label: String, val description: 
     }
 
     companion object {
-        fun fromPref(value: String?): ThemeMode = when (value?.lowercase()) {
+        fun fromPref(value: String?): ThemeMode = when (value?.lowercase(Locale.ROOT)) {
             "light" -> LIGHT
             "dark" -> DARK
             "amoled" -> AMOLED

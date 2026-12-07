@@ -5,10 +5,12 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -114,8 +116,14 @@ internal fun AutoBackupSectionCard(
                                 color = c.textSecondary
                             )
                         }
-                        TextButton(onClick = { onRestoreSnapshot(snap.fileName) }) { Text("Restore", color = c.accent) }
-                        TextButton(onClick = { onDeleteSnapshot(snap.fileName) }) { Text("Delete", color = c.error) }
+                        TextButton(
+                            onClick = { onRestoreSnapshot(snap.fileName) },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                        ) { Text("Restore", color = c.accentInk) }
+                        TextButton(
+                            onClick = { onDeleteSnapshot(snap.fileName) },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                        ) { Text("Delete", color = c.error) }
                     }
                 }
             }
@@ -136,7 +144,10 @@ internal fun BackupImportPreviewDialog(
         onDismissRequest = { if (!busy) onDismiss() },
         title = { Text(if (result.valid) "Import preview" else "This file cannot be imported", color = c.textPrimary) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
                 if (result.valid) {
                     LabeledValue("Places", "${result.places}")
                     LabeledValue("Mosques", "${result.mosques}")
@@ -160,9 +171,9 @@ internal fun BackupImportPreviewDialog(
         },
         confirmButton = {
             if (result.valid) {
-                TextButton(enabled = !busy, onClick = onMerge) { Text("Merge", color = c.accent) }
+                TextButton(enabled = !busy, onClick = onMerge) { Text("Merge", color = c.accentInk) }
             } else {
-                TextButton(onClick = onDismiss) { Text("Close", color = c.accent) }
+                TextButton(onClick = onDismiss) { Text("Close", color = c.accentInk) }
             }
         },
         dismissButton = {
@@ -190,7 +201,10 @@ internal fun BackupRestoreOutcomeDialog(
             )
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
                 if (outcome.restoredCategories.isEmpty()) {
                     Text("No database records needed changes.", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
                 } else {
@@ -211,6 +225,6 @@ internal fun BackupRestoreOutcomeDialog(
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Done", color = c.accent) } }
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Done", color = c.accentInk) } }
     )
 }

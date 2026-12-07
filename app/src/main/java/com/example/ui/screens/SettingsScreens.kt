@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -19,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -56,16 +58,16 @@ fun LocationSettingsScreen(
 ) {
     val c = LocalAppColors.current
     val settings = state.settings
-    var maxDistance by remember(settings.maximumNearestDistanceMeters) { mutableStateOf(settings.maximumNearestDistanceMeters.toInt().toString()) }
-    var accuracy by remember(settings.accuracyThresholdMeters) { mutableStateOf(settings.accuracyThresholdMeters.toInt().toString()) }
-    var dwell by remember(settings.dwellSeconds) { mutableStateOf(settings.dwellSeconds.toString()) }
-    var margin by remember(settings.boundaryMarginMeters) { mutableStateOf(settings.boundaryMarginMeters.toInt().toString()) }
-    var fixAge by remember(settings.maxFixAgeSeconds) { mutableStateOf(settings.maxFixAgeSeconds.toString()) }
-    var selectedHomePlaceId by remember(settings.homePlaceId) { mutableStateOf(settings.homePlaceId) }
-    var qasrThresholdText by remember(settings.qasrThresholdKm) { mutableStateOf(settings.qasrThresholdKm.toString()) }
-    var manualTravel by remember(settings.manualTravelMode) { mutableStateOf(settings.manualTravelMode) }
-    var qasrError by remember { mutableStateOf<String?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
+    var maxDistance by rememberSaveable(settings.maximumNearestDistanceMeters) { mutableStateOf(settings.maximumNearestDistanceMeters.toInt().toString()) }
+    var accuracy by rememberSaveable(settings.accuracyThresholdMeters) { mutableStateOf(settings.accuracyThresholdMeters.toInt().toString()) }
+    var dwell by rememberSaveable(settings.dwellSeconds) { mutableStateOf(settings.dwellSeconds.toString()) }
+    var margin by rememberSaveable(settings.boundaryMarginMeters) { mutableStateOf(settings.boundaryMarginMeters.toInt().toString()) }
+    var fixAge by rememberSaveable(settings.maxFixAgeSeconds) { mutableStateOf(settings.maxFixAgeSeconds.toString()) }
+    var selectedHomePlaceId by rememberSaveable(settings.homePlaceId) { mutableStateOf(settings.homePlaceId) }
+    var qasrThresholdText by rememberSaveable(settings.qasrThresholdKm) { mutableStateOf(settings.qasrThresholdKm.toString()) }
+    var manualTravel by rememberSaveable(settings.manualTravelMode) { mutableStateOf(settings.manualTravelMode) }
+    var qasrError by rememberSaveable { mutableStateOf<String?>(null) }
+    var error by rememberSaveable { mutableStateOf<String?>(null) }
 
     Column(modifier = Modifier.fillMaxSize()) {
         ScreenHeader(
@@ -143,15 +145,15 @@ fun LocationSettingsScreen(
                                 singleLine = true,
                                 modifier = Modifier.weight(1f)
                             )
-                            GlassOutlinedTextField(
-                                value = fixAge,
-                                onValueChange = { fixAge = it.filter { ch -> ch.isDigit() }.take(3); error = null },
-                                label = { Text("Max fix age (s)") },
-                                isError = fixAgeInvalid,
-                                singleLine = true,
-                                modifier = Modifier.weight(1f)
-                            )
                         }
+                        GlassOutlinedTextField(
+                            value = fixAge,
+                            onValueChange = { fixAge = it.filter { ch -> ch.isDigit() }.take(3); error = null },
+                            label = { Text("Max fix age (seconds)") },
+                            isError = fixAgeInvalid,
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
                         Text(
                             "Fixes older than the max age are ignored as stale, and boundary switching waits for your dwell window so driving past never flips mosques prematurely.",
                             style = MaterialTheme.typography.labelSmall,
@@ -170,10 +172,13 @@ fun LocationSettingsScreen(
                             val dwellValue = dwell.toLongOrNull()
                             val marginValue = margin.toDoubleOrNull()
                             val fixAgeValue = fixAge.toLongOrNull()
-                            if (distance == null || accuracyValue == null || dwellValue == null ||
-                                marginValue == null || fixAgeValue == null
+                            if (distance == null || distance <= 0.0 ||
+                                accuracyValue == null || accuracyValue <= 0f ||
+                                dwellValue == null || dwellValue < 0L ||
+                                marginValue == null || marginValue < 0.0 ||
+                                fixAgeValue == null || fixAgeValue <= 0L
                             ) {
-                                error = "Fill every threshold with a number."
+                                error = "Distance, GPS accuracy, and max fix age must be greater than zero."
                                 return@PrimaryButton
                             }
                             viewModel.setSelectionThresholds(
@@ -204,7 +209,7 @@ fun LocationSettingsScreen(
                         Text(
                             text = qasrStatus.advisoryTitle,
                             style = MaterialTheme.typography.labelLarge,
-                            color = if (qasrStatus.isTraveling) c.accent else c.textPrimary
+                            color = if (qasrStatus.isTraveling) c.accentInk else c.textPrimary
                         )
                         Text(
                             text = qasrStatus.advisoryBody,
@@ -373,18 +378,20 @@ fun AboutScreen(onBack: () -> Unit) {
 @Composable
 internal fun WhyNeededCard(title: String, explanation: String) {
     val c = LocalAppColors.current
-    var expanded by remember { mutableStateOf(false) }
+    var expanded by rememberSaveable { mutableStateOf(false) }
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .defaultMinSize(minHeight = 48.dp)
             .clip(RoundedCornerShape(12.dp))
             .clickable { expanded = !expanded }
-            .padding(vertical = 4.dp, horizontal = 4.dp)
+            .padding(vertical = 12.dp, horizontal = 8.dp),
+        verticalArrangement = Arrangement.Center
     ) {
         Text(
             text = if (expanded) "Hide: $title" else "Why this is needed: $title",
             style = MaterialTheme.typography.labelMedium,
-            color = c.accent
+            color = c.accentInk
         )
         AnimatedVisibility(visible = expanded) {
             Text(

@@ -26,6 +26,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,10 +42,17 @@ import com.example.core.design.GlassAlertDialog
 import com.example.core.design.GlassOutlinedTextField
 import com.example.core.design.LocalAppColors
 import com.example.core.design.SecondaryGlassButton
+import com.example.core.design.findActivity
+import com.example.core.design.launchSafely
 import com.example.domain.model.QrMatrix
 import com.example.domain.model.QrMatrixEncoder
 import com.example.ui.AppViewModel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import java.util.Locale
 
 @Composable
 internal fun QrCodeMatrixBox(
@@ -63,6 +72,7 @@ internal fun QrCodeMatrixBox(
                 .sizeIn(maxWidth = 240.dp, maxHeight = 240.dp)
                 .aspectRatio(1f)
         ) {
+            if (matrix.size <= 0 || size.minDimension <= 1f) return@Canvas
             val moduleSize = size.width / matrix.size.toFloat()
             for (y in 0 until matrix.size) {
                 for (x in 0 until matrix.size) {
@@ -88,6 +98,7 @@ internal fun MosqueQrShareDialog(
 ) {
     val c = LocalAppColors.current
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var prettyJson by remember(mosqueId) { mutableStateOf<String?>(null) }
     var compactJson by remember(mosqueId) { mutableStateOf<String?>(null) }
     var qrMatrix by remember(mosqueId) { mutableStateOf<QrMatrix?>(null) }
@@ -96,9 +107,12 @@ internal fun MosqueQrShareDialog(
         val raw = viewModel.exportMosqueJson(mosqueId)
         prettyJson = raw
         if (raw != null) {
-            val minified = runCatching { JSONObject(raw).toString() }.getOrDefault(raw)
+            val (minified, matrix) = withContext(Dispatchers.Default) {
+                val min = runCatching { JSONObject(raw).toString() }.getOrDefault(raw)
+                min to QrMatrixEncoder.encodeUtf8(min)
+            }
             compactJson = minified
-            qrMatrix = QrMatrixEncoder.encodeUtf8(minified)
+            qrMatrix = matrix
         }
     }
 
@@ -107,14 +121,19 @@ internal fun MosqueQrShareDialog(
     ) { uri ->
         val raw = prettyJson ?: return@rememberLauncherForActivityResult
         if (uri == null) return@rememberLauncherForActivityResult
-        runCatching {
-            val out = context.contentResolver.openOutputStream(uri)
-                ?: error("Android did not grant write access.")
-            out.bufferedWriter().use { it.write(raw) }
-        }.onSuccess {
-            viewModel.reportInfo("Saved $mosqueName timetable JSON.")
-        }.onFailure { err ->
-            viewModel.reportError("Mosque Export", err.message ?: "Could not save mosque JSON.")
+        scope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    val out = context.contentResolver.openOutputStream(uri)
+                        ?: error("Android did not grant write access.")
+                    out.bufferedWriter().use { it.write(raw) }
+                }
+            }.onSuccess {
+                viewModel.reportInfo("Saved $mosqueName timetable JSON.")
+            }.onFailure { err ->
+                if (err is CancellationException) throw err
+                viewModel.reportError("Mosque Export", err.message ?: "Could not save mosque JSON.")
+            }
         }
     }
 
@@ -160,8 +179,11 @@ internal fun MosqueQrShareDialog(
                     text = "Save .json file",
                     icon = Icons.Outlined.QrCode2,
                     onClick = {
-                        val safeName = mosqueName.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-')
-                        saveJsonLauncher.launch("${safeName.ifBlank { "mosque" }}-timetable.json")
+                        val safeName = mosqueName.lowercase(Locale.US).replace(Regex("[^a-z0-9]+"), "-").trim('-')
+                        saveJsonLauncher.launchSafely("${safeName.ifBlank { "mosque" }}-timetable.json")
+                            .onFailure {
+                                viewModel.reportError("Mosque Export", "No file manager is available to save JSON files.")
+                            }
                     },
                     modifier = Modifier
                         .fillMaxWidth()
@@ -176,8 +198,11 @@ internal fun MosqueQrShareDialog(
                             .setType("text/plain")
                             .putExtra(Intent.EXTRA_SUBJECT, "$mosqueName timetable JSON")
                             .putExtra(Intent.EXTRA_TEXT, raw)
+                        val chooser = Intent.createChooser(sendIntent, "Share mosque JSON").apply {
+                            if (context.findActivity() == null) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
                         runCatching {
-                            context.startActivity(Intent.createChooser(sendIntent, "Share mosque JSON"))
+                            context.startActivity(chooser)
                         }.onFailure { err ->
                             viewModel.reportError("Export", err.message ?: "No app available to share JSON.")
                         }
@@ -189,7 +214,7 @@ internal fun MosqueQrShareDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Done", color = c.accent) }
+            TextButton(onClick = onDismiss) { Text("Done", color = c.accentInk) }
         }
     )
 }
@@ -200,13 +225,16 @@ internal fun MosqueJsonPasteImportDialog(
     onImportJson: (String) -> Unit
 ) {
     val c = LocalAppColors.current
-    var rawJson by remember { mutableStateOf("") }
+    var rawJson by rememberSaveable { mutableStateOf("") }
 
     GlassAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Paste mosque JSON / QR payload", color = c.textPrimary) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 Text(
                     text = "Paste a scanned QR text or shared mosque JSON bundle. Imported profiles arrive as a new mosque without overwriting existing ones.",
                     style = MaterialTheme.typography.bodySmall,
@@ -232,7 +260,7 @@ internal fun MosqueJsonPasteImportDialog(
                     }
                 },
                 modifier = Modifier.testTag("mosque_paste_json_confirm")
-            ) { Text("Import", color = c.accent) }
+            ) { Text("Import", color = c.accentInk) }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("Cancel", color = c.textSecondary) }

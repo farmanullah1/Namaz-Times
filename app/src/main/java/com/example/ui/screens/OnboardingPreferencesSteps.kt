@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -162,7 +163,11 @@ internal fun OnboardingPreferencesSteps(
                     checked = silence,
                     onCheckedChange = onSilenceChange
                 )
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     val silenceInvalid = silence && (silenceMinutes.toIntOrNull()?.let { it !in 1..60 } ?: true)
                     GlassOutlinedTextField(
                         value = silenceMinutes,
@@ -173,8 +178,11 @@ internal fun OnboardingPreferencesSteps(
                         singleLine = true,
                         modifier = Modifier.width(120.dp)
                     )
-                    Spacer(Modifier.width(8.dp))
-                    SecondaryButton("Open DND access", onClick = permissions.openDndSettings)
+                    SecondaryButton(
+                        text = "Open DND access",
+                        onClick = permissions.openDndSettings,
+                        modifier = Modifier.weight(1f)
+                    )
                 }
             }
         }
@@ -205,7 +213,10 @@ internal fun OnboardingPreferencesSteps(
                 ErrorBanner(title = "Check setup details", message = it, onDismiss = onDismissError)
             }
             Spacer(Modifier.height(8.dp))
-            TextButton(onClick = onSkipFinish) { Text("Skip setup and finish", color = c.textSecondary) }
+            TextButton(
+                onClick = onSkipFinish,
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+            ) { Text("Skip setup and finish", color = c.textSecondary) }
         }
     }
 }

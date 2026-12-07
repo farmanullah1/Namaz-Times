@@ -13,11 +13,13 @@ import com.example.domain.model.PrayerName
 import com.example.domain.model.ReminderPreference
 import com.example.domain.model.ReminderSoundMode
 import com.example.widgets.WidgetUpdateCoordinator
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.time.Instant
+import java.util.Locale
 
 data class RebuildOutcome(
     val succeeded: Boolean,
@@ -46,14 +48,20 @@ class ScheduleRebuildCoordinator(
 
     suspend fun rebuild(reason: String): RebuildOutcome = mutex.withLock {
         withContext(Dispatchers.IO) {
-            runCatching { rebuildLocked(reason) }.getOrElse { error ->
+            try {
+                rebuildLocked(reason)
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (error: Throwable) {
                 Log.e(TAG, "Schedule rebuild failed: $reason", error)
-                settingsRepository.setRebuildState(
-                    successfulAt = null,
-                    reason = reason,
-                    succeeded = false,
-                    needsRepair = true
-                )
+                runCatching {
+                    settingsRepository.setRebuildState(
+                        successfulAt = null,
+                        reason = reason,
+                        succeeded = false,
+                        needsRepair = true
+                    )
+                }
                 RebuildOutcome(false, 0, alarmScheduler.isUsingInexactFallback(), "Reminders could not be rebuilt.")
             }
         }
@@ -198,24 +206,37 @@ class ScheduleRebuildCoordinator(
         val existingById = existingAlarms.associateBy { it.eventId }
         val schedulingErrors = mutableListOf<String>()
         val newAlarms = mutableListOf<ScheduledAlarmEntity>()
-        val usedCodes = mutableMapOf<Int, String>()
+        val futureDesired = desiredOccurrences
+            .filter { it.instantMillis > now.toEpochMilli() }
+            .sortedBy { it.instantMillis }
+        val usedCodes = mutableMapOf(
+            PrayerAlarmScheduler.SILENCE_RESTORE_REQUEST_CODE to "__reserved_silence__",
+            PrayerAlarmScheduler.TEST_ALARM_REQUEST_CODE to "__reserved_test__"
+        )
+        futureDesired.forEach { occ ->
+            val existing = existingById[occ.id]
+            if (existing != null && usedCodes[existing.requestCode] == null) {
+                usedCodes[existing.requestCode] = occ.id
+            }
+        }
 
         if (settings.remindersEnabled) {
-            desiredOccurrences
-                .filter { it.instantMillis > now.toEpochMilli() }
-                .sortedBy { it.instantMillis }
-                .forEach { occurrence ->
-                    val existing = existingById[occurrence.id]
-                    val requestCode = existing?.requestCode ?: allocateRequestCode(occurrence.id, usedCodes)
-                    usedCodes[requestCode] = occurrence.id
-                    val keepExisting = existing != null &&
-                        existing.requestCode == requestCode &&
-                        existing.scheduledAtMillis == occurrence.instantMillis &&
-                        existing.revision == occurrence.scheduleRevision
-                    if (keepExisting) {
-                        newAlarms += existing!!
-                        return@forEach
-                    }
+            futureDesired.forEach { occurrence ->
+                val existing = existingById[occurrence.id]
+                val canReuseExisting = existing != null && usedCodes[existing.requestCode] == occurrence.id
+                val requestCode = if (existing != null && canReuseExisting) {
+                    existing.requestCode
+                } else {
+                    allocateRequestCode(occurrence.id, usedCodes).also { usedCodes[it] = occurrence.id }
+                }
+                if (existing != null &&
+                    canReuseExisting &&
+                    existing.scheduledAtMillis == occurrence.instantMillis &&
+                    existing.revision == occurrence.scheduleRevision
+                ) {
+                    newAlarms += existing
+                    return@forEach
+                }
 
                     if (existing != null) {
                         alarmScheduler.cancel(existing.eventId, existing.requestCode)
@@ -376,7 +397,7 @@ class ScheduleRebuildCoordinator(
         if (!trigger.isAfter(now)) return
         val localDate = trigger.atZone(build.zone).toLocalDate()
         output += PrayerOccurrenceEntity(
-            id = "${eventType.name.lowercase()}|$localDate|${mosque?.id ?: "calc"}|$displayOffsetMinutes",
+            id = "${eventType.name.lowercase(Locale.ROOT)}|$localDate|${mosque?.id ?: "calc"}|$displayOffsetMinutes",
             prayer = anchorPrayer.name,
             eventType = eventType.name,
             instantMillis = trigger.toEpochMilli(),

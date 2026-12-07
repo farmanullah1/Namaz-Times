@@ -1,10 +1,15 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -15,6 +20,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.core.design.FrostedCard
 import com.example.core.design.GlassAlertDialog
@@ -30,6 +36,7 @@ import com.example.domain.model.MosqueSchedule
 import com.example.domain.model.SavedPlace
 import com.example.ui.AppUiState
 import java.time.Instant
+import java.util.Locale
 
 @Composable
 internal fun PlacesActiveSelectionCard(
@@ -46,15 +53,20 @@ internal fun PlacesActiveSelectionCard(
     val tempActive = state.settings.temporaryActiveAt(nowInstant)
     FrostedCard {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 Text(
                     "Active selection",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = c.textPrimary,
-                    modifier = Modifier.semantics { heading() }
+                    modifier = Modifier
+                        .weight(1f)
+                        .semantics { heading() }
                 )
-                Spacer(Modifier.weight(1f))
                 Pill(modeLabel(state.settings))
             }
             LabeledValue("Mosque", state.today?.mosque?.name ?: "Calculated times")
@@ -87,7 +99,7 @@ internal fun PlacesActiveSelectionCard(
             state.settings.lastDecision?.let { decision ->
                 LabeledValue(
                     "Last location decision",
-                    "${decision.reason} · ${decision.confidence.lowercase()} confidence"
+                    "${decision.reason} · ${decision.confidence.lowercase(Locale.ROOT)} confidence"
                 )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -188,17 +200,28 @@ internal fun PlacesMosqueProfileCard(
     val c = LocalAppColors.current
     FrostedCard {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    mosque.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = c.textPrimary
-                )
-                Spacer(Modifier.width(8.dp))
-                if (!mosque.isEnabled) Pill("Disabled")
-                if (mosque.isArchived) Pill("Archived")
-                Spacer(Modifier.weight(1f))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        mosque.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = c.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (!mosque.isEnabled) Pill("Disabled")
+                    if (mosque.isArchived) Pill("Archived")
+                }
                 Text("v${mosque.scheduleRevision}", style = MaterialTheme.typography.labelSmall, color = c.textSecondary)
             }
             if (mosque.addressLabel.isNotBlank()) {
@@ -206,11 +229,14 @@ internal fun PlacesMosqueProfileCard(
             }
             LabeledValue("Timetables", if (schedules.isEmpty()) "None entered" else schedules.joinToString(", ") { it.kind.title })
             LabeledValue("Linked places", "$linkedPlaceCount")
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                TextButton(onClick = onOpenTimetable) { Text("Timetable", color = c.accent) }
-                TextButton(onClick = onUseMosque) { Text("Use", color = c.accent) }
-                TextButton(onClick = onExportMosque) { Text("Export", color = c.accent) }
-                TextButton(onClick = onDeleteMosque) { Text("Delete", color = c.error) }
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                TextButton(onClick = onOpenTimetable, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) { Text("Timetable", color = c.accentInk) }
+                TextButton(onClick = onUseMosque, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) { Text("Use", color = c.accentInk) }
+                TextButton(onClick = onExportMosque, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) { Text("Export", color = c.accentInk) }
+                TextButton(onClick = onDeleteMosque, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) { Text("Delete", color = c.error) }
             }
             SettingSwitchRow(
                 title = "Enabled",
@@ -264,14 +290,16 @@ internal fun PlacesConfirmationDialogs(
             onDismissRequest = onDismissBackgroundExplanation,
             title = { Text("Why background location is needed", color = c.textPrimary) },
             text = {
-                Text(
-                    "Automatic mosque switching needs background location so Android can notify the app when you enter or leave a saved place boundary. " +
-                        "The app keeps only your latest selection decision, never a location history trail. Manual selection works fully without it.",
-                    color = c.textSecondary
-                )
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    Text(
+                        "Automatic mosque switching needs background location so Android can notify the app when you enter or leave a saved place boundary. " +
+                            "The app keeps only your latest selection decision, never a location history trail. Manual selection works fully without it.",
+                        color = c.textSecondary
+                    )
+                }
             },
             confirmButton = {
-                TextButton(onClick = onConfirmBackgroundLocation) { Text("Continue", color = c.accent) }
+                TextButton(onClick = onConfirmBackgroundLocation) { Text("Continue", color = c.accentInk) }
             },
             dismissButton = { TextButton(onClick = onDismissBackgroundExplanation) { Text("Not now", color = c.textSecondary) } }
         )

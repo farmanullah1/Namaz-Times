@@ -12,9 +12,12 @@ import com.example.NamazTimesApplication
 import com.example.data.local.entity.PrayerOccurrenceEntity
 import com.example.data.local.entity.ScheduledAlarmEntity
 import com.example.domain.model.PrayerName
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.time.LocalDate
 
 /**
@@ -25,25 +28,31 @@ class NotificationActionReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         val application = context.applicationContext as? NamazTimesApplication ?: return
-        val pendingResult = goAsync()
-        CoroutineScope(Dispatchers.IO).launch {
+        val pendingResult: PendingResult? = goAsync()
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
-                when (intent.action) {
-                    ACTION_MARK_PRAYED -> markPrayed(application, intent, context)
-                    ACTION_SNOOZE -> snooze(application, intent, context)
-                    ACTION_RESTORE_SILENCE -> application.graph.silenceManager.restoreNow()
+                withTimeoutOrNull(8_500L) {
+                    when (intent.action) {
+                        ACTION_MARK_PRAYED -> markPrayed(application, intent, context)
+                        ACTION_SNOOZE -> snooze(application, intent, context)
+                        ACTION_RESTORE_SILENCE -> application.graph.silenceManager.restoreNow()
+                    }
                 }
-            } catch (error: Exception) {
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (error: Throwable) {
                 Log.e(TAG, "Notification action failed", error)
             } finally {
-                pendingResult.finish()
+                runCatching { pendingResult?.finish() }
             }
         }
     }
 
     private suspend fun markPrayed(application: NamazTimesApplication, intent: Intent, context: Context) {
         val prayer = PrayerName.fromKey(intent.getStringExtra(EXTRA_PRAYER)) ?: return
-        val date = intent.getStringExtra(EXTRA_TRACKING_DATE)?.let { LocalDate.parse(it) } ?: return
+        val date = intent.getStringExtra(EXTRA_TRACKING_DATE)?.let {
+            runCatching { LocalDate.parse(it) }.getOrNull()
+        } ?: return
         val occurrenceId = intent.getStringExtra(EXTRA_OCCURRENCE_ID)
         val occurrence = occurrenceId?.let { application.graph.database.prayerDao().occurrenceById(it) }
         val mosqueId = intent.getStringExtra(EXTRA_MOSQUE_ID)
@@ -74,8 +83,10 @@ class NotificationActionReceiver : BroadcastReceiver() {
         )
 
         occurrenceId?.let {
-            NotificationManagerCompat.from(context)
-                .cancel(PrayerAlarmScheduler.stableRequestCode("notification|$it"))
+            runCatching {
+                NotificationManagerCompat.from(context)
+                    .cancel(PrayerAlarmScheduler.stableRequestCode("notification|$it"))
+            }
         }
         application.graph.rebuildCoordinator.rebuild("Prayer marked from quick action")
         runCatching { com.example.widgets.WidgetUpdateCoordinator(context).refreshAll() }
@@ -116,8 +127,10 @@ class NotificationActionReceiver : BroadcastReceiver() {
                 )
             )
         }
-        NotificationManagerCompat.from(context)
-            .cancel(PrayerAlarmScheduler.stableRequestCode("notification|$occurrenceId"))
+        runCatching {
+            NotificationManagerCompat.from(context)
+                .cancel(PrayerAlarmScheduler.stableRequestCode("notification|$occurrenceId"))
+        }
     }
 
     companion object {

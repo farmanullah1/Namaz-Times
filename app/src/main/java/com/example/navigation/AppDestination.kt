@@ -1,5 +1,6 @@
 package com.example.navigation
 
+import android.net.Uri
 import androidx.annotation.StringRes
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
@@ -57,5 +58,5 @@ object DetailRoutes {
 
     fun mosqueEditor(mosqueId: String? = null): String =
         if (mosqueId.isNullOrBlank()) "detail/mosque_editor"
-        else "detail/mosque_editor?mosqueId=$mosqueId"
+        else "detail/mosque_editor?mosqueId=${Uri.encode(mosqueId)}"
 }

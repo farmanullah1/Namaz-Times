@@ -97,7 +97,7 @@ fun QuranPaceTrendCard(
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(Modifier.weight(1f)) {
@@ -116,7 +116,7 @@ fun QuranPaceTrendCard(
                 }
                 Pill(
                     text = String.format(Locale.US, "7d avg %.1f", sevenDayAvg),
-                    color = c.accent,
+                    color = c.accentInk,
                     background = c.accentSoft
                 )
             }
@@ -126,6 +126,7 @@ fun QuranPaceTrendCard(
                     .fillMaxWidth()
                     .height(92.dp)
             ) {
+                if (size.minDimension <= 1f) return@Canvas
                 val count = 14
                 val topReserve = if (colorBlindSafe) 12.dp.toPx() else 2.dp.toPx()
                 val usableHeight = (size.height - topReserve).coerceAtLeast(12f)
@@ -223,7 +224,7 @@ internal fun NextUnreadBar(
                 Icon(
                     imageVector = if (target != null) Icons.Filled.PlayArrow else Icons.Filled.CheckCircle,
                     contentDescription = null,
-                    tint = if (target != null) c.accent else c.success,
+                    tint = if (target != null) c.accentInk else c.success,
                     modifier = Modifier.size(20.dp)
                 )
             }
@@ -249,7 +250,7 @@ internal fun NextUnreadBar(
                 )
             }
             if (target != null) {
-                Pill("Go", color = c.accent, background = c.accentSoft)
+                Pill("Go", color = c.accentInk, background = c.accentSoft)
             }
         }
     }
@@ -276,7 +277,7 @@ internal fun JuzProgressGridCard(
                     .clickable { onToggleExpanded() }
                     .testTag("quran_juz_grid_toggle"),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Column(Modifier.weight(1f)) {
                     Text(
@@ -354,7 +355,7 @@ internal fun JuzProgressGridCard(
                                             ),
                                             color = when {
                                                 entry.isComplete -> c.success
-                                                isSelected -> c.accent
+                                                isSelected -> c.accentInk
                                                 else -> c.textPrimary
                                             },
                                             textAlign = TextAlign.Center,
@@ -379,7 +380,7 @@ internal fun JuzProgressGridCard(
                                         ) {
                                             Box(
                                                 modifier = Modifier
-                                                    .fillMaxWidth(entry.fraction)
+                                                    .fillMaxWidth(if (entry.fraction.isFinite()) entry.fraction.coerceIn(0f, 1f) else 0f)
                                                     .height(3.dp)
                                                     .clip(RoundedCornerShape(999.dp))
                                                     .background(if (entry.isComplete) c.success else c.accent)

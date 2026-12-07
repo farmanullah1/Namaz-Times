@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Text
@@ -49,7 +51,7 @@ internal fun QuranChecklistSummaryHeader(
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             SectionTitle(
@@ -166,17 +168,19 @@ internal fun QuranModalsHost(
             onDismissRequest = onDismissSurplus,
             title = { Text("Enable surplus credit?", color = c.textPrimary) },
             text = {
-                Text(
-                    "Reading above your daily target will reduce the target on later days until the credit is used. " +
-                        "Missed days still add backlog. This does not delete any recorded Ruku.",
-                    color = c.textSecondary
-                )
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    Text(
+                        "Reading above your daily target will reduce the target on later days until the credit is used. " +
+                            "Missed days still add backlog. This does not delete any recorded Ruku.",
+                        color = c.textSecondary
+                    )
+                }
             },
             confirmButton = {
                 TextButton(onClick = {
                     viewModel.setQuranSurplus(true)
                     onDismissSurplus()
-                }) { Text("Enable", color = c.accent) }
+                }) { Text("Enable", color = c.accentInk) }
             },
             dismissButton = { TextButton(onClick = onDismissSurplus) { Text("Cancel", color = c.textSecondary) } }
         )

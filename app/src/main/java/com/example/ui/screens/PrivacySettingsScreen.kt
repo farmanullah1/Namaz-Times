@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.ButtonDefaults
@@ -24,7 +26,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,9 +38,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.fragment.app.FragmentActivity
 import com.example.R
 import com.example.core.design.AppLayout
+import com.example.core.design.findFragmentActivity
 import com.example.core.design.ErrorBanner
 import com.example.core.design.FrostedCard
 import com.example.core.design.GlassAlertDialog
@@ -88,9 +90,9 @@ fun PrivacySettingsContent(
     val context = LocalContext.current
     val settings = state.settings
     val isSignedIn = state.cloudAuthState is CloudAuthState.SignedIn
-    var localError by remember { mutableStateOf<String?>(null) }
-    var showDeleteLocalDialog by remember { mutableStateOf(false) }
-    var showDeleteCloudDialog by remember { mutableStateOf(false) }
+    var localError by rememberSaveable { mutableStateOf<String?>(null) }
+    var showDeleteLocalDialog by rememberSaveable { mutableStateOf(false) }
+    var showDeleteCloudDialog by rememberSaveable { mutableStateOf(false) }
 
     Column(modifier = Modifier.fillMaxSize()) {
         ScreenHeader(
@@ -147,7 +149,7 @@ fun PrivacySettingsContent(
                                         }
                                     }
                                 } else {
-                                    val activity = context as? FragmentActivity
+                                    val activity = context.findFragmentActivity()
                                     if (activity != null && AppLockManager.checkAvailability(context) == AppLockAvailability.AVAILABLE) {
                                         AppLockManager.authenticate(
                                             activity = activity,
@@ -274,7 +276,10 @@ fun PrivacySettingsContent(
                 )
             },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     Text(
                         "This permanently removes saved places, mosques, timetables, prayer logs, Qada records, Quran sessions, Zakat snapshots, local auto-backups, safety backups, and app settings from this device, and cancels scheduled prayer alarms.",
                         style = MaterialTheme.typography.bodySmall,
@@ -328,11 +333,13 @@ fun PrivacySettingsContent(
                 )
             },
             text = {
-                Text(
-                    "This deletes all synced records stored under your signed-in Google account in Firestore. All data currently saved on this device will stay untouched.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = c.textSecondary
-                )
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    Text(
+                        "This deletes all synced records stored under your signed-in Google account in Firestore. All data currently saved on this device will stay untouched.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = c.textSecondary
+                    )
+                }
             },
             confirmButton = {
                 TextButton(
@@ -386,7 +393,7 @@ fun AppLockGateOverlay(
                     Icon(
                         imageVector = Icons.Outlined.Lock,
                         contentDescription = "App locked",
-                        tint = c.accent,
+                        tint = c.accentInk,
                         modifier = Modifier.size(44.dp)
                     )
                     Text(

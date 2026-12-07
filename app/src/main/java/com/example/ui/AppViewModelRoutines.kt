@@ -1,6 +1,10 @@
 package com.example.ui
 
 import com.example.domain.model.DevotionalRoutine
+import com.example.domain.model.LocationMode
+import com.example.domain.model.MosqueProfile
+import com.example.domain.model.SavedPlace
+import com.example.domain.model.ScheduleEntry
 import com.example.prayer.MonthlyTimetablePdfExporter
 import java.io.OutputStream
 import java.time.LocalDate
@@ -28,6 +32,33 @@ fun AppViewModel.toggleRoutineStep(dateIso: String, stepKey: String) =
     preferences.toggleRoutineStep(dateIso, stepKey)
 
 fun AppViewModel.adoptRoutineTemplates() = preferences.adoptRoutineTemplates()
+
+fun AppViewModel.completeOnboardingAndThen(onDone: () -> Unit) =
+    preferences.completeOnboarding(onDone)
+
+fun AppViewModel.finishOnboardingAndThen(
+    mosque: MosqueProfile?,
+    place: SavedPlace?,
+    scheduleEntries: List<ScheduleEntry>,
+    mode: LocationMode,
+    remindersEnabled: Boolean,
+    automaticSwitching: Boolean,
+    silenceEnabled: Boolean,
+    silenceMinutes: Int,
+    useCalculatedFallback: Boolean = false,
+    onDone: () -> Unit
+) = preferences.finishOnboarding(
+    mosque = mosque,
+    place = place,
+    scheduleEntries = scheduleEntries,
+    mode = mode,
+    remindersEnabled = remindersEnabled,
+    automaticSwitching = automaticSwitching,
+    silenceEnabled = silenceEnabled,
+    silenceMinutes = silenceMinutes,
+    useCalculatedFallback = useCalculatedFallback,
+    onDone = onDone
+)
 
 fun AppViewModel.exportTimetablePdf(output: OutputStream, days: Int = 30) {
     val state = uiState.value

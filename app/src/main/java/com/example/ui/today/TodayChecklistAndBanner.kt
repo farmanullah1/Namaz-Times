@@ -59,13 +59,14 @@ internal fun SetupChecklistCard(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
                     "Finish setup",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = c.textPrimary
+                    color = c.textPrimary,
+                    modifier = Modifier.weight(1f)
                 )
                 IconButton(
                     onClick = onDismiss,
@@ -108,7 +109,7 @@ private fun ChecklistActionRow(
         Icon(
             imageVector = if (done) Icons.Outlined.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
             contentDescription = null,
-            tint = if (done) c.success else c.accent,
+            tint = if (done) c.success else c.accentInk,
             modifier = Modifier.size(20.dp)
         )
         Text(
@@ -118,7 +119,7 @@ private fun ChecklistActionRow(
             modifier = Modifier.weight(1f)
         )
         if (!done) {
-            Text("Set up", style = MaterialTheme.typography.labelMedium, color = c.accent)
+            Text("Set up", style = MaterialTheme.typography.labelMedium, color = c.accentInk)
         }
     }
 }

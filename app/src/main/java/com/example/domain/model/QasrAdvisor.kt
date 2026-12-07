@@ -1,7 +1,7 @@
 package com.example.domain.model
 
 import androidx.compose.runtime.Immutable
-import kotlin.math.roundToInt
+import com.example.core.time.safeRoundToInt
 
 @Immutable
 data class QasrStatus(
@@ -64,10 +64,11 @@ object QasrAdvisor {
             null
         }
 
-        val threshold = settings.qasrThresholdKm.coerceIn(10.0, 500.0)
-        val distanceTriggersQasr = distanceKm != null && distanceKm >= threshold
+        val threshold = (if (settings.qasrThresholdKm.isFinite()) settings.qasrThresholdKm else 77.0).coerceIn(10.0, 500.0)
+        val finiteDistance = distanceKm?.takeIf { it.isFinite() }
+        val distanceTriggersQasr = finiteDistance != null && finiteDistance >= threshold
         val isTraveling = settings.manualTravelMode || distanceTriggersQasr
-        val roundedDist = distanceKm?.let { (it * 10.0).roundToInt() / 10.0 }
+        val roundedDist = finiteDistance?.let { (it * 10.0).safeRoundToInt() / 10.0 }
 
         val title = when {
             settings.manualTravelMode -> "Qasr travel mode (manual)"
@@ -83,9 +84,9 @@ object QasrAdvisor {
             homePlace == null ->
                 "Assign a Home place in Places or Location settings to calculate distance automatically."
             distanceTriggersQasr.not() && roundedDist != null ->
-                "Within ${threshold.toInt()} km of ${homePlace.displayName}. You can still toggle manual Qasr mode in Location settings."
+                "Within ${threshold.safeRoundToInt()} km of ${homePlace.displayName}. You can still toggle manual Qasr mode in Location settings."
             else ->
-                "Threshold set to ${threshold.toInt()} km from ${homePlace.displayName}."
+                "Threshold set to ${threshold.safeRoundToInt()} km from ${homePlace.displayName}."
         }
 
         return QasrStatus(

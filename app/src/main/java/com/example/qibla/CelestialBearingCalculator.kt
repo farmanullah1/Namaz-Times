@@ -1,13 +1,12 @@
 package com.example.qibla
 
 import androidx.compose.runtime.Immutable
+import com.example.core.time.safeRoundToInt
 import java.time.Instant
 import kotlin.math.PI
 import kotlin.math.asin
 import kotlin.math.atan2
 import kotlin.math.cos
-import kotlin.math.floor
-import kotlin.math.roundToInt
 import kotlin.math.sin
 
 @Immutable
@@ -20,7 +19,7 @@ data class CelestialBodyPosition(
 ) {
     val directionalCue: String
         get() {
-            val rounded = kotlin.math.abs(relativeToQiblaDegrees).roundToInt()
+            val rounded = kotlin.math.abs(relativeToQiblaDegrees).safeRoundToInt()
             return when {
                 rounded <= 2 -> "Qibla aligns straight toward $name"
                 relativeToQiblaDegrees > 0 -> "Turn ${rounded}° right from $name"
@@ -30,9 +29,9 @@ data class CelestialBodyPosition(
 
     val horizonLabel: String
         get() = if (isAboveHorizon) {
-            "Visible · ${altitudeDegrees.roundToInt()}° alt"
+            "Visible · ${altitudeDegrees.safeRoundToInt()}° alt"
         } else {
-            "Below horizon (${altitudeDegrees.roundToInt()}°)"
+            "Below horizon (${altitudeDegrees.safeRoundToInt()}°)"
         }
 }
 
@@ -56,12 +55,15 @@ object CelestialBearingCalculator {
         qiblaBearing: Double,
         instant: Instant = Instant.now()
     ): CelestialSnapshot {
+        val safeLat = if (latitude.isFinite()) latitude.coerceIn(-90.0, 90.0) else 0.0
+        val safeLon = if (longitude.isFinite()) longitude.coerceIn(-180.0, 180.0) else 0.0
+        val safeBearing = if (qiblaBearing.isFinite()) qiblaBearing else 0.0
         val jd = julianDate(instant)
         val sunEq = solarEquatorial(jd)
         val moonEq = lunarEquatorial(jd)
 
-        val sunH = equatorialToHorizontal(jd, latitude, longitude, sunEq.raDeg, sunEq.decDeg)
-        val moonH = equatorialToHorizontal(jd, latitude, longitude, moonEq.raDeg, moonEq.decDeg)
+        val sunH = equatorialToHorizontal(jd, safeLat, safeLon, sunEq.raDeg, sunEq.decDeg)
+        val moonH = equatorialToHorizontal(jd, safeLat, safeLon, moonEq.raDeg, moonEq.decDeg)
 
         return CelestialSnapshot(
             sun = CelestialBodyPosition(
@@ -69,23 +71,25 @@ object CelestialBearingCalculator {
                 azimuthDegrees = sunH.azimuthDeg,
                 altitudeDegrees = sunH.altitudeDeg,
                 isAboveHorizon = sunH.altitudeDeg > -0.833,
-                relativeToQiblaDegrees = signedDelta(fromAzimuth = sunH.azimuthDeg, toAzimuth = qiblaBearing)
+                relativeToQiblaDegrees = signedDelta(fromAzimuth = sunH.azimuthDeg, toAzimuth = safeBearing)
             ),
             moon = CelestialBodyPosition(
                 name = "Moon",
                 azimuthDegrees = moonH.azimuthDeg,
                 altitudeDegrees = moonH.altitudeDeg,
                 isAboveHorizon = moonH.altitudeDeg > 0.0,
-                relativeToQiblaDegrees = signedDelta(fromAzimuth = moonH.azimuthDeg, toAzimuth = qiblaBearing)
+                relativeToQiblaDegrees = signedDelta(fromAzimuth = moonH.azimuthDeg, toAzimuth = safeBearing)
             ),
-            qiblaBearing = normalizeDegrees(qiblaBearing),
+            qiblaBearing = normalizeDegrees(safeBearing),
             computedAtEpochMinute = instant.epochSecond / 60L
         )
     }
 
     /** Signed angle in (-180..+180], positive clockwise from [fromAzimuth] toward [toAzimuth]. */
-    fun signedDelta(fromAzimuth: Double, toAzimuth: Double): Double =
-        ((toAzimuth - fromAzimuth + 540.0) % 360.0) - 180.0
+    fun signedDelta(fromAzimuth: Double, toAzimuth: Double): Double {
+        if (!fromAzimuth.isFinite() || !toAzimuth.isFinite()) return 0.0
+        return ((toAzimuth - fromAzimuth + 540.0) % 360.0) - 180.0
+    }
 
     private data class Equatorial(val raDeg: Double, val decDeg: Double)
     private data class Horizontal(val azimuthDeg: Double, val altitudeDeg: Double)
@@ -159,6 +163,7 @@ object CelestialBearingCalculator {
     }
 
     private fun normalizeDegrees(value: Double): Double {
+        if (!value.isFinite()) return 0.0
         val mod = value % 360.0
         return if (mod < 0.0) mod + 360.0 else mod
     }

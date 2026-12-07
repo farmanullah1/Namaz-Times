@@ -120,14 +120,15 @@ fun ReliabilityScreen(
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
                                 "Checklist",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.SemiBold,
-                                color = c.textPrimary
+                                color = c.textPrimary,
+                                modifier = Modifier.weight(1f)
                             )
                             Box(
                                 modifier = Modifier
@@ -223,7 +224,7 @@ fun ReliabilityScreen(
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(Modifier.weight(1f)) {
@@ -241,7 +242,7 @@ fun ReliabilityScreen(
                             }
                             Pill(
                                 text = "${state.diagnosticEvents.count { it.isError }} errors",
-                                color = if (state.diagnosticEvents.any { it.isError }) c.error else c.accent,
+                                color = if (state.diagnosticEvents.any { it.isError }) c.error else c.accentInk,
                                 background = if (state.diagnosticEvents.any { it.isError }) c.error.copy(alpha = 0.14f) else c.accentSoft
                             )
                         }
@@ -295,7 +296,7 @@ fun ReliabilityScreen(
                                         text = event.area,
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.SemiBold,
-                                        color = if (event.isError) c.error else c.accent
+                                        color = if (event.isError) c.error else c.accentInk
                                     )
                                     Text(
                                         text = event.message,
@@ -359,16 +360,17 @@ private fun OemBatteryGuideCard(
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
                     "OEM Battery Survival Guide",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = c.textPrimary
+                    color = c.textPrimary,
+                    modifier = Modifier.weight(1f)
                 )
-                Pill(manufacturer.ifBlank { "Android" }, color = c.accent, background = c.accentSoft)
+                Pill(manufacturer.ifBlank { "Android" }, color = c.accentInk, background = c.accentSoft)
             }
             guideSteps.forEachIndexed { idx, step ->
                 Text(
@@ -387,7 +389,11 @@ private fun OemBatteryGuideCard(
 
 @Composable
 private fun ChecklistRow(label: String, ok: Boolean) {
-    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
         Text(
             label,
             style = MaterialTheme.typography.bodyMedium,

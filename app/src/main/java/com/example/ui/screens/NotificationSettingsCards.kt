@@ -89,7 +89,10 @@ internal fun ReminderSoundSectionCard(
                     style = MaterialTheme.typography.labelSmall,
                     color = c.textSecondary
                 )
-                TextButton(onClick = onChooseCustomAudio) { Text("Choose audio file", color = c.accent) }
+                TextButton(
+                    onClick = onChooseCustomAudio,
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                ) { Text("Choose audio file", color = c.accentInk) }
             }
             customSoundError?.let {
                 ErrorBanner(
@@ -109,7 +112,7 @@ internal fun ReminderSoundSectionCard(
                             text = if (isAudioPreviewPlaying) "Playing preview" else "Adhan & tone preview",
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.SemiBold,
-                            color = if (isAudioPreviewPlaying) c.accent else c.textPrimary
+                            color = if (isAudioPreviewPlaying) c.accentInk else c.textPrimary
                         )
                         Text(
                             text = if (isAudioPreviewPlaying) {
@@ -197,7 +200,7 @@ internal fun QuickSettingsTileActionCard(
                                 text = action.label,
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                color = if (selected) c.accent else c.textPrimary
+                                color = if (selected) c.accentInk else c.textPrimary
                             )
                             Text(
                                 text = action.subtitle,

@@ -51,7 +51,7 @@ internal class AppBackupCloudCoordinator(private val ctx: AppCoordinatorContext)
                 ctx.reportError("Auto-Backup", msg, false, "Auto-backup issue", null, null)
             }
         )
-        onDone()
+        withContext(Dispatchers.Main) { onDone() }
     }
 
     fun listAutoBackups(): List<AutoBackupSnapshotMeta> =
@@ -132,7 +132,7 @@ internal class AppBackupCloudCoordinator(private val ctx: AppCoordinatorContext)
         ctx.refreshWidgetsSafely()
         ctx.recordDiagnostic("Privacy", "All local data erased; cloud backup untouched.", false)
         ctx.postMessage("All local data on this device was deleted.", false, null, null)
-        onDone()
+        withContext(Dispatchers.Main) { onDone() }
     }
 
     fun deleteAllCloudData(onDone: () -> Unit = {}) {

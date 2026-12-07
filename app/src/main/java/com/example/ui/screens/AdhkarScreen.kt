@@ -21,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -78,10 +79,11 @@ fun AdhkarScreen(
         if (state.settings.adhkarProgressDate == todayKey) state.settings.adhkarCounts else emptyMap()
     }
 
-    var selectedTab by remember { mutableStateOf(AdhkarTab.SABAH) }
-    var duaTagFilter by remember { mutableStateOf("All") }
-    var editingDua by remember { mutableStateOf<PersonalDuaEntry?>(null) }
-    var showDuaDialog by remember { mutableStateOf(false) }
+    var selectedTab by rememberSaveable { mutableStateOf(AdhkarTab.SABAH) }
+    var duaTagFilter by rememberSaveable { mutableStateOf("All") }
+    var editingDuaId by rememberSaveable { mutableStateOf<String?>(null) }
+    val editingDua = state.settings.personalDuas.firstOrNull { it.id == editingDuaId }
+    var showDuaDialog by rememberSaveable { mutableStateOf(false) }
 
     val activeCategory = selectedTab.category
     val itemsInTab = remember(activeCategory) {
@@ -152,7 +154,7 @@ fun AdhkarScreen(
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(Modifier.weight(1f)) {
@@ -170,7 +172,7 @@ fun AdhkarScreen(
                                 }
                                 Pill(
                                     text = "$completedInTab / ${itemsInTab.size}",
-                                    color = if (completedInTab >= itemsInTab.size && itemsInTab.isNotEmpty()) c.success else c.accent,
+                                    color = if (completedInTab >= itemsInTab.size && itemsInTab.isNotEmpty()) c.success else c.accentInk,
                                     background = if (completedInTab >= itemsInTab.size && itemsInTab.isNotEmpty()) {
                                         c.success.copy(alpha = 0.16f)
                                     } else {
@@ -210,7 +212,7 @@ fun AdhkarScreen(
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(Modifier.weight(1f)) {
@@ -226,12 +228,12 @@ fun AdhkarScreen(
                                         color = c.textSecondary
                                     )
                                 }
-                                Pill("${state.settings.personalDuas.size}", color = c.accent, background = c.accentSoft)
+                                Pill("${state.settings.personalDuas.size}", color = c.accentInk, background = c.accentSoft)
                             }
                             PrimaryGlassButton(
                                 text = "+ Add Personal Du‘a",
                                 onClick = {
-                                    editingDua = null
+                                    editingDuaId = null
                                     showDuaDialog = true
                                 },
                                 modifier = Modifier
@@ -269,7 +271,7 @@ fun AdhkarScreen(
                                 actionLabel = if (state.settings.personalDuas.isEmpty()) "Add your first du‘a" else "Show all",
                                 onAction = {
                                     if (state.settings.personalDuas.isEmpty()) {
-                                        editingDua = null
+                                        editingDuaId = null
                                         showDuaDialog = true
                                     } else {
                                         duaTagFilter = "All"
@@ -293,7 +295,7 @@ fun AdhkarScreen(
                                 viewModel.reportInfo("Copied du‘a to clipboard")
                             },
                             onEdit = {
-                                editingDua = dua
+                                editingDuaId = dua.id
                                 showDuaDialog = true
                             },
                             onDelete = { viewModel.deletePersonalDua(dua.id) }
@@ -309,12 +311,12 @@ fun AdhkarScreen(
             initial = editingDua,
             onDismiss = {
                 showDuaDialog = false
-                editingDua = null
+                editingDuaId = null
             },
             onSave = { entry ->
                 viewModel.savePersonalDua(entry)
                 showDuaDialog = false
-                editingDua = null
+                editingDuaId = null
             }
         )
     }

@@ -8,6 +8,7 @@ import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CompassCalibration
@@ -49,9 +51,10 @@ import com.example.core.design.InfoBanner
 import com.example.core.design.LocalAppColors
 import com.example.core.design.LocalMotion
 import com.example.core.design.rememberUnwrappedAngle
+import com.example.core.time.safeRoundToInt
 import com.example.qibla.CelestialSnapshot
 import com.example.qibla.CompassAccuracy
-import kotlin.math.roundToInt
+import java.util.Locale
 
 internal enum class CelestialGuideMode(val label: String) {
     SENSOR("Compass"),
@@ -68,7 +71,7 @@ internal fun CalibrationGuidanceCard(accuracy: CompassAccuracy) {
                 Icon(
                     imageVector = Icons.Default.CompassCalibration,
                     contentDescription = null,
-                    tint = c.accent,
+                    tint = c.accentInk,
                     modifier = Modifier.size(20.dp)
                 )
                 Spacer(Modifier.width(8.dp))
@@ -80,7 +83,7 @@ internal fun CalibrationGuidanceCard(accuracy: CompassAccuracy) {
                 )
             }
             Text(
-                "Signal strength is ${accuracy.label.lowercase()}:",
+                "Signal strength is ${accuracy.label.lowercase(Locale.getDefault())}:",
                 style = MaterialTheme.typography.bodySmall,
                 color = c.textSecondary
             )
@@ -107,7 +110,7 @@ internal fun CelestialQiblaCard(
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(Modifier.weight(1f)) {
@@ -136,7 +139,9 @@ internal fun CelestialQiblaCard(
                 )
             }
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 GlassChip(
@@ -170,13 +175,15 @@ internal fun CelestialQiblaCard(
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            "☀ Sun · ${snapshot.sun.azimuthDegrees.roundToInt()}°",
+                            "☀ Sun · ${snapshot.sun.azimuthDegrees.safeRoundToInt()}°",
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.SemiBold,
-                            color = c.accent
+                            color = c.accentInk,
+                            modifier = Modifier.weight(1f)
                         )
                         Text(
                             snapshot.sun.horizonLabel,
@@ -203,13 +210,15 @@ internal fun CelestialQiblaCard(
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            "☽ Moon · ${snapshot.moon.azimuthDegrees.roundToInt()}°",
+                            "☽ Moon · ${snapshot.moon.azimuthDegrees.safeRoundToInt()}°",
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.SemiBold,
-                            color = c.textPrimary
+                            color = c.textPrimary,
+                            modifier = Modifier.weight(1f)
                         )
                         Text(
                             snapshot.moon.horizonLabel,
@@ -243,13 +252,15 @@ internal fun QiblaCompassCanvas(
 ) {
     val c = LocalAppColors.current
     val motion = LocalMotion.current
-    val unwrappedHeading = rememberUnwrappedAngle(heading.toFloat())
+    val safeHeading = if (heading.isFinite()) heading.toFloat() else 0f
+    val safeRelative = if (bearing.isFinite() && heading.isFinite()) (bearing - heading).toFloat() else 0f
+    val unwrappedHeading = rememberUnwrappedAngle(safeHeading)
     val animatedHeading by animateFloatAsState(
         targetValue = unwrappedHeading,
         animationSpec = if (motion.reduced) snap() else spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessLow),
         label = "compassHeading"
     )
-    val unwrappedQibla = rememberUnwrappedAngle((bearing - heading).toFloat())
+    val unwrappedQibla = rememberUnwrappedAngle(safeRelative)
     val animatedQibla by animateFloatAsState(
         targetValue = unwrappedQibla,
         animationSpec = if (motion.reduced) snap() else spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessLow),
@@ -273,8 +284,10 @@ internal fun QiblaCompassCanvas(
                 .fillMaxWidth()
                 .height(dialHeight)
         ) {
+            if (size.minDimension <= 1f) return@Canvas
             val center = Offset(size.width / 2f, size.height / 2f)
             val radius = size.minDimension / 2f - 20.dp.toPx()
+            if (radius <= 1f) return@Canvas
 
             if (isAligned) {
                 drawCircle(
@@ -333,7 +346,7 @@ internal fun QiblaCompassCanvas(
                 cardinalPaint.textSize = textSizePx
                 val yAdjust = textSizePx * 0.36f
                 listOf(
-                    0f to ("N" to c.accent),
+                    0f to ("N" to c.accentInk),
                     90f to ("E" to c.textSecondary),
                     180f to ("S" to c.textSecondary),
                     270f to ("W" to c.textSecondary)
@@ -352,7 +365,7 @@ internal fun QiblaCompassCanvas(
                 if (showCelestialMarkers && celestial != null) {
                     val markerRadius = radius * 0.91f
                     cardinalPaint.textSize = 14.dp.toPx()
-                    if (celestial.sun.isAboveHorizon) {
+                    if (celestial.sun.isAboveHorizon && celestial.sun.azimuthDegrees.isFinite()) {
                         rotate(degrees = celestial.sun.azimuthDegrees.toFloat(), pivot = center) {
                             cardinalPaint.color = c.accent.toArgb()
                             drawContext.canvas.nativeCanvas.drawText(
@@ -363,7 +376,7 @@ internal fun QiblaCompassCanvas(
                             )
                         }
                     }
-                    if (celestial.moon.isAboveHorizon) {
+                    if (celestial.moon.isAboveHorizon && celestial.moon.azimuthDegrees.isFinite()) {
                         rotate(degrees = celestial.moon.azimuthDegrees.toFloat(), pivot = center) {
                             cardinalPaint.color = c.textPrimary.toArgb()
                             drawContext.canvas.nativeCanvas.drawText(
@@ -431,8 +444,10 @@ internal fun QiblaCompassCanvas(
             // Interactive Tilt Bubble Level Reticle at compass center
             val levelRadius = 24.dp.toPx()
             val maxTiltDeg = 20f
-            val clampedRoll = (rollDegrees / maxTiltDeg).coerceIn(-1f, 1f)
-            val clampedPitch = (-pitchDegrees / maxTiltDeg).coerceIn(-1f, 1f)
+            val safeRoll = if (rollDegrees.isFinite()) rollDegrees else 0f
+            val safePitch = if (pitchDegrees.isFinite()) pitchDegrees else 0f
+            val clampedRoll = (safeRoll / maxTiltDeg).coerceIn(-1f, 1f)
+            val clampedPitch = (-safePitch / maxTiltDeg).coerceIn(-1f, 1f)
             val bubbleOffset = Offset(
                 x = center.x + clampedRoll * (levelRadius - 7.dp.toPx()),
                 y = center.y + clampedPitch * (levelRadius - 7.dp.toPx())

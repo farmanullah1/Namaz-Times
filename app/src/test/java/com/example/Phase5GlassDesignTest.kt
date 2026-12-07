@@ -34,6 +34,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -41,6 +42,7 @@ import kotlin.math.max
 import kotlin.math.min
 
 @RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
 class Phase5GlassDesignTest {
 
     @get:Rule
@@ -92,7 +94,7 @@ class Phase5GlassDesignTest {
         }
     }
 
-    @org.robolectric.annotation.Config(qualifiers = "w1000dp-h900dp")
+    @Config(sdk = [36], qualifiers = "w1000dp-h900dp")
     @Test
     fun todayContent_rendersHeroAndBlankIqamahAcrossLightDarkAmoledAndWidePane() {
         val date = LocalDate.of(2026, 6, 15)

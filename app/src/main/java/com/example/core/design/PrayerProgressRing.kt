@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.util.Locale
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -41,15 +42,15 @@ fun PrayerProgressRing(
 ) {
     val c = LocalAppColors.current
     val motion = LocalMotion.current
-    val animatedProgress = remember { Animatable(progress.coerceIn(0f, 1f)) }
+    val cleanProgress = if (progress.isFinite()) progress.coerceIn(0f, 1f) else 0f
+    val animatedProgress = remember { Animatable(cleanProgress) }
 
-    LaunchedEffect(progress, motion.reduced) {
-        val target = progress.coerceIn(0f, 1f)
+    LaunchedEffect(cleanProgress, motion.reduced) {
         if (motion.reduced) {
-            animatedProgress.snapTo(target)
+            animatedProgress.snapTo(cleanProgress)
         } else {
             animatedProgress.animateTo(
-                targetValue = target,
+                targetValue = cleanProgress,
                 animationSpec = tween(durationMillis = motion.ms(700), easing = FastOutSlowInEasing)
             )
         }
@@ -71,8 +72,10 @@ fun PrayerProgressRing(
             contentAlignment = Alignment.Center
         ) {
             Canvas(modifier = Modifier.fillMaxSize()) {
+                if (size.minDimension <= 1f) return@Canvas
                 val strokeWidth = 10.dp.toPx()
                 val radius = (size.minDimension - strokeWidth) / 2f
+                if (radius <= 1f) return@Canvas
                 val center = Offset(size.width / 2f, size.height / 2f)
 
                 drawCircle(
@@ -82,7 +85,7 @@ fun PrayerProgressRing(
                     style = Stroke(width = strokeWidth)
                 )
 
-                val sweepAngle = animatedProgress.value * 360f
+                val sweepAngle = (if (animatedProgress.value.isFinite()) animatedProgress.value.coerceIn(0f, 1f) else 0f) * 360f
                 if (sweepAngle > 0f) {
                     drawArc(
                         color = accentColor,
@@ -110,11 +113,11 @@ fun PrayerProgressRing(
                 modifier = Modifier.padding(horizontal = 24.dp)
             ) {
                 Text(
-                    text = timeUntilLabel.uppercase(),
+                    text = timeUntilLabel.uppercase(Locale.getDefault()),
                     style = MaterialTheme.typography.labelSmall.copy(
                         letterSpacing = 1.5.sp,
                         fontWeight = FontWeight.Bold,
-                        color = accentColor
+                        color = c.accentInk
                     )
                 )
 
@@ -141,7 +144,7 @@ fun PrayerProgressRing(
                 )
 
                 Text(
-                    text = "${(progress * 100).toInt()}% elapsed",
+                    text = "${(cleanProgress * 100).toInt()}% elapsed",
                     style = MaterialTheme.typography.labelSmall.copy(
                         color = c.textSecondary,
                         fontFeatureSettings = "tnum"

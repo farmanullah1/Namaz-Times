@@ -89,10 +89,13 @@ internal fun PerPrayerRemindersCard(
                             Text(
                                 preference.prayer.arabicTitle,
                                 style = MaterialTheme.typography.bodyMedium.copy(fontFamily = AmiriFontFamily),
-                                color = c.accent
+                                color = c.accentInk
                             )
                         }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             Text("Adhan", style = MaterialTheme.typography.labelSmall, color = c.textPrimary)
                             Spacer(Modifier.width(6.dp))
                             GlassSwitch(

@@ -27,26 +27,33 @@ class OngoingCountdownNotifier(private val context: Context) {
 
     fun sync(today: TodayContext?, settings: AppSettings) {
         val manager = NotificationManagerCompat.from(context)
-        if (!settings.ongoingCountdownEnabled || today?.next == null || !manager.areNotificationsEnabled()) {
-            manager.cancel(NOTIFICATION_ID)
+        val notificationsEnabled = runCatching { manager.areNotificationsEnabled() }.getOrDefault(false)
+        if (!settings.ongoingCountdownEnabled ||
+            today?.next == null ||
+            !NotificationChannels.canPostNotifications(context) ||
+            !notificationsEnabled
+        ) {
+            runCatching { manager.cancel(NOTIFICATION_ID) }
             return
         }
-        NotificationChannels.ensureChannels(context)
+        runCatching { NotificationChannels.ensureChannels(context) }
         val next = today.next
         val copy = buildCopy(today, settings.use24HourClock, settings.redactNotificationDetails) ?: run {
-            manager.cancel(NOTIFICATION_ID)
+            runCatching { manager.cancel(NOTIFICATION_ID) }
             return
         }
 
-        val contentIntent = PendingIntent.getActivity(
-            context,
-            NOTIFICATION_ID,
-            Intent(context, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                putExtra(MainActivity.EXTRA_DESTINATION, MainActivity.DESTINATION_TODAY)
-            },
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
+        val contentIntent = runCatching {
+            PendingIntent.getActivity(
+                context,
+                NOTIFICATION_ID,
+                Intent(context, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                    putExtra(MainActivity.EXTRA_DESTINATION, MainActivity.DESTINATION_TODAY)
+                },
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+        }.getOrNull()
 
         val builder = NotificationCompat.Builder(context, PrayerChannel.LIVE_COUNTDOWN.id)
             .setSmallIcon(R.drawable.ic_stat_prayer)
@@ -66,17 +73,23 @@ class OngoingCountdownNotifier(private val context: Context) {
                 if (settings.redactNotificationDetails) NotificationCompat.VISIBILITY_PRIVATE
                 else NotificationCompat.VISIBILITY_PUBLIC
             )
-            .setContentIntent(contentIntent)
+        contentIntent?.let { builder.setContentIntent(it) }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             builder.setChronometerCountDown(true)
         }
 
-        runCatching { manager.notify(NOTIFICATION_ID, builder.build()) }
+        try {
+            manager.notify(NOTIFICATION_ID, builder.build())
+        } catch (_: SecurityException) {
+            // Permission revoked concurrently on Android 13+.
+        } catch (_: Throwable) {
+            // Ignore transient NotificationManager failures.
+        }
     }
 
     fun cancel() {
-        NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
+        runCatching { NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID) }
     }
 
     companion object {

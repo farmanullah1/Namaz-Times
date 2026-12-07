@@ -7,9 +7,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import com.example.core.design.LocalUse24HourClock
+import com.example.core.design.launchSafely
 import com.example.core.time.formatClock
 import com.example.domain.model.AppSettings
 import com.example.domain.model.LocationMode
@@ -27,7 +30,11 @@ import com.example.ui.today.PrayerRowUi
 import com.example.ui.today.PriorityBanner
 import com.example.ui.today.buildPriorityBanner
 import com.example.ui.today.iconForPrayer
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.ZoneId
@@ -53,61 +60,78 @@ fun TodayScreen(
     val context = LocalContext.current
     val today = state.today
     val completed = remember(state.history) { state.history.associateBy { it.prayer } }
-    var showMarkDialog by remember { mutableStateOf(false) }
-    var showSoundSheet by remember { mutableStateOf(false) }
-    var showFiqhGuide by remember { mutableStateOf(false) }
-    var showQuickSwitch by remember { mutableStateOf(false) }
-    var showShareSheet by remember { mutableStateOf(false) }
-    var showMonthlyTimetable by remember { mutableStateOf(false) }
-    var detailPrayer by remember { mutableStateOf<PrayerName?>(null) }
-    var pendingIcsScope by remember { mutableStateOf(IcsCalendarScope.ALL_PRAYERS_AND_JUMUAH) }
+    var showMarkDialog by rememberSaveable { mutableStateOf(false) }
+    var showSoundSheet by rememberSaveable { mutableStateOf(false) }
+    var showFiqhGuide by rememberSaveable { mutableStateOf(false) }
+    var showQuickSwitch by rememberSaveable { mutableStateOf(false) }
+    var showShareSheet by rememberSaveable { mutableStateOf(false) }
+    var showMonthlyTimetable by rememberSaveable { mutableStateOf(false) }
+    var detailPrayer by rememberSaveable { mutableStateOf<PrayerName?>(null) }
+    var pendingIcsScope by rememberSaveable { mutableStateOf(IcsCalendarScope.ALL_PRAYERS_AND_JUMUAH) }
 
     val zone = today?.zone ?: ZoneId.systemDefault()
     val use24Hour = LocalUse24HourClock.current
     val dateIso = (today?.today ?: LocalDate.now()).toString()
+    val scope = rememberCoroutineScope()
     val csvExportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("text/csv")
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
-        runCatching {
-            val csv = viewModel.exportTimetableCsv(days = 30)
-            val stream = context.contentResolver.openOutputStream(uri)
-                ?: error("Android did not provide write access to this location.")
-            stream.bufferedWriter().use { it.write(csv) }
-        }.onSuccess {
-            viewModel.reportInfo("30-day timetable CSV exported.")
-        }.onFailure { err ->
-            viewModel.reportError("CSV Export", err.message ?: "Could not write CSV file.")
+        scope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    val csv = viewModel.exportTimetableCsv(days = 30)
+                    val stream = context.contentResolver.openOutputStream(uri)
+                        ?: error("Android did not provide write access to this location.")
+                    stream.bufferedWriter().use { it.write(csv) }
+                }
+            }.onSuccess {
+                viewModel.reportInfo("30-day timetable CSV exported.")
+            }.onFailure { err ->
+                if (err is CancellationException) throw err
+                viewModel.reportError("CSV Export", err.message ?: "Could not write CSV file.")
+            }
         }
     }
     val icsExportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("text/calendar")
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
-        runCatching {
-            val ics = viewModel.exportTimetableIcs(days = 30, scope = pendingIcsScope)
-            val stream = context.contentResolver.openOutputStream(uri)
-                ?: error("Android did not provide write access to this location.")
-            stream.bufferedWriter().use { it.write(ics) }
-        }.onSuccess {
-            val scopeText = if (pendingIcsScope == IcsCalendarScope.JUMUAH_ONLY) "Jumu'ah calendar" else "Prayer calendar"
-            viewModel.reportInfo("$scopeText (.ics) exported.")
-        }.onFailure { err ->
-            viewModel.reportError("Calendar Export", err.message ?: "Could not write .ics calendar file.")
+        val exportScope = pendingIcsScope
+        scope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    val ics = viewModel.exportTimetableIcs(days = 30, scope = exportScope)
+                    val stream = context.contentResolver.openOutputStream(uri)
+                        ?: error("Android did not provide write access to this location.")
+                    stream.bufferedWriter().use { it.write(ics) }
+                }
+            }.onSuccess {
+                val scopeText = if (exportScope == IcsCalendarScope.JUMUAH_ONLY) "Jumu'ah calendar" else "Prayer calendar"
+                viewModel.reportInfo("$scopeText (.ics) exported.")
+            }.onFailure { err ->
+                if (err is CancellationException) throw err
+                viewModel.reportError("Calendar Export", err.message ?: "Could not write .ics calendar file.")
+            }
         }
     }
     val pdfExportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/pdf")
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
-        runCatching {
-            val stream = context.contentResolver.openOutputStream(uri)
-                ?: error("Android did not provide write access to this location.")
-            stream.use { out -> viewModel.exportTimetablePdf(out, days = 30) }
-        }.onSuccess {
-            viewModel.reportInfo("30-day timetable PDF exported.")
-        }.onFailure { err ->
-            viewModel.reportError("PDF Export", err.message ?: "Could not generate PDF timetable.")
+        scope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    val stream = context.contentResolver.openOutputStream(uri)
+                        ?: error("Android did not provide write access to this location.")
+                    stream.use { out -> viewModel.exportTimetablePdf(out, days = 30) }
+                }
+            }.onSuccess {
+                viewModel.reportInfo("30-day timetable PDF exported.")
+            }.onFailure { err ->
+                if (err is CancellationException) throw err
+                viewModel.reportError("PDF Export", err.message ?: "Could not generate PDF timetable.")
+            }
         }
     }
     val prayerRows = remember(today, completed, state.nowMillis, use24Hour) {
@@ -137,7 +161,15 @@ fun TodayScreen(
         }
     }
 
-    val bannerModel = remember(state, today) {
+    val bannerModel = remember(
+        state.settings.remindersEnabled,
+        state.notificationsAllowed,
+        state.adhanChannelEnabled,
+        state.exactAlarmAvailable,
+        state.settings.remindersNeedRepair,
+        state.reliabilityIssueCount,
+        today
+    ) {
         buildPriorityBanner(
             state = state,
             today = today,
@@ -228,19 +260,22 @@ fun TodayScreen(
         onExportCsv = {
             showMonthlyTimetable = false
             showShareSheet = false
-            csvExportLauncher.launch("namaz-times-30-days.csv")
+            csvExportLauncher.launchSafely("namaz-times-30-days.csv")
+                .onFailure { viewModel.reportError("CSV Export", "No file manager is available to save CSV files.") }
         },
         onExportIcs = { scope ->
             showMonthlyTimetable = false
             showShareSheet = false
             pendingIcsScope = scope
             val file = if (scope == IcsCalendarScope.JUMUAH_ONLY) "namaz-times-jumuah.ics" else "namaz-times-30-days.ics"
-            icsExportLauncher.launch(file)
+            icsExportLauncher.launchSafely(file)
+                .onFailure { viewModel.reportError("Calendar Export", "No file manager is available to save calendar files.") }
         },
         onExportPdf = {
             showMonthlyTimetable = false
             showShareSheet = false
-            pdfExportLauncher.launch("namaz-times-30-days.pdf")
+            pdfExportLauncher.launchSafely("namaz-times-30-days.pdf")
+                .onFailure { viewModel.reportError("PDF Export", "No file manager is available to save PDF files.") }
         },
         onOpenPlaces = onOpenPlaces
     )

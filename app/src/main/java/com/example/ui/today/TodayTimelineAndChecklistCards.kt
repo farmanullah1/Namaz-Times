@@ -67,10 +67,11 @@ internal fun DailyPrayerRhythmCard(
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
+                    modifier = Modifier.weight(1f),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
@@ -78,12 +79,13 @@ internal fun DailyPrayerRhythmCard(
                         "Daily prayer rhythm",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
-                        color = c.textPrimary
+                        color = c.textPrimary,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
                     if (streakDays > 0) {
                         Pill(
                             text = "${streakDays}d streak",
-                            color = c.accent,
+                            color = c.accentInk,
                             background = c.accentSoft
                         )
                     }
@@ -94,7 +96,7 @@ internal fun DailyPrayerRhythmCard(
                         fontFamily = JetBrainsMonoFamily,
                         fontFeatureSettings = "tnum"
                     ),
-                    color = if (markedCount == 5) c.success else c.accent
+                    color = if (markedCount == 5) c.success else c.accentInk
                 )
             }
 
@@ -118,7 +120,7 @@ internal fun DailyPrayerRhythmCard(
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontWeight = if (done) FontWeight.Bold else FontWeight.Medium
                             ),
-                            color = if (done) c.accent else c.textSecondary,
+                            color = if (done) c.accentInk else c.textSecondary,
                             textAlign = TextAlign.Center,
                             maxLines = 1
                         )
@@ -131,13 +133,14 @@ internal fun DailyPrayerRhythmCard(
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
                             "7-day overview",
                             style = MaterialTheme.typography.labelSmall,
-                            color = c.textSecondary
+                            color = c.textSecondary,
+                            modifier = Modifier.weight(1f)
                         )
                         Text(
                             "$weeklyTotal / 35 prayers logged",
@@ -188,7 +191,7 @@ internal fun DailyPrayerRhythmCard(
                                             ),
                                             color = when {
                                                 fullDay -> c.success
-                                                anyDay -> c.accent
+                                                anyDay -> c.accentInk
                                                 else -> c.textSecondary
                                             }
                                         )
@@ -197,7 +200,7 @@ internal fun DailyPrayerRhythmCard(
                                 Text(
                                     text = if (isTodayDay) "Today" else dayInitial,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = if (isTodayDay) c.accent else c.textSecondary,
+                                    color = if (isTodayDay) c.accentInk else c.textSecondary,
                                     maxLines = 1
                                 )
                             }
@@ -266,7 +269,7 @@ internal fun PrayerTimelineCard(
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             SectionTitle("Today's prayer timeline", modifier = Modifier.padding(top = 0.dp).weight(1f))
@@ -310,13 +313,14 @@ internal fun PrayerTimelineCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
                     "Sunrise (informational)",
                     style = MaterialTheme.typography.bodySmall,
-                    color = c.textSecondary
+                    color = c.textSecondary,
+                    modifier = Modifier.weight(1f)
                 )
                 Text(
                     formatClock(today.sunrise, today.zone, use24Hour),

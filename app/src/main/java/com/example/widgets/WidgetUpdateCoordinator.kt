@@ -1,12 +1,14 @@
 package com.example.widgets
 
 import android.appwidget.AppWidgetManager
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.net.Uri
 import android.os.SystemClock
+import android.util.Log
 import android.view.View
 import android.widget.RemoteViews
 import com.example.MainActivity
@@ -23,15 +25,22 @@ import com.example.prayer.PrayerOccurrenceFactory
 import com.example.prayer.PrayerScheduleService
 import java.time.Instant
 import java.time.LocalTime
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
 
 /**
  * Classic RemoteViews widgets synced with in-app Light, Dark, OLED Black, Auto Solar, Scheduled,
  * Warm Night Tint, Accent Preset, and 12h/24h clock settings.
  */
-class WidgetUpdateCoordinator(private val context: Context) {
+class WidgetUpdateCoordinator(context: Context) {
 
-    private val database = NamazDatabase.get(context)
-    private val settingsRepository = SettingsRepository(context)
+    private val context = context.applicationContext ?: context
+    private val database = NamazDatabase.get(this.context)
+    private val settingsRepository = SettingsRepository(this.context)
     private val factory = PrayerOccurrenceFactory(AdhanPrayerCalculator(), MosqueScheduleResolver())
     private val scheduleService = PrayerScheduleService(factory)
     private val hijriProvider = HijriDateProvider()
@@ -62,43 +71,45 @@ class WidgetUpdateCoordinator(private val context: Context) {
             return
         }
         val palette = snapshot.palette
-        val manager = AppWidgetManager.getInstance(context)
+        val manager = runCatching { AppWidgetManager.getInstance(context) }.getOrNull() ?: return
         val layout = layoutFor(providerClass)
         ids.forEach { widgetId ->
-            val views = RemoteViews(context.packageName, layout)
-            views.setInt(R.id.widget_root, "setBackgroundResource", palette.backgroundRes)
-            when (layout) {
-                R.layout.widget_compact -> {
-                    views.setTextViewText(R.id.widget_prayer, snapshot.nextPrayerTitle)
-                    views.setTextViewText(R.id.widget_time, snapshot.timeLabel)
-                    views.setTextColor(R.id.widget_prayer, palette.primaryColor)
-                    views.setTextColor(R.id.widget_time, palette.accentColor)
-                    views.setOnClickPendingIntent(R.id.widget_root, openAppIntent(MainActivity.DESTINATION_TODAY, 9000))
+            runCatching {
+                val views = RemoteViews(context.packageName, layout)
+                views.setInt(R.id.widget_root, "setBackgroundResource", palette.backgroundRes)
+                when (layout) {
+                    R.layout.widget_compact -> {
+                        views.setTextViewText(R.id.widget_prayer, snapshot.nextPrayerTitle)
+                        views.setTextViewText(R.id.widget_time, snapshot.timeLabel)
+                        views.setTextColor(R.id.widget_prayer, palette.primaryColor)
+                        views.setTextColor(R.id.widget_time, palette.accentColor)
+                        bindClickIntent(views, R.id.widget_root, openAppIntent(MainActivity.DESTINATION_TODAY, 9000))
+                    }
+
+                    R.layout.widget_qibla -> {
+                        views.setTextViewText(R.id.widget_qibla_bearing, snapshot.qiblaLabel)
+                        views.setTextViewText(R.id.widget_qibla_status, snapshot.qiblaDetail)
+                        views.setTextColor(R.id.widget_qibla_heading, palette.secondaryColor)
+                        views.setTextColor(R.id.widget_qibla_bearing, palette.accentColor)
+                        views.setTextColor(R.id.widget_qibla_status, palette.secondaryColor)
+                        bindClickIntent(views, R.id.widget_root, openAppIntent(MainActivity.DESTINATION_QIBLA, 9001))
+                    }
+
+                    R.layout.widget_hijri -> {
+                        views.setTextViewText(R.id.widget_hijri_date, snapshot.hijriLabel)
+                        views.setTextViewText(R.id.widget_status, snapshot.mosqueName)
+                        views.setTextColor(R.id.widget_hijri_heading, palette.secondaryColor)
+                        views.setTextColor(R.id.widget_hijri_date, palette.primaryColor)
+                        views.setTextColor(R.id.widget_status, palette.secondaryColor)
+                        bindClickIntent(views, R.id.widget_root, openAppIntent(MainActivity.DESTINATION_TODAY, 9000))
+                    }
+
+                    R.layout.widget_full_schedule -> bindFullScheduleWidget(views, providerClass, snapshot, palette)
+
+                    else -> bindStandardWidget(views, layout, providerClass, snapshot, palette)
                 }
-
-                R.layout.widget_qibla -> {
-                    views.setTextViewText(R.id.widget_qibla_bearing, snapshot.qiblaLabel)
-                    views.setTextViewText(R.id.widget_qibla_status, snapshot.qiblaDetail)
-                    views.setTextColor(R.id.widget_qibla_heading, palette.secondaryColor)
-                    views.setTextColor(R.id.widget_qibla_bearing, palette.accentColor)
-                    views.setTextColor(R.id.widget_qibla_status, palette.secondaryColor)
-                    views.setOnClickPendingIntent(R.id.widget_root, openAppIntent(MainActivity.DESTINATION_QIBLA, 9001))
-                }
-
-                R.layout.widget_hijri -> {
-                    views.setTextViewText(R.id.widget_hijri_date, snapshot.hijriLabel)
-                    views.setTextViewText(R.id.widget_status, snapshot.mosqueName)
-                    views.setTextColor(R.id.widget_hijri_heading, palette.secondaryColor)
-                    views.setTextColor(R.id.widget_hijri_date, palette.primaryColor)
-                    views.setTextColor(R.id.widget_status, palette.secondaryColor)
-                    views.setOnClickPendingIntent(R.id.widget_root, openAppIntent(MainActivity.DESTINATION_TODAY, 9000))
-                }
-
-                R.layout.widget_full_schedule -> bindFullScheduleWidget(views, providerClass, snapshot, palette)
-
-                else -> bindStandardWidget(views, layout, providerClass, snapshot, palette)
+                manager.updateAppWidget(widgetId, views)
             }
-            manager.updateAppWidget(widgetId, views)
         }
     }
 
@@ -132,8 +143,8 @@ class WidgetUpdateCoordinator(private val context: Context) {
             views.setTextColor(viewIds.first, color)
             views.setTextColor(viewIds.second, color)
         }
-        views.setOnClickPendingIntent(R.id.widget_refresh, refreshWidgetIntent(providerClass, 9105))
-        views.setOnClickPendingIntent(R.id.widget_root, openAppIntent(MainActivity.DESTINATION_TODAY, 9000))
+        bindClickIntent(views, R.id.widget_refresh, refreshWidgetIntent(providerClass, 9105))
+        bindClickIntent(views, R.id.widget_root, openAppIntent(MainActivity.DESTINATION_TODAY, 9000))
     }
 
     private fun bindStandardWidget(
@@ -181,7 +192,8 @@ class WidgetUpdateCoordinator(private val context: Context) {
             R.id.widget_mark_prayed,
             if (snapshot.alreadyMarkedActivePrayer) palette.secondaryColor else palette.accentColor
         )
-        views.setOnClickPendingIntent(
+        bindClickIntent(
+            views,
             R.id.widget_mark_prayed,
             markPrayedIntent(
                 prayerKey = snapshot.activePrayerKey,
@@ -200,7 +212,8 @@ class WidgetUpdateCoordinator(private val context: Context) {
         views.setTextColor(R.id.widget_countdown, palette.primaryColor)
         views.setTextColor(R.id.widget_status, palette.secondaryColor)
 
-        views.setOnClickPendingIntent(
+        bindClickIntent(
+            views,
             R.id.widget_refresh,
             refreshWidgetIntent(providerClass, if (layout == R.layout.widget_combined) 9101 else 9100)
         )
@@ -209,24 +222,25 @@ class WidgetUpdateCoordinator(private val context: Context) {
             views.setTextViewText(R.id.widget_hijri, snapshot.hijriLabel)
             views.setTextColor(R.id.widget_hijri, palette.secondaryColor)
             views.setTextColor(R.id.widget_qibla, palette.accentColor)
-            views.setOnClickPendingIntent(R.id.widget_qibla, openAppIntent(MainActivity.DESTINATION_QIBLA, 9001))
+            bindClickIntent(views, R.id.widget_qibla, openAppIntent(MainActivity.DESTINATION_QIBLA, 9001))
         }
-        views.setOnClickPendingIntent(R.id.widget_root, openAppIntent(MainActivity.DESTINATION_TODAY, 9000))
+        bindClickIntent(views, R.id.widget_root, openAppIntent(MainActivity.DESTINATION_TODAY, 9000))
     }
 
     private fun renderSetup(providerClass: Class<*>, ids: IntArray, palette: WidgetPalette) {
-        val manager = AppWidgetManager.getInstance(context)
+        val manager = runCatching { AppWidgetManager.getInstance(context) }.getOrNull() ?: return
         val layout = layoutFor(providerClass)
         ids.forEach { widgetId ->
-            val views = RemoteViews(context.packageName, layout)
-            views.setInt(R.id.widget_root, "setBackgroundResource", palette.backgroundRes)
+            runCatching {
+                val views = RemoteViews(context.packageName, layout)
+                views.setInt(R.id.widget_root, "setBackgroundResource", palette.backgroundRes)
             when (layout) {
                 R.layout.widget_compact -> {
                     views.setTextViewText(R.id.widget_prayer, "Namaz Times")
                     views.setTextViewText(R.id.widget_time, "—")
                     views.setTextColor(R.id.widget_prayer, palette.primaryColor)
                     views.setTextColor(R.id.widget_time, palette.accentColor)
-                    views.setOnClickPendingIntent(R.id.widget_root, openAppIntent(MainActivity.DESTINATION_TODAY, 9000))
+                    bindClickIntent(views, R.id.widget_root, openAppIntent(MainActivity.DESTINATION_TODAY, 9000))
                 }
                 R.layout.widget_qibla -> {
                     views.setTextViewText(R.id.widget_qibla_bearing, "—")
@@ -234,7 +248,7 @@ class WidgetUpdateCoordinator(private val context: Context) {
                     views.setTextColor(R.id.widget_qibla_heading, palette.secondaryColor)
                     views.setTextColor(R.id.widget_qibla_bearing, palette.accentColor)
                     views.setTextColor(R.id.widget_qibla_status, palette.secondaryColor)
-                    views.setOnClickPendingIntent(R.id.widget_root, openAppIntent(MainActivity.DESTINATION_QIBLA, 9001))
+                    bindClickIntent(views, R.id.widget_root, openAppIntent(MainActivity.DESTINATION_QIBLA, 9001))
                 }
                 R.layout.widget_hijri -> {
                     views.setTextViewText(R.id.widget_hijri_date, "Hijri date")
@@ -242,7 +256,7 @@ class WidgetUpdateCoordinator(private val context: Context) {
                     views.setTextColor(R.id.widget_hijri_heading, palette.secondaryColor)
                     views.setTextColor(R.id.widget_hijri_date, palette.primaryColor)
                     views.setTextColor(R.id.widget_status, palette.secondaryColor)
-                    views.setOnClickPendingIntent(R.id.widget_root, openAppIntent(MainActivity.DESTINATION_TODAY, 9000))
+                    bindClickIntent(views, R.id.widget_root, openAppIntent(MainActivity.DESTINATION_TODAY, 9000))
                 }
                 R.layout.widget_full_schedule -> {
                     views.setTextViewText(R.id.widget_mosque, "Namaz Times")
@@ -263,8 +277,8 @@ class WidgetUpdateCoordinator(private val context: Context) {
                         views.setTextViewText(timeId, "—")
                         views.setTextColor(timeId, palette.secondaryColor)
                     }
-                    views.setOnClickPendingIntent(R.id.widget_refresh, refreshWidgetIntent(providerClass, 9105))
-                    views.setOnClickPendingIntent(R.id.widget_root, openAppIntent(MainActivity.DESTINATION_TODAY, 9000))
+                    bindClickIntent(views, R.id.widget_refresh, refreshWidgetIntent(providerClass, 9105))
+                    bindClickIntent(views, R.id.widget_root, openAppIntent(MainActivity.DESTINATION_TODAY, 9000))
                 }
                 else -> {
                     views.setTextViewText(R.id.widget_mosque, "Namaz Times")
@@ -284,7 +298,8 @@ class WidgetUpdateCoordinator(private val context: Context) {
                     views.setTextColor(R.id.widget_iqamah, palette.secondaryColor)
                     views.setTextColor(R.id.widget_countdown, palette.primaryColor)
                     views.setTextColor(R.id.widget_status, palette.secondaryColor)
-                    views.setOnClickPendingIntent(
+                    bindClickIntent(
+                        views,
                         R.id.widget_refresh,
                         refreshWidgetIntent(providerClass, if (layout == R.layout.widget_combined) 9101 else 9100)
                     )
@@ -292,39 +307,44 @@ class WidgetUpdateCoordinator(private val context: Context) {
                         views.setTextViewText(R.id.widget_hijri, "")
                         views.setTextColor(R.id.widget_qibla, palette.accentColor)
                     }
-                    views.setOnClickPendingIntent(R.id.widget_root, openAppIntent(MainActivity.DESTINATION_TODAY, 9000))
+                    bindClickIntent(views, R.id.widget_root, openAppIntent(MainActivity.DESTINATION_TODAY, 9000))
                 }
             }
-            manager.updateAppWidget(widgetId, views)
+                manager.updateAppWidget(widgetId, views)
+            }
         }
     }
 
-    private fun openAppIntent(destination: String, requestCode: Int): android.app.PendingIntent {
+    private fun bindClickIntent(views: RemoteViews, viewId: Int, pendingIntent: android.app.PendingIntent?) {
+        pendingIntent?.let { views.setOnClickPendingIntent(viewId, it) }
+    }
+
+    private fun openAppIntent(destination: String, requestCode: Int): android.app.PendingIntent? = runCatching {
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             data = Uri.parse("namaz-times://open/$destination")
             putExtra(MainActivity.EXTRA_DESTINATION, destination)
         }
-        return android.app.PendingIntent.getActivity(
+        android.app.PendingIntent.getActivity(
             context, requestCode, intent,
             android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
         )
-    }
+    }.getOrNull()
 
-    private fun refreshWidgetIntent(providerClass: Class<*>, requestCode: Int): android.app.PendingIntent {
+    private fun refreshWidgetIntent(providerClass: Class<*>, requestCode: Int): android.app.PendingIntent? = runCatching {
         val intent = Intent(context, providerClass).apply { action = ACTION_WIDGET_REFRESH }
-        return android.app.PendingIntent.getBroadcast(
+        android.app.PendingIntent.getBroadcast(
             context, requestCode, intent,
             android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
         )
-    }
+    }.getOrNull()
 
     private fun markPrayedIntent(
         prayerKey: String,
         trackingDate: String,
         mosqueId: String?,
         requestCode: Int
-    ): android.app.PendingIntent {
+    ): android.app.PendingIntent? = runCatching {
         val intent = Intent(context, NotificationActionReceiver::class.java).apply {
             action = NotificationActionReceiver.ACTION_MARK_PRAYED
             data = Uri.parse("namaz-times://widget-mark/$prayerKey/$trackingDate")
@@ -332,11 +352,11 @@ class WidgetUpdateCoordinator(private val context: Context) {
             putExtra(NotificationActionReceiver.EXTRA_TRACKING_DATE, trackingDate)
             putExtra(NotificationActionReceiver.EXTRA_MOSQUE_ID, mosqueId)
         }
-        return android.app.PendingIntent.getBroadcast(
+        android.app.PendingIntent.getBroadcast(
             context, requestCode, intent,
             android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
         )
-    }
+    }.getOrNull()
 
     private fun layoutFor(providerClass: Class<*>): Int = when (providerClass) {
         CombinedWidgetProvider::class.java -> R.layout.widget_combined
@@ -348,10 +368,43 @@ class WidgetUpdateCoordinator(private val context: Context) {
     }
 
     private fun widgetIds(providerClass: Class<*>): IntArray =
-        AppWidgetManager.getInstance(context).getAppWidgetIds(ComponentName(context, providerClass))
+        runCatching {
+            AppWidgetManager.getInstance(context)?.getAppWidgetIds(ComponentName(context, providerClass))
+        }.getOrNull() ?: intArrayOf()
 
     companion object {
         const val ACTION_WIDGET_REFRESH = "com.example.widgets.ACTION_WIDGET_REFRESH"
+
+        internal fun dispatchWidgetRefresh(
+            context: Context,
+            providerClass: Class<*>,
+            ids: IntArray,
+            pendingResult: BroadcastReceiver.PendingResult?,
+            tag: String
+        ) {
+            val appContext = context.applicationContext ?: context
+            CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+                try {
+                    withTimeout(8_500L) {
+                        val targetIds = if (ids.isEmpty()) {
+                            runCatching {
+                                AppWidgetManager.getInstance(appContext)
+                                    ?.getAppWidgetIds(ComponentName(appContext, providerClass))
+                            }.getOrNull() ?: intArrayOf()
+                        } else {
+                            ids
+                        }
+                        WidgetUpdateCoordinator(appContext).refreshIds(providerClass, targetIds)
+                    }
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (error: Throwable) {
+                    Log.e(tag, "Widget refresh failed", error)
+                } finally {
+                    runCatching { pendingResult?.finish() }
+                }
+            }
+        }
 
         fun resolveWidgetPalette(
             settings: AppSettings,

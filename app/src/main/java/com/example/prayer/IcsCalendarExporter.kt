@@ -8,6 +8,7 @@ import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 enum class IcsCalendarScope(val label: String) {
     ALL_PRAYERS_AND_JUMUAH("Daily prayers + Jumu'ah"),
@@ -21,7 +22,7 @@ enum class IcsCalendarScope(val label: String) {
 object IcsCalendarExporter {
 
     private val utcFormatter: DateTimeFormatter =
-        DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'").withZone(ZoneOffset.UTC)
+        DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'", Locale.US).withZone(ZoneOffset.UTC)
 
     fun formatIcs(
         days: List<MonthlyTimetableDay>,
@@ -62,7 +63,7 @@ object IcsCalendarExporter {
                     }
                     appendEvent(
                         sb = sb,
-                        uid = "${day.date}-${prayer.name.lowercase()}@namaztimes.offline",
+                        uid = "${day.date}-${prayer.name.lowercase(Locale.US)}@namaztimes.offline",
                         dtStamp = dtStamp,
                         start = adhan,
                         end = end,
@@ -98,11 +99,11 @@ object IcsCalendarExporter {
 
     private fun parseClockFlexible(raw: String): LocalTime? {
         WallClock.parse(raw)?.let { return it }
-        val clean = raw.trim().uppercase()
+        val clean = raw.trim().uppercase(Locale.US)
         return runCatching {
-            LocalTime.parse(clean, DateTimeFormatter.ofPattern("h:mm a"))
+            LocalTime.parse(clean, DateTimeFormatter.ofPattern("h:mm a", Locale.US))
         }.getOrNull() ?: runCatching {
-            LocalTime.parse(clean, DateTimeFormatter.ofPattern("hh:mm a"))
+            LocalTime.parse(clean, DateTimeFormatter.ofPattern("hh:mm a", Locale.US))
         }.getOrNull()
     }
 

@@ -8,10 +8,12 @@ import com.example.core.design.isPostIshaNightNow
 import com.example.core.design.resolveAppColors
 import com.example.core.design.resolveEffectiveTheme
 import com.example.core.time.formatClock
+import com.example.core.time.safeRoundToInt
 import com.example.data.local.NamazDatabase
 import com.example.data.repository.MosqueRepository
 import com.example.data.repository.PrayerHistoryRepository
 import com.example.domain.model.AppSettings
+import com.example.domain.model.GeoMath
 import com.example.domain.model.HijriSettings
 import com.example.domain.model.PrayerName
 import com.example.hijri.HijriDateProvider
@@ -19,7 +21,6 @@ import com.example.prayer.PrayerScheduleService
 import com.example.qibla.QiblaCalculator
 import java.time.Instant
 import java.time.LocalTime
-import kotlin.math.roundToInt
 
 data class WidgetPalette(
     @param:DrawableRes val backgroundRes: Int,
@@ -96,13 +97,18 @@ internal object WidgetSnapshotBuilder {
         )
         val stale = settings.lastSuccessfulRebuildMillis == null ||
             now.toEpochMilli() - settings.lastSuccessfulRebuildMillis > 24 * 60 * 60 * 1000L
-        val coordinates = today.place?.let { place ->
-            place.latitude?.let { lat -> place.longitude?.let { lon -> lat to lon } }
-        } ?: today.mosque?.let { mosque ->
-            mosque.latitude?.let { lat -> mosque.longitude?.let { lon -> lat to lon } }
-        }
+        val coordinates = listOfNotNull(
+            today.place?.let { place ->
+                place.latitude?.let { lat -> place.longitude?.let { lon -> lat to lon } }
+            },
+            today.mosque?.let { mosque ->
+                mosque.latitude?.let { lat -> mosque.longitude?.let { lon -> lat to lon } }
+            },
+            settings.lastLocation?.let { loc -> loc.latitude to loc.longitude }
+        ).firstOrNull { (lat, lon) -> GeoMath.isValidLatitude(lat) && GeoMath.isValidLongitude(lon) }
+
         val qiblaLabel = coordinates?.let { (lat, lon) ->
-            "${QiblaCalculator.bearingFromTrueNorth(lat, lon).roundToInt()}°"
+            "${QiblaCalculator.bearingFromTrueNorth(lat, lon).safeRoundToInt()}°"
         } ?: "—"
         val qiblaDetail = if (coordinates != null) {
             "From true north · tap to open"
@@ -223,7 +229,7 @@ internal object WidgetSnapshotBuilder {
             backgroundRes = bgRes,
             primaryColor = colors.textPrimary.toArgb(),
             secondaryColor = colors.textSecondary.toArgb(),
-            accentColor = colors.accent.toArgb()
+            accentColor = colors.accentInk.toArgb()
         )
     }
 }

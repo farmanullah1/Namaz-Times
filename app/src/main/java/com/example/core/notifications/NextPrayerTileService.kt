@@ -1,5 +1,6 @@
 package com.example.core.notifications
 
+import android.annotation.SuppressLint
 import android.app.PendingIntent
 import android.content.ComponentName
 import android.content.Context
@@ -7,9 +8,11 @@ import android.content.Intent
 import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
+import android.util.Log
 import com.example.MainActivity
 import com.example.NamazTimesApplication
 import com.example.core.time.formatClock
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -24,13 +27,19 @@ import java.time.Instant
 class NextPrayerTileService : TileService() {
 
     private var serviceScope: CoroutineScope? = null
+    private var clickScope: CoroutineScope? = null
 
     override fun onStartListening() {
         super.onStartListening()
+        serviceScope?.cancel()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         serviceScope = scope
         scope.launch {
-            refreshTileState()
+            runCatching { refreshTileState() }
+                .onFailure { err ->
+                    if (err is CancellationException) throw err
+                    Log.w(TAG, "Tile refresh failed", err)
+                }
         }
     }
 
@@ -40,11 +49,22 @@ class NextPrayerTileService : TileService() {
         super.onStopListening()
     }
 
+    override fun onDestroy() {
+        serviceScope?.cancel()
+        serviceScope = null
+        clickScope?.cancel()
+        clickScope = null
+        super.onDestroy()
+    }
+
     override fun onClick() {
         super.onClick()
+        clickScope?.cancel()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        clickScope = scope
         scope.launch {
-            val app = application as? NamazTimesApplication ?: return@launch
+            try {
+                val app = application as? NamazTimesApplication ?: return@launch
             val graph = app.graph
             val settings = graph.settingsRepository.current()
             when (settings.quickSettingsTileAction) {
@@ -94,6 +114,11 @@ class NextPrayerTileService : TileService() {
                     launchToday()
                 }
             }
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (error: Exception) {
+                Log.w(TAG, "Tile click action failed", error)
+            }
         }
     }
 
@@ -113,10 +138,15 @@ class NextPrayerTileService : TileService() {
                 startActivityAndCollapse(pendingIntent)
             }
         } else {
-            runCatching {
-                @Suppress("DEPRECATION")
-                startActivityAndCollapse(launchIntent)
-            }
+            launchLegacy(launchIntent)
+        }
+    }
+
+    @SuppressLint("StartActivityAndCollapseDeprecated")
+    @Suppress("DEPRECATION")
+    private fun launchLegacy(launchIntent: Intent) {
+        runCatching {
+            startActivityAndCollapse(launchIntent)
         }
     }
 
@@ -174,10 +204,13 @@ class NextPrayerTileService : TileService() {
                 if (alreadyLoggedCurrent) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
             com.example.domain.model.QuickSettingsTileAction.OPEN_TODAY -> Tile.STATE_INACTIVE
         }
-        tile.updateTile()
+        runCatching { tile.updateTile() }
+            .onFailure { Log.w(TAG, "Tile update failed", it) }
     }
 
     companion object {
+        private const val TAG = "NextPrayerTileService"
+
         fun requestUpdate(context: Context) {
             runCatching {
                 requestListeningState(

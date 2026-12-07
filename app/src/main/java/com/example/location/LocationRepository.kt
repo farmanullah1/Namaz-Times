@@ -6,11 +6,15 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationManager
+import android.os.Build
 import android.util.Log
 import androidx.core.content.ContextCompat
+import androidx.core.location.LocationManagerCompat
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
+import com.google.android.gms.tasks.CancellationTokenSource
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
 
 /** Thin permission-aware wrapper around the fused provider with a platform last-known fallback. */
@@ -23,13 +27,16 @@ class LocationRepository(private val context: Context) {
     }
 
     fun hasBackgroundLocationPermission(): Boolean =
-        ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_BACKGROUND_LOCATION) ==
-            PackageManager.PERMISSION_GRANTED
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            hasForegroundLocationPermission()
+        } else {
+            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_BACKGROUND_LOCATION) ==
+                PackageManager.PERMISSION_GRANTED
+        }
 
     fun isLocationEnabled(): Boolean {
         val manager = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return false
-        return manager.isProviderEnabled(LocationManager.GPS_PROVIDER) ||
-            manager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
+        return runCatching { LocationManagerCompat.isLocationEnabled(manager) }.getOrDefault(false)
     }
 
     @SuppressLint("MissingPermission")
@@ -44,13 +51,23 @@ class LocationRepository(private val context: Context) {
             return platformLastKnown()?.toFix("platform")
         }
 
-        val task = client.getCurrentLocation(Priority.PRIORITY_BALANCED_POWER_ACCURACY, null)
-        val location = suspendCancellableCoroutine<Location?> { continuation ->
-            task.addOnSuccessListener { value -> if (continuation.isActive) continuation.resume(value) }
-                .addOnFailureListener { error ->
-                    Log.w(TAG, "Fused location request failed", error)
-                    if (continuation.isActive) continuation.resume(null)
-                }
+        val cts = CancellationTokenSource()
+        val task = client.getCurrentLocation(Priority.PRIORITY_BALANCED_POWER_ACCURACY, cts.token)
+        val location = withTimeoutOrNull(LOCATION_TIMEOUT_MILLIS) {
+            suspendCancellableCoroutine<Location?> { continuation ->
+                continuation.invokeOnCancellation { cts.cancel() }
+                task.addOnSuccessListener { value -> if (continuation.isActive) continuation.resume(value) }
+                    .addOnFailureListener { error ->
+                        Log.w(TAG, "Fused location request failed", error)
+                        if (continuation.isActive) continuation.resume(null)
+                    }
+                    .addOnCanceledListener {
+                        if (continuation.isActive) continuation.resume(null)
+                    }
+            }
+        } ?: run {
+            cts.cancel()
+            null
         }
         return (location ?: platformLastKnown())?.toFix("fused")
     }
@@ -82,5 +99,6 @@ class LocationRepository(private val context: Context) {
 
     companion object {
         private const val TAG = "LocationRepository"
+        private const val LOCATION_TIMEOUT_MILLIS = 10_000L
     }
 }

@@ -30,9 +30,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -93,17 +95,17 @@ internal fun NextPrayerHero(
         if (today == null || next == null) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    "No upcoming prayer",
+                    stringResource(R.string.hero_no_upcoming_title),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = c.textPrimary
                 )
                 Text(
-                    "Add a mosque timetable or allow location so times can be resolved. Nothing is invented.",
+                    stringResource(R.string.hero_no_upcoming_body),
                     style = MaterialTheme.typography.bodySmall,
                     color = c.textSecondary
                 )
-                SecondaryGlassButton("Set up a mosque", onClick = onOpenMosques, modifier = Modifier.fillMaxWidth())
+                SecondaryGlassButton(stringResource(R.string.hero_setup_mosque), onClick = onOpenMosques, modifier = Modifier.fillMaxWidth())
             }
             return@GlassCard
         }
@@ -141,14 +143,16 @@ internal fun NextPrayerHero(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
                 )
+                val heroInk = Color(0xFFFAF6EB)
+                val heroAccent = lerp(heroInk, c.accent, 0.50f)
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(
                             Brush.verticalGradient(
                                 colors = listOf(
-                                    Color(0x52071A13),
-                                    Color(0xBD071A13)
+                                    Color.Black.copy(alpha = 0.24f),
+                                    Color.Black.copy(alpha = 0.74f)
                                 )
                             )
                         )
@@ -158,40 +162,46 @@ internal fun NextPrayerHero(
                         .fillMaxWidth()
                         .align(Alignment.BottomStart)
                         .padding(horizontal = 12.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = if (next.isTomorrow) "TOMORROW" else "NEXT PRAYER",
+                        text = stringResource(if (next.isTomorrow) R.string.hero_tomorrow else R.string.hero_next_prayer),
                         style = MaterialTheme.typography.labelSmall.copy(
                             letterSpacing = 1.2.sp,
                             fontWeight = FontWeight.Bold
                         ),
-                        color = Color(0xFFF6E7B4)
+                        color = heroAccent,
+                        maxLines = 1
                     )
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = Color(0xCC0D4E38),
-                        border = BorderStroke(1.dp, Color(0x70E6B84C))
+                    Box(
+                        modifier = Modifier.weight(1f),
+                        contentAlignment = Alignment.CenterEnd
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = Color.Black.copy(alpha = 0.56f),
+                            border = BorderStroke(1.dp, c.accent.copy(alpha = 0.65f))
                         ) {
-                            Icon(
-                                imageVector = if (next.mosqueName != null) Icons.Outlined.Mosque else Icons.Filled.LocationOn,
-                                contentDescription = null,
-                                tint = Color(0xFFF3CF6B),
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Text(
-                                text = next.mosqueName ?: next.source.label,
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                color = Color(0xFFFAF6EB),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (next.mosqueName != null) Icons.Outlined.Mosque else Icons.Filled.LocationOn,
+                                    contentDescription = null,
+                                    tint = heroAccent,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = next.mosqueName ?: next.source.label,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = heroInk,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
                 }
@@ -259,7 +269,7 @@ internal fun NextPrayerHero(
             ) {
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth(fraction)
+                        .fillMaxWidth(fraction.coerceIn(0f, 1f))
                         .height(7.dp)
                         .clip(RoundedCornerShape(999.dp))
                         .background(

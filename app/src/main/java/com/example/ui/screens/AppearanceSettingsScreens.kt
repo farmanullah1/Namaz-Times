@@ -54,6 +54,7 @@ import com.example.core.design.Pill
 import com.example.core.design.ScreenHeader
 import com.example.core.design.TextScalePreset
 import com.example.core.design.ThemeMode
+import com.example.core.design.findActivity
 import com.example.core.time.formatClock
 import com.example.navigation.LocalContentPadding
 import com.example.ui.AppUiState
@@ -95,26 +96,27 @@ fun AppearanceScreen(
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
                                 "Live preview",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = c.accent
+                                color = c.accentInk,
+                                modifier = Modifier.weight(1f)
                             )
                             Pill(
                                 text = "${currentTheme.label} · ${currentTextScale.label} · ${if (use24Hour) "24h" else "12h"}",
-                                color = c.accent,
+                                color = c.accentInk,
                                 background = c.accentSoft
                             )
                         }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column {
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     "Fajr · الفجر",
                                     style = MaterialTheme.typography.titleMedium.copy(fontFamily = AmiriFontFamily),
@@ -177,7 +179,7 @@ fun AppearanceScreen(
                                         Text(
                                             mode.label,
                                             style = MaterialTheme.typography.labelLarge,
-                                            color = if (selected) c.accent else c.textPrimary,
+                                            color = if (selected) c.accentInk else c.textPrimary,
                                             maxLines = 1
                                         )
                                     }
@@ -199,15 +201,17 @@ fun AppearanceScreen(
                                     color = c.glassSurfaceStrong,
                                     border = BorderStroke(1.dp, c.glassBorder),
                                     onClick = {
-                                        TimePickerDialog(
-                                            context,
-                                            { _, h, m ->
-                                                viewModel.setScheduledDarkHours(h * 60 + m, endMin)
-                                            },
-                                            startMin / 60,
-                                            startMin % 60,
-                                            use24Hour
-                                        ).show()
+                                        runCatching {
+                                            TimePickerDialog(
+                                                context.findActivity() ?: context,
+                                                { _, h, m ->
+                                                    viewModel.setScheduledDarkHours(h * 60 + m, endMin)
+                                                },
+                                                startMin / 60,
+                                                startMin % 60,
+                                                use24Hour
+                                            ).show()
+                                        }
                                     },
                                     modifier = Modifier
                                         .weight(1f)
@@ -223,7 +227,7 @@ fun AppearanceScreen(
                                                 fontFeatureSettings = "tnum"
                                             ),
                                             fontWeight = FontWeight.SemiBold,
-                                            color = c.accent
+                                            color = c.accentInk
                                         )
                                     }
                                 }
@@ -232,15 +236,17 @@ fun AppearanceScreen(
                                     color = c.glassSurfaceStrong,
                                     border = BorderStroke(1.dp, c.glassBorder),
                                     onClick = {
-                                        TimePickerDialog(
-                                            context,
-                                            { _, h, m ->
-                                                viewModel.setScheduledDarkHours(startMin, h * 60 + m)
-                                            },
-                                            endMin / 60,
-                                            endMin % 60,
-                                            use24Hour
-                                        ).show()
+                                        runCatching {
+                                            TimePickerDialog(
+                                                context.findActivity() ?: context,
+                                                { _, h, m ->
+                                                    viewModel.setScheduledDarkHours(startMin, h * 60 + m)
+                                                },
+                                                endMin / 60,
+                                                endMin % 60,
+                                                use24Hour
+                                            ).show()
+                                        }
                                     },
                                     modifier = Modifier
                                         .weight(1f)
@@ -256,7 +262,7 @@ fun AppearanceScreen(
                                                 fontFeatureSettings = "tnum"
                                             ),
                                             fontWeight = FontWeight.SemiBold,
-                                            color = c.accent
+                                            color = c.accentInk
                                         )
                                     }
                                 }
@@ -305,7 +311,7 @@ fun AppearanceScreen(
                                         Text(
                                             text = preset.label.substringAfter(' '),
                                             style = MaterialTheme.typography.labelMedium,
-                                            color = if (selected) swatchColor else c.textPrimary,
+                                            color = if (selected) c.accentInk else c.textPrimary,
                                             maxLines = 1
                                         )
                                     }
@@ -336,7 +342,7 @@ fun AppearanceScreen(
                                         Text(
                                             text = "Wallpaper",
                                             style = MaterialTheme.typography.labelMedium,
-                                            color = if (dynamicSelected) c.accent else c.textPrimary,
+                                            color = if (dynamicSelected) c.accentInk else c.textPrimary,
                                             maxLines = 1
                                         )
                                     }
@@ -381,7 +387,7 @@ fun AppearanceScreen(
                                         Text(
                                             depth.label,
                                             style = MaterialTheme.typography.labelMedium,
-                                            color = if (selected) c.accent else c.textPrimary,
+                                            color = if (selected) c.accentInk else c.textPrimary,
                                             maxLines = 1
                                         )
                                     }
@@ -425,7 +431,7 @@ fun AppearanceScreen(
                                         Text(
                                             scale.label,
                                             style = MaterialTheme.typography.labelLarge,
-                                            color = if (selected) c.accent else c.textPrimary,
+                                            color = if (selected) c.accentInk else c.textPrimary,
                                             maxLines = 1
                                         )
                                     }

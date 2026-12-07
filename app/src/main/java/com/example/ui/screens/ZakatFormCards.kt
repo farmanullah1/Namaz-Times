@@ -26,6 +26,7 @@ import com.example.core.design.GlassFilterChip
 import com.example.core.design.GlassOutlinedTextField
 import com.example.core.design.LocalAppColors
 import com.example.domain.model.ZakatNisabStandard
+import java.util.Locale
 
 @Composable
 internal fun ZakatInputFormCard(
@@ -78,13 +79,13 @@ internal fun ZakatInputFormCard(
                         modifier = Modifier
                             .weight(1f)
                             .defaultMinSize(minHeight = 48.dp)
-                            .testTag("nisab_${option.name.lowercase()}")
+                            .testTag("nisab_${option.name.lowercase(Locale.ROOT)}")
                     ) {
                         Column(
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            Text(option.title, style = MaterialTheme.typography.labelLarge, color = if (selected) c.accent else c.textPrimary)
+                            Text(option.title, style = MaterialTheme.typography.labelLarge, color = if (selected) c.accentInk else c.textPrimary)
                             Text(option.description, style = MaterialTheme.typography.labelSmall, color = c.textSecondary)
                         }
                     }
@@ -108,7 +109,7 @@ internal fun ZakatInputFormCard(
             GlassOutlinedTextField(
                 value = currencyCodeText,
                 onValueChange = { raw ->
-                    onCurrencyCodeChange(raw.filter { it.isLetterOrDigit() || it == '$' || it == '£' || it == '€' || it == '₹' }.uppercase().take(8))
+                    onCurrencyCodeChange(raw.filter { it.isLetterOrDigit() || it == '$' || it == '£' || it == '€' || it == '₹' }.uppercase(Locale.ROOT).take(8))
                 },
                 label = { Text("Currency label (optional, e.g. USD, PKR, GBP)") },
                 placeholder = { Text("Leave empty for plain numbers") },

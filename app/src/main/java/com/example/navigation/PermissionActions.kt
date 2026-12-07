@@ -11,6 +11,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import com.example.core.design.launchSafely
 import com.example.ui.AppViewModel
 
 /**
@@ -57,22 +58,24 @@ fun rememberPermissionActions(viewModel: AppViewModel): PermissionActions {
         PermissionActions(
             requestNotifications = {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    notificationLauncher.launchSafely(Manifest.permission.POST_NOTIFICATIONS)
+                        .onFailure { viewModel.refreshPermissions() }
                 } else {
                     viewModel.setRemindersEnabled(true)
                 }
             },
             requestForegroundLocation = {
-                foregroundLauncher.launch(
+                foregroundLauncher.launchSafely(
                     arrayOf(
                         Manifest.permission.ACCESS_FINE_LOCATION,
                         Manifest.permission.ACCESS_COARSE_LOCATION
                     )
-                )
+                ).onFailure { viewModel.refreshPermissions() }
             },
             requestBackgroundLocation = {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    backgroundLauncher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+                    backgroundLauncher.launchSafely(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+                        .onFailure { viewModel.enableAutomaticSwitching() }
                 } else {
                     viewModel.enableAutomaticSwitching()
                 }

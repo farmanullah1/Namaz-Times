@@ -131,9 +131,11 @@ internal fun OnboardingPlaceStep(
             onPlaceLatitudeChange(last.latitude.toString())
             onPlaceLongitudeChange(last.longitude.toString())
         })
+        Spacer(Modifier.height(8.dp))
     }
     if (!locationPermissionGranted) {
         SecondaryButton("Allow location", onClick = onRequestLocation)
+        Spacer(Modifier.height(8.dp))
     }
     SecondaryButton(
         text = "Pick offline city",
@@ -245,6 +247,7 @@ internal fun OnboardingMosqueStep(
             onMosqueLatitudeChange(lastLocation.latitude.toString())
             onMosqueLongitudeChange(lastLocation.longitude.toString())
         })
+        Spacer(Modifier.height(8.dp))
     }
     SecondaryButton(
         text = "Pick offline city",
@@ -261,6 +264,7 @@ internal fun OnboardingMosqueStep(
             onApply = { onApplySuggestedMethod(suggestion) }
         )
     }
+    Spacer(Modifier.height(8.dp))
     InfoBanner("Leave the name empty if you only want calculated times for now.")
 }
 

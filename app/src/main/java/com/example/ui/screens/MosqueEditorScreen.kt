@@ -18,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -53,37 +54,37 @@ fun MosqueEditorScreen(
     widthSizeClass: WindowWidthSizeClass = WindowWidthSizeClass.Compact
 ) {
     val existing = state.snapshot.mosque(mosqueId)
-    val newId = remember { UUID.randomUUID().toString() }
-    var savedId by remember(mosqueId) { mutableStateOf(mosqueId) }
-    var profileError by remember { mutableStateOf<String?>(null) }
+    val newId = rememberSaveable { UUID.randomUUID().toString() }
+    var savedId by rememberSaveable(mosqueId) { mutableStateOf(mosqueId) }
+    var profileError by rememberSaveable { mutableStateOf<String?>(null) }
 
-    var name by remember(existing?.id) { mutableStateOf(existing?.name ?: "") }
-    var address by remember(existing?.id) { mutableStateOf(existing?.addressLabel ?: "") }
-    var latitude by remember(existing?.id) { mutableStateOf(existing?.latitude?.toString() ?: "") }
-    var longitude by remember(existing?.id) { mutableStateOf(existing?.longitude?.toString() ?: "") }
-    var timezone by remember(existing?.id) { mutableStateOf(existing?.timezoneId ?: ZoneId.systemDefault().id) }
-    var notes by remember(existing?.id) { mutableStateOf(existing?.notes ?: "") }
-    var priority by remember(existing?.id) { mutableStateOf((existing?.userPriority ?: 100).toString()) }
-    var enabled by remember(existing?.id) { mutableStateOf(existing?.isEnabled ?: true) }
-    var archived by remember(existing?.id) { mutableStateOf(existing?.isArchived ?: false) }
+    var name by rememberSaveable(existing?.id) { mutableStateOf(existing?.name ?: "") }
+    var address by rememberSaveable(existing?.id) { mutableStateOf(existing?.addressLabel ?: "") }
+    var latitude by rememberSaveable(existing?.id) { mutableStateOf(existing?.latitude?.toString() ?: "") }
+    var longitude by rememberSaveable(existing?.id) { mutableStateOf(existing?.longitude?.toString() ?: "") }
+    var timezone by rememberSaveable(existing?.id) { mutableStateOf(existing?.timezoneId ?: ZoneId.systemDefault().id) }
+    var notes by rememberSaveable(existing?.id) { mutableStateOf(existing?.notes ?: "") }
+    var priority by rememberSaveable(existing?.id) { mutableStateOf((existing?.userPriority ?: 100).toString()) }
+    var enabled by rememberSaveable(existing?.id) { mutableStateOf(existing?.isEnabled ?: true) }
+    var archived by rememberSaveable(existing?.id) { mutableStateOf(existing?.isArchived ?: false) }
 
     val schedules = state.snapshot.schedulesFor(savedId.orEmpty())
-    var selectedScheduleId by remember { mutableStateOf<String?>(null) }
-    var draftKind by remember { mutableStateOf(ScheduleKind.FIXED) }
-    var draftLabel by remember { mutableStateOf("") }
-    var draftWeekday by remember { mutableStateOf<Int?>(null) }
-    var draftFrom by remember { mutableStateOf("") }
-    var draftUntil by remember { mutableStateOf("") }
+    var selectedScheduleId by rememberSaveable { mutableStateOf<String?>(null) }
+    var draftKind by rememberSaveable { mutableStateOf(ScheduleKind.FIXED) }
+    var draftLabel by rememberSaveable { mutableStateOf("") }
+    var draftWeekday by rememberSaveable { mutableStateOf<Int?>(null) }
+    var draftFrom by rememberSaveable { mutableStateOf("") }
+    var draftUntil by rememberSaveable { mutableStateOf("") }
     var entries by remember { mutableStateOf(blankEntries("")) }
-    var showNewScheduleDialog by remember { mutableStateOf(false) }
-    var saveError by remember { mutableStateOf<String?>(null) }
-    var showIqamahWarning by remember { mutableStateOf(false) }
+    var showNewScheduleDialog by rememberSaveable { mutableStateOf(false) }
+    var saveError by rememberSaveable { mutableStateOf<String?>(null) }
+    var showIqamahWarning by rememberSaveable { mutableStateOf(false) }
     var deleteScheduleTarget by remember { mutableStateOf<MosqueSchedule?>(null) }
     var previewSchedule by remember { mutableStateOf<MosqueSchedule?>(null) }
-    var showIqamahOffsetDialog by remember { mutableStateOf(false) }
-    var showCopyFixedDialog by remember { mutableStateOf(false) }
-    var showCsvImportDialog by remember { mutableStateOf(false) }
-    var showShareQrDialog by remember { mutableStateOf(false) }
+    var showIqamahOffsetDialog by rememberSaveable { mutableStateOf(false) }
+    var showCopyFixedDialog by rememberSaveable { mutableStateOf(false) }
+    var showCsvImportDialog by rememberSaveable { mutableStateOf(false) }
+    var showShareQrDialog by rememberSaveable { mutableStateOf(false) }
 
     fun loadSchedule(schedule: MosqueSchedule) {
         selectedScheduleId = schedule.id
@@ -123,7 +124,7 @@ fun MosqueEditorScreen(
             profileError = "Enter both coordinates or leave both empty."
             return
         }
-        if (lat != null && (!GeoMath.isValidLatitude(lat) || !GeoMath.isValidLongitude(lon!!))) {
+        if (lat != null && lon != null && (!GeoMath.isValidLatitude(lat) || !GeoMath.isValidLongitude(lon))) {
             profileError = "Latitude must be -90..90 and longitude -180..180."
             return
         }
@@ -287,7 +288,7 @@ fun MosqueEditorScreen(
     }
     val editorToday = state.today?.today ?: LocalDate.now()
     var overrideDate by remember(savedId, editorToday) { mutableStateOf(editorToday) }
-    var overridePrayer by remember(savedId) { mutableStateOf(PrayerName.FAJR) }
+    var overridePrayer by rememberSaveable(savedId) { mutableStateOf(PrayerName.FAJR) }
 
     val manualOverrideBlock: @Composable () -> Unit = {
         Column(verticalArrangement = Arrangement.spacedBy(AppLayout.CardGap)) {
@@ -301,7 +302,8 @@ fun MosqueEditorScreen(
                 onSelectPrayer = { overridePrayer = it },
                 onSaveOverride = viewModel::saveManualOverride
             )
-            if (savedId != null && mosqueOverrides.isNotEmpty()) {
+            val activeMosqueId = savedId
+            if (activeMosqueId != null && mosqueOverrides.isNotEmpty()) {
                 MosqueOverridesCard(
                     overrides = mosqueOverrides,
                     today = editorToday,
@@ -309,7 +311,7 @@ fun MosqueEditorScreen(
                         viewModel.saveManualOverride(ov.copy(adhan = null, iqamah = null))
                     },
                     onClearPastOverrides = {
-                        viewModel.clearPastManualOverrides(savedId!!, editorToday)
+                        viewModel.clearPastManualOverrides(activeMosqueId, editorToday)
                     },
                     onSelectOverride = { ov ->
                         overrideDate = ov.date
@@ -454,9 +456,10 @@ fun MosqueEditorScreen(
         onUpdateEntries = { entries = it }
     )
 
-    if (showShareQrDialog && savedId != null) {
+    val shareMosqueId = savedId
+    if (showShareQrDialog && shareMosqueId != null) {
         MosqueQrShareDialog(
-            mosqueId = savedId!!,
+            mosqueId = shareMosqueId,
             mosqueName = name.ifBlank { "Mosque" },
             viewModel = viewModel,
             onDismiss = { showShareQrDialog = false }

@@ -20,6 +20,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -35,6 +37,7 @@ import com.example.core.design.GlassOutlinedTextField
 import com.example.core.design.JetBrainsMonoFamily
 import com.example.core.design.LocalAppColors
 import com.example.core.design.SecondaryButton
+import com.example.core.design.launchSafely
 import com.example.domain.model.ManualOverride
 import com.example.domain.model.MosqueSchedule
 import com.example.domain.model.PrayerName
@@ -43,17 +46,24 @@ import com.example.domain.model.ScheduleKind
 import com.example.prayer.CsvImportPreview
 import com.example.prayer.MosqueCsvParser
 import com.example.prayer.MosqueScheduleDiffCalculator
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.UUID
 
 @Composable
 internal fun NewScheduleDialog(onDismiss: () -> Unit, onCreate: (ScheduleKind) -> Unit) {
     val c = LocalAppColors.current
-    var kind by remember { mutableStateOf(ScheduleKind.FIXED) }
+    var kind by rememberSaveable { mutableStateOf(ScheduleKind.FIXED) }
     GlassAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.mosque_dialog_new_layer_title), color = c.textPrimary) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 ScheduleKind.entries.forEach { option ->
                     GlassFilterChip(
                         label = option.title,
@@ -74,7 +84,7 @@ internal fun NewScheduleDialog(onDismiss: () -> Unit, onCreate: (ScheduleKind) -
                 )
             }
         },
-        confirmButton = { TextButton(onClick = { onCreate(kind) }) { Text(stringResource(R.string.mosque_dialog_continue), color = c.accent) } },
+        confirmButton = { TextButton(onClick = { onCreate(kind) }) { Text(stringResource(R.string.mosque_dialog_continue), color = c.accentInk) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel), color = c.textSecondary) } }
     )
 }
@@ -108,22 +118,28 @@ internal fun MosqueCsvImportDialog(
 ) {
     val c = LocalAppColors.current
     val context = LocalContext.current
-    var rawText by remember { mutableStateOf("") }
-    var fileError by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    var rawText by rememberSaveable { mutableStateOf("") }
+    var fileError by rememberSaveable { mutableStateOf<String?>(null) }
 
     val fileLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
-        runCatching {
-            context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-        }.onSuccess { content ->
-            if (content.isNullOrBlank()) {
-                fileError = "The selected CSV file was empty."
-            } else {
-                rawText = content
-                fileError = null
+        scope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                }
+            }.onSuccess { content ->
+                if (content.isNullOrBlank()) {
+                    fileError = "The selected CSV file was empty."
+                } else {
+                    rawText = content
+                    fileError = null
+                }
+            }.onFailure { err ->
+                if (err is CancellationException) throw err
+                fileError = "Could not read the selected file."
             }
-        }.onFailure {
-            fileError = "Could not read the selected file."
         }
     }
 
@@ -156,14 +172,16 @@ internal fun MosqueCsvImportDialog(
                 SecondaryButton(
                     text = stringResource(R.string.mosque_dialog_csv_pick),
                     onClick = {
-                        fileLauncher.launch(
+                        fileLauncher.launchSafely(
                             arrayOf(
                                 "text/csv",
                                 "text/comma-separated-values",
                                 "text/tab-separated-values",
                                 "text/plain"
                             )
-                        )
+                        ).onFailure {
+                            fileError = "No file picker application is available on this device."
+                        }
                     }
                 )
                 GlassOutlinedTextField(
@@ -251,7 +269,7 @@ internal fun MosqueCsvImportDialog(
                 onClick = { if (preview != null && !preview.isEmpty) onImport(preview) },
                 modifier = Modifier.testTag("csv_import_confirm_button")
             ) {
-                Text(stringResource(R.string.mosque_dialog_csv_import), color = if (preview != null && !preview.isEmpty) c.accent else c.textSecondary)
+                Text(stringResource(R.string.mosque_dialog_csv_import), color = if (preview != null && !preview.isEmpty) c.accentInk else c.textSecondary)
             }
         },
         dismissButton = {

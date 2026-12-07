@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -7,6 +8,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BookmarkAdd
 import androidx.compose.material.icons.outlined.DeleteOutline
@@ -19,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,13 +61,13 @@ internal fun ZakatSnapshotHistoryCard(
     onApplySnapshotStandard: (ZakatNisabStandard) -> Unit = {}
 ) {
     val c = LocalAppColors.current
-    var showSaveDialog by remember { mutableStateOf(false) }
+    var showSaveDialog by rememberSaveable { mutableStateOf(false) }
 
     FrostedCard(modifier = Modifier.testTag("zakat_snapshot_history_card")) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
@@ -71,11 +75,13 @@ internal fun ZakatSnapshotHistoryCard(
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = c.textPrimary,
-                    modifier = Modifier.semantics { heading() }
+                    modifier = Modifier
+                        .weight(1f)
+                        .semantics { heading() }
                 )
                 Pill(
                     text = "${snapshots.size} saved",
-                    color = c.accent,
+                    color = c.accentInk,
                     background = c.accentSoft
                 )
             }
@@ -119,7 +125,8 @@ internal fun ZakatSnapshotHistoryCard(
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Column(Modifier.weight(1f)) {
                                     Text(
@@ -153,11 +160,13 @@ internal fun ZakatSnapshotHistoryCard(
                                 }
                             }
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
                                 horizontalArrangement = Arrangement.spacedBy(16.dp)
                             ) {
                                 LabeledValue("Net wealth", formatZakatWithCode(snap.netZakatableWealth, currencyCode))
-                                LabeledValue("Zakat due", formatZakatWithCode(snap.zakatDue, currencyCode), c.accent)
+                                LabeledValue("Zakat due", formatZakatWithCode(snap.zakatDue, currencyCode), c.accentInk)
                                 LabeledValue(
                                     stringResource(R.string.zakat_nisab_label),
                                     "${snap.nisabStandard} · ${String.format(Locale.US, "%,.0f", snap.nisabThresholdAmount)}"
@@ -169,6 +178,7 @@ internal fun ZakatSnapshotHistoryCard(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState())
                                         .testTag("zakat_snapshot_yoy_${snap.id}"),
                                     horizontalArrangement = Arrangement.spacedBy(16.dp)
                                 ) {
@@ -180,7 +190,7 @@ internal fun ZakatSnapshotHistoryCard(
                                     LabeledValue(
                                         stringResource(R.string.zakat_yoy_due_delta),
                                         formatSignedAmount(dueDelta),
-                                        if (dueDelta >= 0) c.accent else c.textSecondary
+                                        if (dueDelta >= 0) c.accentInk else c.textSecondary
                                     )
                                 }
                             }
@@ -235,22 +245,25 @@ private fun SaveZakatSnapshotDialog(
     onConfirm: (label: String, hijriYear: String, note: String) -> Unit
 ) {
     val c = LocalAppColors.current
-    var label by remember { mutableStateOf("Annual Zakat ($defaultHijriYear)") }
-    var hijriYear by remember { mutableStateOf(defaultHijriYear) }
-    var note by remember { mutableStateOf("") }
+    var label by rememberSaveable { mutableStateOf("Annual Zakat ($defaultHijriYear)") }
+    var hijriYear by rememberSaveable { mutableStateOf(defaultHijriYear) }
+    var note by rememberSaveable { mutableStateOf("") }
 
     GlassAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Save Zakat snapshot", color = c.textPrimary) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 Text(
                     text = "Due: ${String.format(Locale.US, "%,.2f", breakdown.zakatDue)} · Net: ${String.format(Locale.US, "%,.2f", breakdown.netWealth)}",
                     style = MaterialTheme.typography.labelMedium.copy(
                         fontFamily = JetBrainsMonoFamily,
                         fontFeatureSettings = "tnum"
                     ),
-                    color = c.accent
+                    color = c.accentInk
                 )
                 GlassOutlinedTextField(
                     value = label,
@@ -293,7 +306,7 @@ private fun SaveZakatSnapshotDialog(
                 },
                 modifier = Modifier.testTag("zakat_snapshot_confirm_button")
             ) {
-                Text("Save", color = c.accent)
+                Text("Save", color = c.accentInk)
             }
         },
         dismissButton = {

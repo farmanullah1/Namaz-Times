@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -111,8 +112,8 @@ fun GlassBottomBar(
             Box(
                 Modifier
                     .offset(x = pillOffset)
-                    .padding(vertical = 7.dp, horizontal = 4.dp)
-                    .width(tabWidth - 8.dp)
+                    .padding(vertical = 7.dp, horizontal = 3.dp)
+                    .width((tabWidth - 6.dp).coerceAtLeast(0.dp))
                     .fillMaxHeight()
                     .clip(RoundedCornerShape(24.dp))
                     .background(c.accentSoft)
@@ -133,7 +134,7 @@ fun GlassBottomBar(
                             .clip(RoundedCornerShape(24.dp))
                             .clickable(
                                 interactionSource = source,
-                                indication = null,
+                                indication = ripple(),
                                 role = Role.Tab
                             ) { onSelect(dest) }
                             .semantics(mergeDescendants = true) {
@@ -149,7 +150,7 @@ fun GlassBottomBar(
                                 imageVector = if (isSelected) dest.selectedIcon else dest.icon,
                                 contentDescription = null,
                                 tint = if (isSelected) c.accentInk else c.textSecondary,
-                                modifier = Modifier.size(if (isSelected) 23.dp else 24.dp)
+                                modifier = Modifier.size(if (isSelected) 22.dp else 24.dp)
                             )
                             if (hasAttention) {
                                 Box(
@@ -168,11 +169,13 @@ fun GlassBottomBar(
                                 color = c.accentInk,
                                 style = MaterialTheme.typography.labelSmall.copy(
                                     fontSize = 11.sp,
+                                    letterSpacing = (-0.2).sp,
                                     fontWeight = FontWeight.SemiBold
                                 ),
                                 maxLines = 1,
                                 softWrap = false,
-                                overflow = TextOverflow.Ellipsis
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 4.dp)
                             )
                         } else {
                             Spacer(Modifier.height(4.dp))

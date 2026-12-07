@@ -29,11 +29,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -113,8 +115,9 @@ fun TasbihScreen(
         )
     } ?: DefaultTasbihPhrases[phraseIndex]
 
-    var editingPreset by remember { mutableStateOf<CustomTasbihPreset?>(null) }
-    var showCreatePreset by remember { mutableStateOf(false) }
+    var editingPresetId by rememberSaveable { mutableStateOf<String?>(null) }
+    val editingPreset = customPresets.firstOrNull { it.id == editingPresetId }
+    var showCreatePreset by rememberSaveable { mutableStateOf(false) }
 
     val progressTarget = if (target > 0) (count.toFloat() / target.toFloat()).coerceIn(0f, 1f) else 1f
     val progress by animateFloatAsState(
@@ -190,7 +193,7 @@ fun TasbihScreen(
                     FrostedCard(modifier = Modifier.fillMaxWidth()) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(Modifier.weight(1f)) {
@@ -205,10 +208,16 @@ fun TasbihScreen(
                                     color = c.textSecondary
                                 )
                             }
-                            IconButton(onClick = { editingPreset = selectedCustom }) {
-                                Icon(Icons.Outlined.Edit, contentDescription = "Edit custom dhikr", tint = c.accent)
+                            IconButton(
+                                onClick = { editingPresetId = selectedCustom.id },
+                                modifier = Modifier.size(48.dp)
+                            ) {
+                                Icon(Icons.Outlined.Edit, contentDescription = "Edit custom dhikr", tint = c.accentInk)
                             }
-                            IconButton(onClick = { viewModel.deleteCustomTasbihPreset(selectedCustom.id) }) {
+                            IconButton(
+                                onClick = { viewModel.deleteCustomTasbihPreset(selectedCustom.id) },
+                                modifier = Modifier.size(48.dp)
+                            ) {
                                 Icon(Icons.Outlined.Delete, contentDescription = "Delete custom dhikr", tint = c.error)
                             }
                         }
@@ -251,7 +260,7 @@ fun TasbihScreen(
                                 .background(c.glassSurfaceStrong)
                                 .clickable(
                                     interactionSource = interactionSource,
-                                    indication = null,
+                                    indication = ripple(color = c.accent),
                                     role = Role.Button
                                 ) {
                                     val nextCount = count + 1
@@ -278,6 +287,8 @@ fun TasbihScreen(
                         ) {
                             Canvas(Modifier.fillMaxSize().padding(10.dp)) {
                                 val stroke = 12.dp.toPx()
+                                if (size.minDimension <= stroke + 2f) return@Canvas
+                                val safeProgress = if (progress.isFinite()) progress.coerceIn(0f, 1f) else 0f
                                 drawArc(
                                     color = c.glassBorder,
                                     startAngle = -90f,
@@ -288,7 +299,7 @@ fun TasbihScreen(
                                 drawArc(
                                     color = if (target > 0 && count >= target) c.success else c.accent,
                                     startAngle = -90f,
-                                    sweepAngle = 360f * progress,
+                                    sweepAngle = 360f * safeProgress,
                                     useCenter = false,
                                     style = Stroke(width = stroke, cap = StrokeCap.Round)
                                 )
@@ -313,14 +324,16 @@ fun TasbihScreen(
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Pill(
-                                text = "Rounds completed: $rounds",
-                                color = if (rounds > 0) c.success else c.textSecondary,
-                                background = if (rounds > 0) c.success.copy(alpha = 0.14f) else c.glassSurfaceStrong
-                            )
+                            Box(modifier = Modifier.weight(1f)) {
+                                Pill(
+                                    text = "Rounds completed: $rounds",
+                                    color = if (rounds > 0) c.success else c.textSecondary,
+                                    background = if (rounds > 0) c.success.copy(alpha = 0.14f) else c.glassSurfaceStrong
+                                )
+                            }
                             SecondaryGlassButton(
                                 text = "Reset",
                                 icon = Icons.Outlined.Refresh,
@@ -364,12 +377,12 @@ fun TasbihScreen(
             initial = editingPreset,
             onDismiss = {
                 showCreatePreset = false
-                editingPreset = null
+                editingPresetId = null
             },
             onSave = { preset ->
                 viewModel.saveCustomTasbihPreset(preset)
                 showCreatePreset = false
-                editingPreset = null
+                editingPresetId = null
             }
         )
     }

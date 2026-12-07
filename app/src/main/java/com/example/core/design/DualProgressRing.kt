@@ -66,12 +66,19 @@ fun DualProgressRing(
         contentAlignment = Alignment.Center
     ) {
         Canvas(modifier = Modifier.size(sizeDp)) {
+            if (size.minDimension <= 1f) return@Canvas
             val center = Offset(size.width / 2f, size.height / 2f)
 
             val outerStroke = 11.dp.toPx()
             val outerRadius = size.minDimension / 2f - outerStroke / 2f - 4.dp.toPx()
+            val innerStroke = 9.dp.toPx()
+            val innerRadius = outerRadius - outerStroke - 6.dp.toPx()
+            if (outerRadius <= 1f || innerRadius <= 1f) return@Canvas
+
             val outerTopLeft = Offset(center.x - outerRadius, center.y - outerRadius)
             val outerArcSize = Size(outerRadius * 2, outerRadius * 2)
+            val safeKhatam = if (animatedKhatamProgress.isFinite()) animatedKhatamProgress.coerceIn(0f, 1f) else 0f
+            val safeDaily = if (animatedDailyProgress.isFinite()) animatedDailyProgress.coerceIn(0f, 1f) else 0f
 
             drawArc(
                 color = trackOuter,
@@ -82,11 +89,11 @@ fun DualProgressRing(
                 size = outerArcSize,
                 style = Stroke(width = outerStroke, cap = StrokeCap.Round)
             )
-            if (animatedKhatamProgress > 0f) {
+            if (safeKhatam > 0f) {
                 drawArc(
                     color = outerColor,
                     startAngle = -90f,
-                    sweepAngle = animatedKhatamProgress * 360f,
+                    sweepAngle = safeKhatam * 360f,
                     useCenter = false,
                     topLeft = outerTopLeft,
                     size = outerArcSize,
@@ -94,8 +101,6 @@ fun DualProgressRing(
                 )
             }
 
-            val innerStroke = 9.dp.toPx()
-            val innerRadius = outerRadius - outerStroke - 6.dp.toPx()
             val innerTopLeft = Offset(center.x - innerRadius, center.y - innerRadius)
             val innerArcSize = Size(innerRadius * 2, innerRadius * 2)
 
@@ -108,11 +113,11 @@ fun DualProgressRing(
                 size = innerArcSize,
                 style = Stroke(width = innerStroke, cap = StrokeCap.Round)
             )
-            if (animatedDailyProgress > 0f) {
+            if (safeDaily > 0f) {
                 drawArc(
                     color = innerColor,
                     startAngle = -90f,
-                    sweepAngle = animatedDailyProgress * 360f,
+                    sweepAngle = safeDaily * 360f,
                     useCenter = false,
                     topLeft = innerTopLeft,
                     size = innerArcSize,
@@ -125,7 +130,7 @@ fun DualProgressRing(
             Text(
                 "القرآن الكريم",
                 style = MaterialTheme.typography.labelSmall.copy(
-                    color = c.accent,
+                    color = c.accentInk,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 1.sp
                 )

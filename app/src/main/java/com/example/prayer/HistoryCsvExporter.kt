@@ -8,6 +8,7 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 @Immutable
 data class PrayerMonthlyBreakdown(
@@ -91,7 +92,7 @@ object HistoryCsvExporter {
         }
 
         return MonthlyWorshipSummary(
-            monthLabel = month.format(DateTimeFormatter.ofPattern("MMMM yyyy")),
+            monthLabel = month.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault())),
             totalLoggedPrayers = monthHistory.distinctBy { it.trackingDate to it.prayer }.size,
             daysElapsed = daysElapsed,
             perfectFiveCount = perfectFiveCount,

@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -86,7 +87,10 @@ internal fun MoreSearchAndFiltersBar(
             leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null, tint = c.textSecondary) },
             trailingIcon = if (searchQuery.isNotEmpty()) {
                 {
-                    IconButton(onClick = { onSearchChange("") }) {
+                    IconButton(
+                        onClick = { onSearchChange("") },
+                        modifier = Modifier.size(48.dp)
+                    ) {
                         Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.common_clear_search), tint = c.textSecondary)
                     }
                 }
@@ -426,6 +430,7 @@ private fun PinnableMoreRow(
     val c = LocalAppColors.current
     Row(
         modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         IconButton(
@@ -435,15 +440,17 @@ private fun PinnableMoreRow(
             Icon(
                 imageVector = if (pinned) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
                 contentDescription = if (pinned) "Unpin $title" else "Pin $title",
-                tint = if (pinned) c.accent else c.textSecondary,
+                tint = if (pinned) c.accentInk else c.textSecondary,
                 modifier = Modifier.size(20.dp)
             )
         }
-        NavigationRow(
-            title = title,
-            subtitle = subtitle,
-            trailing = trailing,
-            onClick = onClick
-        )
+        Box(modifier = Modifier.weight(1f)) {
+            NavigationRow(
+                title = title,
+                subtitle = subtitle,
+                trailing = trailing,
+                onClick = onClick
+            )
+        }
     }
 }

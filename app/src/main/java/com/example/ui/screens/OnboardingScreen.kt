@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -25,9 +27,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -39,6 +43,7 @@ import com.example.core.design.Motion
 import com.example.core.design.PrimaryButton
 import com.example.core.design.SecondaryButton
 import com.example.core.design.SimpleProgressBar
+import com.example.core.design.findActivity
 import com.example.domain.model.GeoMath
 import com.example.domain.model.LocationMode
 import com.example.domain.model.MosqueProfile
@@ -51,7 +56,9 @@ import com.example.domain.model.SuggestedCalculation
 import com.example.navigation.PermissionActions
 import com.example.ui.AppUiState
 import com.example.ui.AppViewModel
+import com.example.ui.completeOnboardingAndThen
 import com.example.ui.components.OfflineCityPickerDialog
+import com.example.ui.finishOnboardingAndThen
 import java.time.ZoneId
 import java.util.UUID
 
@@ -64,40 +71,62 @@ fun OnboardingScreen(
     permissions: PermissionActions,
     onFinish: () -> Unit
 ) {
-    var step by remember { mutableStateOf(0) }
+    var step by rememberSaveable { mutableStateOf(0) }
 
-    var placeName by remember { mutableStateOf("") }
-    var placeLatitude by remember { mutableStateOf("") }
-    var placeLongitude by remember { mutableStateOf("") }
+    var placeName by rememberSaveable { mutableStateOf("") }
+    var placeLatitude by rememberSaveable { mutableStateOf("") }
+    var placeLongitude by rememberSaveable { mutableStateOf("") }
 
-    var mosqueName by remember { mutableStateOf("") }
-    var mosqueAddress by remember { mutableStateOf("") }
-    var mosqueTimezone by remember { mutableStateOf(ZoneId.systemDefault().id) }
-    var mosqueLatitude by remember { mutableStateOf("") }
-    var mosqueLongitude by remember { mutableStateOf("") }
+    var mosqueName by rememberSaveable { mutableStateOf("") }
+    var mosqueAddress by rememberSaveable { mutableStateOf("") }
+    var mosqueTimezone by rememberSaveable { mutableStateOf(ZoneId.systemDefault().id) }
+    var mosqueLatitude by rememberSaveable { mutableStateOf("") }
+    var mosqueLongitude by rememberSaveable { mutableStateOf("") }
 
     var entries by remember {
         mutableStateOf(PrayerName.obligatories.map { ScheduleEntry(scheduleId = "", prayer = it) })
     }
-    var modeChoice by remember { mutableStateOf("MOSQUE") }
-    var reminders by remember { mutableStateOf(false) }
-    var automation by remember { mutableStateOf(false) }
-    var silence by remember { mutableStateOf(false) }
-    var silenceMinutes by remember { mutableStateOf("10") }
-    var finishError by remember { mutableStateOf<String?>(null) }
-    var cityPickerTarget by remember { mutableStateOf<String?>(null) }
+    var modeChoice by rememberSaveable { mutableStateOf("MOSQUE") }
+    var reminders by rememberSaveable { mutableStateOf(false) }
+    var automation by rememberSaveable { mutableStateOf(false) }
+    var silence by rememberSaveable { mutableStateOf(false) }
+    var silenceMinutes by rememberSaveable { mutableStateOf("10") }
+    var finishError by rememberSaveable { mutableStateOf<String?>(null) }
+    var cityPickerTarget by rememberSaveable { mutableStateOf<String?>(null) }
     var pickedCity by remember { mutableStateOf<OfflineCity?>(null) }
     var pickedCitySuggestion by remember { mutableStateOf<Pair<String, SuggestedCalculation>?>(null) }
-    var suggestionApplied by remember { mutableStateOf(false) }
+    var suggestionApplied by rememberSaveable { mutableStateOf(false) }
+    var saving by rememberSaveable { mutableStateOf(false) }
+
+    val context = LocalContext.current
+    BackHandler(enabled = !saving) {
+        if (step > 0) {
+            step -= 1
+        } else {
+            context.findActivity()?.moveTaskToBack(true)
+        }
+    }
+
+    fun skipSetup() {
+        if (saving) return
+        saving = true
+        viewModel.completeOnboardingAndThen {
+            saving = false
+            onFinish()
+        }
+    }
 
     fun finish() {
+        if (saving) return
         val latitude = mosqueLatitude.trim().takeIf { it.isNotEmpty() }?.toDoubleOrNull()
         val longitude = mosqueLongitude.trim().takeIf { it.isNotEmpty() }?.toDoubleOrNull()
         if ((latitude == null) != (longitude == null)) {
             finishError = "Enter both mosque coordinates, or leave both empty."
             return
         }
-        if (latitude != null && (!GeoMath.isValidLatitude(latitude) || !GeoMath.isValidLongitude(longitude!!))) {
+        if (latitude != null && longitude != null &&
+            (!GeoMath.isValidLatitude(latitude) || !GeoMath.isValidLongitude(longitude))
+        ) {
             finishError = "Coordinates must be valid latitude and longitude values."
             return
         }
@@ -107,7 +136,9 @@ fun OnboardingScreen(
             finishError = "Enter both place coordinates, or leave both empty."
             return
         }
-        if (placeLat != null && (!GeoMath.isValidLatitude(placeLat) || !GeoMath.isValidLongitude(placeLon!!))) {
+        if (placeLat != null && placeLon != null &&
+            (!GeoMath.isValidLatitude(placeLat) || !GeoMath.isValidLongitude(placeLon))
+        ) {
             finishError = "Place coordinates must be valid latitude and longitude values."
             return
         }
@@ -148,7 +179,8 @@ fun OnboardingScreen(
         } else null
         val mode = if (modeChoice == "AUTO") LocationMode.AUTOMATIC else LocationMode.MANUAL
         val minutes = silenceMinutes.toIntOrNull()?.coerceIn(1, 60) ?: 10
-        viewModel.finishOnboarding(
+        saving = true
+        viewModel.finishOnboardingAndThen(
             mosque = mosque,
             place = place,
             scheduleEntries = entries.map { it.copy(scheduleId = "") },
@@ -158,8 +190,10 @@ fun OnboardingScreen(
             silenceEnabled = silence,
             silenceMinutes = minutes,
             useCalculatedFallback = modeChoice == "CALCULATED"
-        )
-        onFinish()
+        ) {
+            saving = false
+            onFinish()
+        }
     }
 
     val c = LocalAppColors.current
@@ -172,14 +206,18 @@ fun OnboardingScreen(
             .imePadding()
             .padding(horizontal = AppLayout.ScreenMargin, vertical = AppLayout.TopHeaderGap)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Text(
                 stringResource(R.string.onboarding_quick_setup),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
-                color = c.textPrimary
+                color = c.textPrimary,
+                modifier = Modifier.weight(1f)
             )
-            Spacer(Modifier.weight(1f))
             Text(
                 stringResource(R.string.onboarding_step_progress, step + 1, ONBOARDING_STEPS),
                 style = MaterialTheme.typography.labelMedium,
@@ -268,7 +306,7 @@ fun OnboardingScreen(
                         onSilenceChange = { silence = it },
                         onSilenceMinutesChange = { silenceMinutes = it.filter { ch -> ch.isDigit() }.take(2); finishError = null },
                         onDismissError = { finishError = null },
-                        onSkipFinish = { viewModel.completeOnboarding(); onFinish() }
+                        onSkipFinish = { skipSetup() }
                     )
                 }
                 Spacer(Modifier.height(16.dp))
@@ -279,6 +317,7 @@ fun OnboardingScreen(
             if (step > 0) {
                 SecondaryButton(
                     stringResource(R.string.onboarding_back),
+                    enabled = !saving,
                     onClick = { step -= 1 },
                     modifier = Modifier.weight(1f)
                 )
@@ -286,14 +325,18 @@ fun OnboardingScreen(
             PrimaryButton(
                 text = if (step == ONBOARDING_STEPS - 1) stringResource(R.string.onboarding_finish)
                 else stringResource(R.string.onboarding_continue),
+                enabled = !saving,
                 onClick = { if (step == ONBOARDING_STEPS - 1) finish() else step += 1 },
                 modifier = Modifier.weight(1f)
             )
         }
         if (step < ONBOARDING_STEPS - 1) {
             TextButton(
-                onClick = { viewModel.completeOnboarding(); onFinish() },
-                modifier = Modifier.fillMaxWidth()
+                enabled = !saving,
+                onClick = { skipSetup() },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
             ) { Text(stringResource(R.string.onboarding_skip), color = c.textSecondary) }
         }
     }

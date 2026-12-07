@@ -86,13 +86,15 @@ fun TimeEntryField(
                 .heightIn(min = 48.dp)
                 .clickable(enabled = enabled) {
                     val initial = parsed ?: LocalTime.of(5, 0)
-                    TimePickerDialog(
-                        context,
-                        { _, hour, minute -> onValueChange(WallClock.format(LocalTime.of(hour, minute))) },
-                        initial.hour,
-                        initial.minute,
-                        use24Hour
-                    ).show()
+                    runCatching {
+                        TimePickerDialog(
+                            context.findActivity() ?: context,
+                            { _, hour, minute -> onValueChange(WallClock.format(LocalTime.of(hour, minute))) },
+                            initial.hour,
+                            initial.minute,
+                            use24Hour
+                        ).show()
+                    }
                 }
         ) {
             Box(
@@ -106,9 +108,14 @@ fun TimeEntryField(
 }
 
 @Composable
-fun LabeledValue(label: String, value: String, valueColor: Color = LocalAppColors.current.textPrimary) {
+fun LabeledValue(
+    label: String,
+    value: String,
+    valueColor: Color = LocalAppColors.current.textPrimary,
+    modifier: Modifier = Modifier
+) {
     val c = LocalAppColors.current
-    Column {
+    Column(modifier = modifier) {
         Text(label, style = MaterialTheme.typography.labelSmall, color = c.textSecondary)
         Text(
             value,
@@ -166,7 +173,7 @@ fun EmptyState(
                 .border(1.dp, c.accent.copy(alpha = 0.35f), CircleShape),
             contentAlignment = Alignment.Center
         ) {
-            Icon(imageVector = icon, contentDescription = null, tint = c.accent, modifier = Modifier.size(28.dp))
+            Icon(imageVector = icon, contentDescription = null, tint = c.accentInk, modifier = Modifier.size(28.dp))
         }
         Text(text = title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = c.textPrimary, textAlign = TextAlign.Center)
         Text(text = body, style = MaterialTheme.typography.bodySmall, color = c.textSecondary, textAlign = TextAlign.Center)
@@ -188,7 +195,7 @@ fun SimpleProgressBar(progress: Float, modifier: Modifier = Modifier) {
     ) {
         Box(
             modifier = Modifier
-                .fillMaxWidth(progress.coerceIn(0f, 1f))
+                .fillMaxWidth((if (progress.isFinite()) progress.coerceIn(0f, 1f) else 0f))
                 .height(8.dp)
                 .background(c.accent, RoundedCornerShape(999.dp))
         )

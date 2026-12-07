@@ -3,6 +3,7 @@ package com.example.prayer
 import android.content.Context
 import android.util.Log
 import androidx.core.app.NotificationManagerCompat
+import com.example.core.notifications.NotificationChannels
 import com.example.core.notifications.PrayerNotificationFactory
 import com.example.core.notifications.ReminderAudioPlayer
 import com.example.data.local.NamazDatabase
@@ -74,7 +75,9 @@ class PrayerNotificationDispatcher(
             }
         }
 
-        if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) {
+        val enabled = NotificationChannels.canPostNotifications(context) &&
+            runCatching { NotificationManagerCompat.from(context).areNotificationsEnabled() }.getOrDefault(true)
+        if (!enabled) {
             dao.markDelivered(occurrence.id, System.currentTimeMillis())
             rebuildCoordinator.rebuild("Notification permission missing")
             return
@@ -133,9 +136,22 @@ class PrayerNotificationDispatcher(
             redactDetails = settings.redactNotificationDetails
         )
 
-        NotificationManagerCompat.from(context)
-            .notify(PrayerAlarmScheduler.stableRequestCode("notification|${occurrence.id}"), notification)
+        val posted = try {
+            NotificationManagerCompat.from(context)
+                .notify(PrayerAlarmScheduler.stableRequestCode("notification|${occurrence.id}"), notification)
+            true
+        } catch (err: SecurityException) {
+            Log.w(TAG, "Missing notification permission for ${occurrence.id}", err)
+            false
+        } catch (err: Exception) {
+            Log.w(TAG, "Could not post prayer notification for ${occurrence.id}", err)
+            false
+        }
         dao.markDelivered(occurrence.id, System.currentTimeMillis())
+        if (!posted) {
+            rebuildCoordinator.rebuild("Notification delivery blocked")
+            return
+        }
 
         when (soundMode) {
             ReminderSoundMode.CUSTOM_AUDIO -> {
@@ -173,7 +189,9 @@ class PrayerNotificationDispatcher(
     suspend fun deliverTestAlert() {
         val settings = settingsRepository.current()
         val now = System.currentTimeMillis()
-        if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) {
+        val testEnabled = NotificationChannels.canPostNotifications(context) &&
+            runCatching { NotificationManagerCompat.from(context).areNotificationsEnabled() }.getOrDefault(true)
+        if (!testEnabled) {
             Log.w(TAG, "Test alarm fired, but notifications are disabled by system policy")
             settingsRepository.setTestAlarmState("Blocked: notifications disabled", now)
             return
@@ -182,9 +200,22 @@ class PrayerNotificationDispatcher(
             soundMode = settings.reminderSoundMode,
             inexact = !PrayerAlarmScheduler(context).canUseExactAlarms()
         )
-        NotificationManagerCompat.from(context)
-            .notify(PrayerAlarmScheduler.TEST_ALARM_REQUEST_CODE, notification)
-        settingsRepository.setTestAlarmState("Delivered", now)
+        val posted = try {
+            NotificationManagerCompat.from(context)
+                .notify(PrayerAlarmScheduler.TEST_ALARM_REQUEST_CODE, notification)
+            true
+        } catch (err: SecurityException) {
+            Log.w(TAG, "Missing permission for test notification", err)
+            false
+        } catch (err: Exception) {
+            Log.w(TAG, "Could not post test notification", err)
+            false
+        }
+        settingsRepository.setTestAlarmState(
+            if (posted) "Delivered" else "Blocked: notification failed",
+            now
+        )
+        if (!posted) return
         if (settings.reminderSoundMode == ReminderSoundMode.SHORT_TONE ||
             settings.reminderSoundMode == ReminderSoundMode.CUSTOM_AUDIO
         ) {

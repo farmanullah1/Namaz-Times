@@ -40,7 +40,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -84,7 +86,7 @@ fun SunnahWindowsCard(
     val c = LocalAppColors.current
     val motion = LocalMotion.current
     val use24Hour = LocalUse24HourClock.current
-    var expanded by remember { mutableStateOf(false) }
+    var expanded by rememberSaveable { mutableStateOf(false) }
 
     val zone = today?.zone ?: ZoneId.systemDefault()
     val liveNowMillis = clockTickFlow?.collectAsStateWithLifecycle()?.value?.nowMillis ?: nowMillis
@@ -110,14 +112,14 @@ fun SunnahWindowsCard(
                     .clickable { expanded = !expanded }
                     .testTag("sunnah_windows_toggle"),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.weight(1f)
                 ) {
-                    Icon(Icons.Outlined.WbTwilight, contentDescription = null, tint = c.accent, modifier = Modifier.size(20.dp))
+                    Icon(Icons.Outlined.WbTwilight, contentDescription = null, tint = c.accentInk, modifier = Modifier.size(20.dp))
                     Column {
                         Text(
                             text = "Sunnah & Night Windows · النوافل",
@@ -218,7 +220,7 @@ private fun SunnahWindowRow(
             .background(c.glassSurfaceStrong)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = c.textPrimary)
@@ -232,7 +234,7 @@ private fun SunnahWindowRow(
                     fontFeatureSettings = "tnum"
                 ),
                 fontWeight = FontWeight.SemiBold,
-                color = c.accent
+                color = c.accentInk
             )
             Text(
                 text = "Calculated",
@@ -310,12 +312,12 @@ fun MultiMosqueComparisonStrip(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Icon(Icons.Outlined.Mosque, contentDescription = null, tint = c.accent, modifier = Modifier.size(14.dp))
+                            Icon(Icons.Outlined.Mosque, contentDescription = null, tint = c.accentInk, modifier = Modifier.size(14.dp))
                             Text(
                                 text = mosque.name,
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (isSelected) c.accent else c.textPrimary,
+                                color = if (isSelected) c.accentInk else c.textPrimary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -364,6 +366,7 @@ fun ShareTimetableSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
                 .padding(
                     start = AppLayout.ScreenMargin,
                     end = AppLayout.ScreenMargin,

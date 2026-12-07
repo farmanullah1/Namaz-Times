@@ -52,6 +52,7 @@ import com.example.ui.today.TodayQasrCard
 import kotlinx.coroutines.flow.StateFlow
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.util.Locale
 
 internal class TodayContentActions(
     val onOpenPlaces: () -> Unit,
@@ -111,7 +112,7 @@ internal fun TodayResponsiveColumns(
     val fastingReason = when {
         isRamadan -> "Ramadan Mubarak · الشهر المبارك"
         isWhiteDays -> "Ayyam al-Beed (White Days)"
-        isMonThu -> "Sunnah Fast · ${date.dayOfWeek.name.lowercase().replaceFirstChar { it.uppercase() }}"
+        isMonThu -> "Sunnah Fast · ${date.dayOfWeek.name.lowercase(Locale.ROOT).replaceFirstChar { it.uppercase(Locale.ROOT) }}"
         else -> "Suhoor & Iftar tracker"
     }
     val showFastingBanner = state.settings.fastingModeEnabled || isRamadan || isMonThu || isWhiteDays

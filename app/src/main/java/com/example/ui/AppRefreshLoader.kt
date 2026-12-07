@@ -19,6 +19,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.LocalDate
 
@@ -27,10 +28,12 @@ internal class AppRefreshLoader(
     private val prayerQuran: AppPrayerQuranCoordinator,
     private val clockTick: MutableStateFlow<ClockTick>
 ) {
+    @Volatile
     var lastReloadedDate: LocalDate? = null
         private set
 
-    suspend fun refreshFromStorage(): Unit = coroutineScope {
+    suspend fun refreshFromStorage(): Unit = withContext(Dispatchers.Default) {
+        coroutineScope {
         val context = ctx.application
         val settingsDeferred = async(Dispatchers.IO) { ctx.graph.settingsRepository.current() }
         val snapshotDeferred = async(Dispatchers.IO) { ctx.graph.mosqueRepository.snapshot() }
@@ -49,9 +52,15 @@ internal class AppRefreshLoader(
         val firstSessionDate = firstSessionDeferred.await()
         val quranSettings = settings.quran.copy(startedOn = settings.quran.startedOn ?: firstSessionDate ?: today.today)
         if (goalsDeferred.await().isEmpty() && quranSettings.startedOn != null) {
-            ctx.graph.quranRepository.setDailyGoal(quranSettings.dailyGoal, quranSettings.startedOn)
+            withContext(Dispatchers.IO) {
+                ctx.graph.quranRepository.setDailyGoal(quranSettings.dailyGoal, quranSettings.startedOn)
+            }
         }
-        if (quranSettings != settings.quran) ctx.graph.settingsRepository.setQuranSettings(quranSettings)
+        if (quranSettings != settings.quran) {
+            withContext(Dispatchers.IO) {
+                ctx.graph.settingsRepository.setQuranSettings(quranSettings)
+            }
+        }
 
         val nowMs = now.toEpochMilli()
         val quranKey = prayerQuran.quranDateKey(quranSettings, today, now)
@@ -150,6 +159,7 @@ internal class AppRefreshLoader(
                 schedulingHorizonEndMillis = futureAlarms.maxOfOrNull { a -> a.scheduledAtMillis },
                 nextArmedOccurrenceLabel = nextArmedLabel
             )
+        }
         }
     }
 

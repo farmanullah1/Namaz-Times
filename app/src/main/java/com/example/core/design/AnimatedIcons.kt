@@ -70,11 +70,13 @@ fun AnimatedCheck(checked: Boolean, modifier: Modifier = Modifier, size: Dp = 40
         label = "checkProgress"
     )
     Canvas(modifier.size(size)) {
+        if (this.size.minDimension <= 1f) return@Canvas
         val w = this.size.width
         val h = this.size.height
-        drawCircle(color = c.accent, alpha = progress)
+        val cleanProgress = if (progress.isFinite()) progress.coerceIn(0f, 1f) else 0f
+        drawCircle(color = c.accent, alpha = cleanProgress)
         drawCircle(color = if (checked) c.accent else c.textSecondary.copy(alpha = 0.45f), style = Stroke(width = 2.dp.toPx()))
-        if (progress > 0f) {
+        if (cleanProgress > 0f) {
             val path = Path().apply {
                 moveTo(w * 0.28f, h * 0.52f)
                 lineTo(w * 0.44f, h * 0.68f)
@@ -83,7 +85,7 @@ fun AnimatedCheck(checked: Boolean, modifier: Modifier = Modifier, size: Dp = 40
             val measure = PathMeasure()
             measure.setPath(path, false)
             val segment = Path()
-            measure.getSegment(0f, measure.length * progress, segment, true)
+            measure.getSegment(0f, measure.length * cleanProgress, segment, true)
             drawPath(
                 segment,
                 color = c.onAccent,
@@ -124,15 +126,21 @@ fun SwingingBell(enabled: Boolean, tint: Color, modifier: Modifier = Modifier, s
 fun BreathingIcon(icon: ImageVector, modifier: Modifier = Modifier, size: Dp = 48.dp) {
     val c = LocalAppColors.current
     val motion = LocalMotion.current
-    val transition = rememberInfiniteTransition(label = "breathing")
-    val breath by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = if (motion.reduced) 0f else 1f,
-        animationSpec = infiniteRepeatable(tween(3600, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "breath"
-    )
+    val breath = if (motion.reduced) {
+        0f
+    } else {
+        val transition = rememberInfiniteTransition(label = "breathing")
+        val animated by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(3600, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+            label = "breath"
+        )
+        animated
+    }
     Box(modifier.size(size + 24.dp), contentAlignment = Alignment.Center) {
         Canvas(Modifier.matchParentSize()) {
+            if (this.size.minDimension <= 1f) return@Canvas
             drawCircle(
                 c.accent.copy(alpha = 0.14f + 0.10f * breath),
                 radius = this.size.minDimension / 2f * (0.92f + 0.08f * breath)
@@ -141,7 +149,7 @@ fun BreathingIcon(icon: ImageVector, modifier: Modifier = Modifier, size: Dp = 4
         Icon(
             icon,
             contentDescription = null,
-            tint = c.accent,
+            tint = c.accentInk,
             modifier = Modifier
                 .size(size)
                 .graphicsLayer {
@@ -200,12 +208,14 @@ fun RollingCountdown(
 /** Unwraps an angle so the spring always takes the shortest path (no 359° to 0° spin). */
 @Composable
 fun rememberUnwrappedAngle(target: Float): Float {
-    var unwrapped by remember { mutableFloatStateOf(target) }
-    LaunchedEffect(target) {
-        val diff = (((target - unwrapped) % 360f) + 540f) % 360f - 180f
-        unwrapped += diff
+    val cleanTarget = if (target.isFinite()) target else 0f
+    var unwrapped by remember { mutableFloatStateOf(cleanTarget) }
+    LaunchedEffect(cleanTarget) {
+        if (!unwrapped.isFinite()) unwrapped = cleanTarget
+        val diff = (((cleanTarget - unwrapped) % 360f) + 540f) % 360f - 180f
+        unwrapped += if (diff.isFinite()) diff else 0f
     }
-    return unwrapped
+    return if (unwrapped.isFinite()) unwrapped else 0f
 }
 
 /**
@@ -223,9 +233,10 @@ fun QiblaArrow(
     val c = LocalAppColors.current
     val motion = LocalMotion.current
     val haptic = LocalHapticFeedback.current
-    val normalized = ((qiblaRelativeDegrees % 360f) + 540f) % 360f - 180f
+    val cleanRelative = if (qiblaRelativeDegrees.isFinite()) qiblaRelativeDegrees else 0f
+    val normalized = ((cleanRelative % 360f) + 540f) % 360f - 180f
     val aligned = abs(normalized) <= 3f
-    val unwrapped = rememberUnwrappedAngle(qiblaRelativeDegrees)
+    val unwrapped = rememberUnwrappedAngle(cleanRelative)
     val rotation by animateFloatAsState(
         targetValue = unwrapped,
         animationSpec = if (motion.reduced) snap() else spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessLow),
@@ -241,6 +252,7 @@ fun QiblaArrow(
     }
     Box(modifier.size(size), contentAlignment = Alignment.Center) {
         Canvas(Modifier.matchParentSize()) {
+            if (this.size.minDimension <= 1f) return@Canvas
             drawCircle(ringColor, style = Stroke(width = (if (aligned) 6.dp else 2.dp).toPx()))
         }
         Icon(
@@ -249,7 +261,7 @@ fun QiblaArrow(
             tint = if (aligned) c.success else c.accent,
             modifier = Modifier
                 .size(size * 0.5f)
-                .graphicsLayer { rotationZ = rotation }
+                .graphicsLayer { rotationZ = if (rotation.isFinite()) rotation else 0f }
         )
     }
 }

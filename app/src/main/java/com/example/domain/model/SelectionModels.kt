@@ -38,11 +38,9 @@ fun resolveMosqueSelection(
     candidates: List<CandidatePlace>,
     now: Instant
 ): MosqueSelection {
-    val temporaryStillActive = state.temporaryMosqueId != null &&
-        state.temporaryExpiresAt?.isAfter(now) == true
-
-    if (temporaryStillActive) {
-        return MosqueSelection.Selected(state.temporaryMosqueId!!, "Temporary user override")
+    val tempId = state.temporaryMosqueId
+    if (tempId != null && state.temporaryExpiresAt?.isAfter(now) == true) {
+        return MosqueSelection.Selected(tempId, "Temporary user override")
     }
 
     if (state.mode == LocationMode.MANUAL && state.manuallySelectedMosqueId != null) {
@@ -52,17 +50,17 @@ fun resolveMosqueSelection(
     val valid = candidates.filter { it.isEnabled && !it.isArchived && it.mosqueProfileId != null }
 
     if (state.mode == LocationMode.AUTOMATIC) {
-        val boundary = valid.filter { it.isInsideBoundary }
-        if (boundary.isNotEmpty()) {
-            val winner = boundary.sortedWith(candidateComparator).first()
-            return MosqueSelection.Selected(winner.mosqueProfileId!!, "Active saved place boundary")
+        val boundaryWinner = valid.filter { it.isInsideBoundary }.sortedWith(candidateComparator).firstOrNull()
+        val boundaryMosqueId = boundaryWinner?.mosqueProfileId
+        if (boundaryMosqueId != null) {
+            return MosqueSelection.Selected(boundaryMosqueId, "Active saved place boundary")
         }
     }
 
-    val priority = valid.filter { it.isPriorityLocation }
-    if (priority.isNotEmpty()) {
-        val winner = priority.sortedWith(candidateComparator).first()
-        return MosqueSelection.Selected(winner.mosqueProfileId!!, "User priority place")
+    val priorityWinner = valid.filter { it.isPriorityLocation }.sortedWith(candidateComparator).firstOrNull()
+    val priorityMosqueId = priorityWinner?.mosqueProfileId
+    if (priorityMosqueId != null) {
+        return MosqueSelection.Selected(priorityMosqueId, "User priority place")
     }
 
     val nearest = valid
@@ -70,9 +68,12 @@ fun resolveMosqueSelection(
         .sortedWith(candidateComparator)
         .firstOrNull()
 
-    return nearest?.let {
-        MosqueSelection.Selected(it.mosqueProfileId!!, "Nearest saved mosque")
-    } ?: MosqueSelection.UseCalculatedFallback
+    val nearestMosqueId = nearest?.mosqueProfileId
+    return if (nearestMosqueId != null) {
+        MosqueSelection.Selected(nearestMosqueId, "Nearest saved mosque")
+    } else {
+        MosqueSelection.UseCalculatedFallback
+    }
 }
 
 private val candidateComparator: Comparator<CandidatePlace> =

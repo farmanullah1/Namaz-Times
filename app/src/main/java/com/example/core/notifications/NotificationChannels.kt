@@ -1,11 +1,14 @@
 package com.example.core.notifications
 
+import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
+import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.media.RingtoneManager
 import android.os.Build
+import androidx.core.content.ContextCompat
 import com.example.R
 
 enum class PrayerChannel(val id: String, val titleRes: Int, val importance: Int) {
@@ -18,6 +21,11 @@ enum class PrayerChannel(val id: String, val titleRes: Int, val importance: Int)
 }
 
 object NotificationChannels {
+
+    fun canPostNotifications(context: Context): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
 
     fun ensureChannels(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return

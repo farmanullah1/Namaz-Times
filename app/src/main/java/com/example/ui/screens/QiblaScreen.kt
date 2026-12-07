@@ -22,6 +22,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -66,7 +67,7 @@ fun QiblaScreen(
     val pitchDegrees by compass.pitchDegrees.collectAsState()
     val rollDegrees by compass.rollDegrees.collectAsState()
 
-    var fullScreenCompass by remember { mutableStateOf(false) }
+    var fullScreenCompass by rememberSaveable { mutableStateOf(false) }
 
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(compass, lifecycleOwner) {
@@ -91,12 +92,12 @@ fun QiblaScreen(
     val place = state.today?.place
     val lastKnown = state.settings.lastLocation
 
-    var manualLatitudeText by remember { mutableStateOf("") }
-    var manualLongitudeText by remember { mutableStateOf("") }
-    var manualLatitude by remember { mutableStateOf<Double?>(null) }
-    var manualLongitude by remember { mutableStateOf<Double?>(null) }
-    var manualError by remember { mutableStateOf<String?>(null) }
-    var mapsError by remember { mutableStateOf<String?>(null) }
+    var manualLatitudeText by rememberSaveable { mutableStateOf("") }
+    var manualLongitudeText by rememberSaveable { mutableStateOf("") }
+    var manualLatitude by rememberSaveable { mutableStateOf<Double?>(null) }
+    var manualLongitude by rememberSaveable { mutableStateOf<Double?>(null) }
+    var manualError by rememberSaveable { mutableStateOf<String?>(null) }
+    var mapsError by rememberSaveable { mutableStateOf<String?>(null) }
 
     val latitude = manualLatitude ?: mosque?.latitude ?: place?.latitude ?: lastKnown?.latitude
     val longitude = manualLongitude ?: mosque?.longitude ?: place?.longitude ?: lastKnown?.longitude
@@ -122,8 +123,8 @@ fun QiblaScreen(
             }
         }
     }
-    var showCelestialMarkers by remember { mutableStateOf(true) }
-    var guideMode by remember { mutableStateOf(CelestialGuideMode.SENSOR) }
+    var showCelestialMarkers by rememberSaveable { mutableStateOf(true) }
+    var guideMode by rememberSaveable { mutableStateOf(CelestialGuideMode.SENSOR) }
     val celestial = remember(latitude, longitude, bearing, epochMinute) {
         if (latitude != null && longitude != null && bearing != null) {
             CelestialBearingCalculator.snapshot(

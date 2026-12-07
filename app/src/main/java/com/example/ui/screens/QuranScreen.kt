@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -29,6 +30,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -66,18 +68,26 @@ fun QuranScreen(
     val c = LocalAppColors.current
     val snapshot = state.quran
     val settings = state.settings.quran
-    var showAddDialog by remember { mutableStateOf(false) }
-    var showCorrectDialog by remember { mutableStateOf<LocalDate?>(null) }
-    var showSurplusConfirm by remember { mutableStateOf(false) }
-    var showKhatamCalculator by remember { mutableStateOf(false) }
-    var selectedJuzNumber by remember { mutableIntStateOf(1) }
-    var surahQuery by remember { mutableStateOf("") }
-    var activeFilter by remember { mutableStateOf(QuranRukuFilter.ALL) }
-    var expandedSurahNumber by remember { mutableStateOf<Int?>(null) }
-    var showJuzMatrix by remember { mutableStateOf(false) }
-    var showSavedNotesCard by remember { mutableStateOf(false) }
-    var showSurahJuzJump by remember { mutableStateOf(false) }
-    var editingNoteTarget by remember { mutableStateOf<Triple<String, SurahInfo, Int>?>(null) }
+    var showAddDialog by rememberSaveable { mutableStateOf(false) }
+    var showCorrectDialog by rememberSaveable { mutableStateOf<LocalDate?>(null) }
+    var showSurplusConfirm by rememberSaveable { mutableStateOf(false) }
+    var showKhatamCalculator by rememberSaveable { mutableStateOf(false) }
+    var selectedJuzNumber by rememberSaveable { mutableIntStateOf(1) }
+    var surahQuery by rememberSaveable { mutableStateOf("") }
+    var activeFilter by rememberSaveable { mutableStateOf(QuranRukuFilter.ALL) }
+    var expandedSurahNumber by rememberSaveable { mutableStateOf<Int?>(null) }
+    var showJuzMatrix by rememberSaveable { mutableStateOf(false) }
+    var showSavedNotesCard by rememberSaveable { mutableStateOf(false) }
+    var showSurahJuzJump by rememberSaveable { mutableStateOf(false) }
+    var editingNoteKey by rememberSaveable { mutableStateOf<String?>(null) }
+    val editingNoteTarget = remember(editingNoteKey) {
+        editingNoteKey?.let { key ->
+            val surahName = key.substringBefore(':')
+            val rukuNum = key.substringAfter(':', "").toIntOrNull()
+            val surah = QuranStructureData.surahs.firstOrNull { it.nameEnglish == surahName }
+            if (surah != null && rukuNum != null) Triple(key, surah, rukuNum) else null
+        }
+    }
 
     PredictiveBackHandler(enabled = surahQuery.isNotBlank()) { progress ->
         try {
@@ -242,8 +252,7 @@ fun QuranScreen(
                         },
                         onToggleBookmark = { key -> viewModel.toggleBookmarkedRuku(key) },
                         onEditNote = { rukuNum ->
-                            val key = "${surah.nameEnglish}:$rukuNum"
-                            editingNoteTarget = Triple(key, surah, rukuNum)
+                            editingNoteKey = "${surah.nameEnglish}:$rukuNum"
                         }
                     )
                 }
@@ -252,7 +261,10 @@ fun QuranScreen(
                 item { SectionTitle("Today's recorded sessions") }
                 items(state.quranSessionsToday, key = { it.id }) { session ->
                     FrostedCard {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             Column(Modifier.weight(1f)) {
                                 Text(
                                     "${session.rukus} Ruku" + (session.surah?.let { " · $it" } ?: ""),
@@ -287,9 +299,12 @@ fun QuranScreen(
             }
             if (snapshot.recentDays.isNotEmpty()) {
                 item { SectionTitle("Recent reading days") }
-                items(snapshot.recentDays, key = { it.dateKey }) { day ->
+                items(snapshot.recentDays, key = { it.dateKey.toString() }) { day ->
                     FrostedCard {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             Column(Modifier.weight(1f)) {
                                 Text(
                                     day.dateKey.format(DateTimeFormatter.ofPattern("EEE, d MMM", Locale.getDefault())),
@@ -307,8 +322,11 @@ fun QuranScreen(
                                     color = c.textSecondary
                                 )
                             }
-                            if (day.targetSatisfied) Pill("Met", color = c.accent) else Pill("Missed")
-                            TextButton(onClick = { showCorrectDialog = day.dateKey }) { Text("Correct", color = c.accent) }
+                            if (day.targetSatisfied) Pill("Met", color = c.accentInk) else Pill("Missed")
+                            TextButton(
+                                onClick = { showCorrectDialog = day.dateKey },
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                            ) { Text("Correct", color = c.accentInk) }
                         }
                     }
                 }
@@ -435,8 +453,7 @@ fun QuranScreen(
                             },
                             onToggleBookmark = { key -> viewModel.toggleBookmarkedRuku(key) },
                             onEditNote = { rukuNum ->
-                                val key = "${surah.nameEnglish}:$rukuNum"
-                                editingNoteTarget = Triple(key, surah, rukuNum)
+                                editingNoteKey = "${surah.nameEnglish}:$rukuNum"
                             }
                         )
                     }
@@ -461,7 +478,7 @@ fun QuranScreen(
         onDismissAdd = { showAddDialog = false },
         onDismissCorrect = { showCorrectDialog = null },
         onDismissSurplus = { showSurplusConfirm = false },
-        onDismissNote = { editingNoteTarget = null },
+        onDismissNote = { editingNoteKey = null },
         onDismissJump = { showSurahJuzJump = false },
         onSelectJuzFromJump = { juz ->
             selectedJuzNumber = juz

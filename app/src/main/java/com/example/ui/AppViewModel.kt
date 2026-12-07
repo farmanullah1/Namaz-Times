@@ -279,7 +279,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 _uiState.update { it.copy(activeErrorBanner = null) }
             } catch (cancel: CancellationException) {
                 throw cancel
-            } catch (error: Exception) {
+            } catch (error: Throwable) {
                 val msg = error.message?.takeIf { it.isNotBlank() } ?: "The app could not refresh its local data."
                 reportError("Storage", msg, showBanner = true, title = "Could not refresh schedule", actionLabel = "Retry") { refreshFromStorage() }
             }
@@ -292,11 +292,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch(exceptionGuard) {
             _uiState.update { it.copy(busy = true) }
             try {
-                block()
+                withContext(Dispatchers.IO) { block() }
                 refreshFromStorage()
             } catch (cancel: CancellationException) {
                 throw cancel
-            } catch (error: Exception) {
+            } catch (error: Throwable) {
                 reportError(area = "Action", message = error.message?.takeIf { it.isNotBlank() } ?: "That action could not be completed.")
             } finally {
                 _uiState.update { it.copy(busy = false) }
@@ -311,7 +311,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 if (refreshWidgets) refreshWidgetsSafely()
             } catch (cancel: CancellationException) {
                 throw cancel
-            } catch (error: Exception) {
+            } catch (error: Throwable) {
                 reportError(area = "Preferences", message = error.message?.takeIf { it.isNotBlank() } ?: "That preference could not be updated.")
             }
         }

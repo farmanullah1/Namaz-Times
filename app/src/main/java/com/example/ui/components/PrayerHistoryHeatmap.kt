@@ -13,8 +13,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -23,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,7 +63,7 @@ fun PrayerHistoryHeatmap(
         history.groupBy { it.trackingDate }
     }
 
-    var selectedDate by remember { mutableStateOf<LocalDate?>(null) }
+    var selectedDate by rememberSaveable { mutableStateOf<LocalDate?>(null) }
 
     val totalCompletedIn28Days = remember(history, today) {
         val cutoff = today.minusDays(27)
@@ -83,7 +86,7 @@ fun PrayerHistoryHeatmap(
                     modifier = Modifier.weight(1f)
                 )
                 Spacer(Modifier.width(8.dp))
-                Pill("$completionPercentage% · 4 wks", color = c.accent, background = c.accentSoft)
+                Pill("$completionPercentage% · 4 wks", color = c.accentInk, background = c.accentSoft)
             }
 
             Text(
@@ -176,7 +179,7 @@ fun PrayerHistoryHeatmap(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text("· 0", style = MaterialTheme.typography.labelSmall, color = c.textSecondary)
-                    Text("◐ 1–4", style = MaterialTheme.typography.labelSmall, color = c.accent)
+                    Text("◐ 1–4", style = MaterialTheme.typography.labelSmall, color = c.accentInk)
                     Text("✓ 5/5 Prayed", style = MaterialTheme.typography.labelSmall, color = c.success)
                 }
             }
@@ -217,12 +220,15 @@ fun PrayerHistoryHeatmap(
                 )
             },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     Text(
                         "${records.size} of 5 prayers marked",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = if (records.size == 5) c.success else c.accent
+                        color = if (records.size == 5) c.success else c.accentInk
                     )
                     PrayerName.obligatories.forEach { prayer ->
                         val record = records.firstOrNull { it.prayer == prayer }
@@ -233,7 +239,7 @@ fun PrayerHistoryHeatmap(
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(Modifier.weight(1f)) {
@@ -253,7 +259,7 @@ fun PrayerHistoryHeatmap(
                                     }
                                 }
                                 if (record != null) {
-                                    Pill("Prayed", color = c.accent, background = c.accentSoft)
+                                    Pill("Prayed", color = c.accentInk, background = c.accentSoft)
                                 } else {
                                     Text(
                                         "Unmarked",
@@ -267,7 +273,7 @@ fun PrayerHistoryHeatmap(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { selectedDate = null }) { Text("Close", color = c.accent) }
+                TextButton(onClick = { selectedDate = null }) { Text("Close", color = c.accentInk) }
             }
         )
     }

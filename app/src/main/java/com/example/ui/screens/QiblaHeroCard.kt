@@ -41,10 +41,11 @@ import com.example.core.design.LabeledValue
 import com.example.core.design.LocalAppColors
 import com.example.core.design.LocalMotion
 import com.example.core.design.SecondaryGlassButton
+import com.example.core.time.safeRoundToInt
 import com.example.qibla.CelestialSnapshot
 import com.example.qibla.CompassAccuracy
 import com.example.qibla.QiblaCalculator
-import kotlin.math.roundToInt
+import java.util.Locale
 
 @Composable
 internal fun QiblaHeroCompassCard(
@@ -93,18 +94,18 @@ internal fun QiblaHeroCompassCard(
             } else {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            "${bearing.roundToInt()}°",
+                            "${bearing.safeRoundToInt()}°",
                             style = MaterialTheme.typography.displayMedium.copy(
                                 fontFamily = JetBrainsMonoFamily,
                                 fontFeatureSettings = "tnum"
                             ),
                             fontWeight = FontWeight.Bold,
-                            color = if (isAligned) c.success else c.accent
+                            color = if (isAligned) c.success else c.accentInk
                         )
                         Text(
                             "Angle toward Makkah · مكة المكرمة",
@@ -127,12 +128,12 @@ internal fun QiblaHeroCompassCard(
                                 Icon(
                                     imageVector = Icons.Filled.Fullscreen,
                                     contentDescription = "Open full-screen Qibla compass",
-                                    tint = c.accent
+                                    tint = c.accentInk
                                 )
                             }
                         }
                         Text(
-                            distanceKm?.let { "%,.0f km to Makkah".format(it) } ?: "",
+                            distanceKm?.takeIf { it.isFinite() }?.let { String.format(Locale.getDefault(), "%,.0f km to Makkah", it) } ?: "",
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontFamily = JetBrainsMonoFamily,
                                 fontFeatureSettings = "tnum"
@@ -146,7 +147,7 @@ internal fun QiblaHeroCompassCard(
                     val refBody = if (effectiveGuideMode == CelestialGuideMode.SUN_TOP) celestial?.sun else celestial?.moon
                     InfoBanner(
                         text = "${effectiveGuideMode.label} active: aim top of phone toward ${refBody?.name ?: "sky marker"} " +
-                            "(${refBody?.azimuthDegrees?.roundToInt() ?: 0}°). ${refBody?.directionalCue.orEmpty()}."
+                            "(${refBody?.azimuthDegrees?.safeRoundToInt() ?: 0}°). ${refBody?.directionalCue.orEmpty()}."
                     )
                 } else if (sensorAvailable) {
                     val bannerColor by animateColorAsState(
@@ -170,7 +171,7 @@ internal fun QiblaHeroCompassCard(
                             Icon(
                                 imageVector = if (isAligned) Icons.Default.CheckCircle else Icons.Default.Explore,
                                 contentDescription = null,
-                                tint = if (isAligned) c.success else c.accent,
+                                tint = if (isAligned) c.success else c.accentInk,
                                 modifier = Modifier.size(22.dp)
                             )
                             Spacer(Modifier.width(10.dp))
@@ -179,14 +180,14 @@ internal fun QiblaHeroCompassCard(
                                     if (isAligned) "Facing Qibla"
                                     else {
                                         val turnDirection = if (((heading - bearing + 360) % 360) > 180) "Turn right" else "Turn left"
-                                        "$turnDirection · ${difference?.roundToInt()}° to go"
+                                        "$turnDirection · ${difference?.safeRoundToInt() ?: 0}° to go"
                                     },
                                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                                     color = if (isAligned) c.success else c.textPrimary
                                 )
                                 Text(
                                     buildString {
-                                        append(if (isAligned) "Center bubble level keeps reading steady" else "Phone heading ${heading.roundToInt()}° · Qibla ${bearing.roundToInt()}°")
+                                        append(if (isAligned) "Center bubble level keeps reading steady" else "Phone heading ${heading.safeRoundToInt()}° · Qibla ${bearing.safeRoundToInt()}°")
                                         if (!isLevel) append(" · Hold phone flat")
                                     },
                                     style = MaterialTheme.typography.labelSmall.copy(
@@ -201,7 +202,7 @@ internal fun QiblaHeroCompassCard(
                 } else {
                     ErrorBanner(
                         title = "Compass sensor unavailable",
-                        message = "This device has no magnetometer sensor. Use Point dial by Sun/Moon below or face ${bearing.roundToInt()}° from true north.",
+                        message = "This device has no magnetometer sensor. Use Point dial by Sun/Moon below or face ${bearing.safeRoundToInt()}° from true north.",
                         isWarningOnly = true
                     )
                 }
@@ -219,14 +220,26 @@ internal fun QiblaHeroCompassCard(
                     showCelestialMarkers = showCelestialMarkers || effectiveGuideMode != CelestialGuideMode.SENSOR
                 )
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    LabeledValue("Facing", "${heading.roundToInt()}°")
-                    LabeledValue("Turn", "${difference?.roundToInt() ?: 0}°")
-                    LabeledValue("Tilt", if (isLevel) "Level" else "Hold flat", valueColor = if (isLevel) c.success else c.textPrimary)
-                    LabeledValue("Compass", accuracy.label)
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        LabeledValue("Facing", "${heading.safeRoundToInt()}°", modifier = Modifier.weight(1f))
+                        LabeledValue("Turn", "${difference?.safeRoundToInt() ?: 0}°", modifier = Modifier.weight(1f))
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        LabeledValue(
+                            "Tilt",
+                            if (isLevel) "Level" else "Hold flat",
+                            valueColor = if (isLevel) c.success else c.textPrimary,
+                            modifier = Modifier.weight(1f)
+                        )
+                        LabeledValue("Compass", accuracy.label, modifier = Modifier.weight(1f))
+                    }
                 }
             }
         }

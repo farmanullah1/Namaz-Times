@@ -31,6 +31,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,10 +59,10 @@ fun SoundSelectorSheet(
 ) {
     val c = LocalAppColors.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var selectedMode by remember(settings.reminderSoundMode) {
+    var selectedMode by rememberSaveable(settings.reminderSoundMode) {
         mutableStateOf(settings.reminderSoundMode)
     }
-    var spokenEnabled by remember(settings.spokenAnnouncementEnabled) {
+    var spokenEnabled by rememberSaveable(settings.spokenAnnouncementEnabled) {
         mutableStateOf(settings.spokenAnnouncementEnabled)
     }
 
@@ -83,7 +84,7 @@ fun SoundSelectorSheet(
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.VolumeUp,
                     contentDescription = null,
-                    tint = c.accent,
+                    tint = c.accentInk,
                     modifier = Modifier.size(26.dp)
                 )
                 Spacer(Modifier.width(10.dp))

@@ -10,10 +10,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -30,12 +32,17 @@ import com.example.core.design.LocalAppColors
 import com.example.core.design.NavigationRow
 import com.example.core.design.ScreenHeader
 import com.example.core.design.SecondaryButton
+import com.example.core.design.launchSafely
+import com.example.data.repository.AutoBackupSnapshotMeta
 import com.example.data.repository.BackupPreview
 import com.example.data.repository.BackupRestoreOutcome
 import com.example.navigation.LocalContentPadding
 import com.example.ui.AppUiState
 import com.example.ui.AppViewModel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun BackupScreen(
@@ -47,17 +54,21 @@ fun BackupScreen(
     val c = LocalAppColors.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var pendingRaw by remember { mutableStateOf<String?>(null) }
-    var pendingEncryptedRaw by remember { mutableStateOf<String?>(null) }
-    var pendingEncryptPassphrase by remember { mutableStateOf<String?>(null) }
-    var showEncryptPassphraseDialog by remember { mutableStateOf(false) }
-    var decryptError by remember { mutableStateOf<String?>(null) }
+    var pendingRaw by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingEncryptedRaw by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingEncryptPassphrase by rememberSaveable { mutableStateOf<String?>(null) }
+    var showEncryptPassphraseDialog by rememberSaveable { mutableStateOf(false) }
+    var decryptError by rememberSaveable { mutableStateOf<String?>(null) }
     var preview by remember { mutableStateOf<BackupPreview?>(null) }
     var restoreOutcome by remember { mutableStateOf<BackupRestoreOutcome?>(null) }
-    var localMessage by remember { mutableStateOf<String?>(null) }
-    var localError by remember { mutableStateOf<String?>(null) }
-    var autoSnapshots by remember { mutableStateOf(viewModel.listAutoBackups()) }
+    var localMessage by rememberSaveable { mutableStateOf<String?>(null) }
+    var localError by rememberSaveable { mutableStateOf<String?>(null) }
+    var autoSnapshots by remember { mutableStateOf<List<AutoBackupSnapshotMeta>>(emptyList()) }
     val settings = state.settings
+
+    LaunchedEffect(Unit) {
+        autoSnapshots = withContext(Dispatchers.IO) { viewModel.listAutoBackups() }
+    }
 
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
@@ -72,9 +83,11 @@ fun BackupScreen(
                 } else {
                     viewModel.exportBackup()
                 }
-                val stream = context.contentResolver.openOutputStream(uri)
-                    ?: error("Android did not provide write access to this location.")
-                stream.bufferedWriter().use { it.write(content) }
+                withContext(Dispatchers.IO) {
+                    val stream = context.contentResolver.openOutputStream(uri)
+                        ?: error("Android did not provide write access to this location.")
+                    stream.bufferedWriter().use { it.write(content) }
+                }
             }.onSuccess {
                 localError = null
                 localMessage = if (!passphrase.isNullOrEmpty()) {
@@ -83,6 +96,7 @@ fun BackupScreen(
                     "Backup written to the selected file."
                 }
             }.onFailure { err ->
+                if (err is CancellationException) throw err
                 localMessage = null
                 val reason = err.message ?: "The backup file could not be written."
                 localError = reason
@@ -97,14 +111,17 @@ fun BackupScreen(
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
             runCatching {
-                val csv = viewModel.exportTimetableCsv(days = 30)
-                val stream = context.contentResolver.openOutputStream(uri)
-                    ?: error("Android did not provide write access to this location.")
-                stream.bufferedWriter().use { it.write(csv) }
+                withContext(Dispatchers.IO) {
+                    val csv = viewModel.exportTimetableCsv(days = 30)
+                    val stream = context.contentResolver.openOutputStream(uri)
+                        ?: error("Android did not provide write access to this location.")
+                    stream.bufferedWriter().use { it.write(csv) }
+                }
             }.onSuccess {
                 localError = null
                 localMessage = "30-day timetable CSV exported."
             }.onFailure { err ->
+                if (err is CancellationException) throw err
                 localMessage = null
                 val reason = err.message ?: "The CSV file could not be written."
                 localError = reason
@@ -115,27 +132,39 @@ fun BackupScreen(
 
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
-        runCatching {
-            context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-        }.onSuccess { raw ->
-            if (raw.isNullOrBlank()) {
+        scope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    val raw = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                    if (raw.isNullOrBlank()) {
+                        null
+                    } else if (viewModel.isEncryptedBackup(raw)) {
+                        raw to null
+                    } else {
+                        raw to viewModel.previewBackup(raw)
+                    }
+                }
+            }.onSuccess { parsed ->
+                if (parsed == null) {
+                    localMessage = null
+                    localError = "The selected file was empty."
+                    viewModel.reportError("Backup", "The selected backup file was empty.")
+                } else if (parsed.second == null) {
+                    localError = null
+                    decryptError = null
+                    pendingEncryptedRaw = parsed.first
+                } else {
+                    localError = null
+                    pendingRaw = parsed.first
+                    preview = parsed.second
+                }
+            }.onFailure { err ->
+                if (err is CancellationException) throw err
                 localMessage = null
-                localError = "The selected file was empty."
-                viewModel.reportError("Backup", "The selected backup file was empty.")
-            } else if (viewModel.isEncryptedBackup(raw)) {
-                localError = null
-                decryptError = null
-                pendingEncryptedRaw = raw
-            } else {
-                localError = null
-                pendingRaw = raw
-                preview = viewModel.previewBackup(raw)
+                val reason = err.message ?: "The selected file could not be read."
+                localError = reason
+                viewModel.reportError("Backup", reason)
             }
-        }.onFailure { err ->
-            localMessage = null
-            val reason = err.message ?: "The selected file could not be read."
-            localError = reason
-            viewModel.reportError("Backup", reason)
         }
     }
 
@@ -187,14 +216,22 @@ fun BackupScreen(
                             stringResource(R.string.backup_export_plain_btn),
                             onClick = {
                                 pendingEncryptPassphrase = null
-                                exportLauncher.launch("namaz-times-backup.json")
+                                exportLauncher.launchSafely("namaz-times-backup.json")
+                                    .onFailure {
+                                        localError = "No file manager is available to save backup files."
+                                    }
                             },
                             enabled = !state.busy,
                             modifier = Modifier.testTag("export_plain_backup_button")
                         )
                         SecondaryButton(
                             stringResource(R.string.backup_export_csv_btn),
-                            onClick = { csvExportLauncher.launch("namaz-times-30-days.csv") },
+                            onClick = {
+                                csvExportLauncher.launchSafely("namaz-times-30-days.csv")
+                                    .onFailure {
+                                        localError = "No file manager is available to save CSV files."
+                                    }
+                            },
                             enabled = !state.busy,
                             modifier = Modifier.testTag("export_30day_csv_button")
                         )
@@ -210,17 +247,33 @@ fun BackupScreen(
                     busy = state.busy,
                     onToggleAutoBackup = { enabled -> viewModel.setAutoBackupConfig(enabled, settings.autoBackupIntervalDays) },
                     onSelectInterval = { days -> viewModel.setAutoBackupConfig(true, days) },
-                    onCreateSnapshotNow = { viewModel.createAutoBackupNow { autoSnapshots = viewModel.listAutoBackups() } },
+                    onCreateSnapshotNow = {
+                        viewModel.createAutoBackupNow {
+                            scope.launch {
+                                autoSnapshots = withContext(Dispatchers.IO) { viewModel.listAutoBackups() }
+                            }
+                        }
+                    },
                     onRestoreSnapshot = { fileName ->
-                        val raw = viewModel.readAutoBackupSnapshot(fileName)
-                        if (raw.isNullOrBlank()) localError = "Snapshot could not be read."
-                        else {
-                            pendingRaw = raw
-                            preview = viewModel.previewBackup(raw)
+                        scope.launch {
+                            val result = withContext(Dispatchers.IO) {
+                                val raw = viewModel.readAutoBackupSnapshot(fileName)
+                                if (raw.isNullOrBlank()) null else raw to viewModel.previewBackup(raw)
+                            }
+                            if (result == null) {
+                                localError = "Snapshot could not be read."
+                            } else {
+                                pendingRaw = result.first
+                                preview = result.second
+                            }
                         }
                     },
                     onDeleteSnapshot = { fileName ->
-                        viewModel.deleteAutoBackupSnapshot(fileName) { autoSnapshots = viewModel.listAutoBackups() }
+                        viewModel.deleteAutoBackupSnapshot(fileName) {
+                            scope.launch {
+                                autoSnapshots = withContext(Dispatchers.IO) { viewModel.listAutoBackups() }
+                            }
+                        }
                     }
                 )
             }
@@ -235,7 +288,12 @@ fun BackupScreen(
                         )
                         SecondaryButton(
                             stringResource(R.string.backup_restore_choose_btn),
-                            onClick = { importLauncher.launch(arrayOf("application/json", "text/plain")) },
+                            onClick = {
+                                importLauncher.launchSafely(arrayOf("application/json", "text/plain"))
+                                    .onFailure {
+                                        localError = "No file picker application is available on this device."
+                                    }
+                            },
                             enabled = !state.busy
                         )
                     }
@@ -302,7 +360,11 @@ fun BackupScreen(
             onConfirm = { passphrase ->
                 showEncryptPassphraseDialog = false
                 pendingEncryptPassphrase = passphrase
-                exportLauncher.launch("namaz-times-backup.namaz.enc.json")
+                exportLauncher.launchSafely("namaz-times-backup.namaz.enc.json")
+                    .onFailure {
+                        pendingEncryptPassphrase = null
+                        localError = "No file manager is available to save encrypted backup files."
+                    }
             }
         )
     }
@@ -313,13 +375,24 @@ fun BackupScreen(
             errorText = decryptError,
             onDismiss = { pendingEncryptedRaw = null; decryptError = null },
             onConfirm = { passphrase ->
-                viewModel.decryptBackup(encryptedRaw, passphrase).fold(
-                    onSuccess = { plain ->
-                        pendingEncryptedRaw = null; decryptError = null; pendingRaw = plain
-                        preview = viewModel.previewBackup(plain)
-                    },
-                    onFailure = { err -> decryptError = err.message ?: "Incorrect passphrase or corrupted backup." }
-                )
+                scope.launch {
+                    val result = withContext(Dispatchers.IO) {
+                        viewModel.decryptBackup(encryptedRaw, passphrase).map { plain ->
+                            plain to viewModel.previewBackup(plain)
+                        }
+                    }
+                    result.fold(
+                        onSuccess = { (plain, parsedPreview) ->
+                            pendingEncryptedRaw = null
+                            decryptError = null
+                            pendingRaw = plain
+                            preview = parsedPreview
+                        },
+                        onFailure = { err ->
+                            decryptError = err.message ?: "Incorrect passphrase or corrupted backup."
+                        }
+                    )
+                }
             }
         )
     }

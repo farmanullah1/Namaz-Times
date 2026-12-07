@@ -2,6 +2,7 @@ package com.example.data.repository
 
 import android.content.Context
 import androidx.datastore.core.DataStore
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
@@ -27,7 +28,10 @@ import kotlinx.coroutines.flow.map
 import org.json.JSONObject
 import java.io.IOException
 
-private val Context.settingsDataStore: DataStore<Preferences> by preferencesDataStore(name = "namaz_settings")
+private val Context.settingsDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = "namaz_settings",
+    corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() }
+)
 
 /**
  * All non-relational preferences, persisted locally in DataStore as one versioned JSON document so
@@ -330,7 +334,7 @@ class SettingsRepository(private val context: Context) {
                 zakatGoldPricePerGram = goldPricePerGram.trim(),
                 zakatSilverPricePerGram = silverPricePerGram.trim(),
                 fidyahMealCost = fidyahMealCost.trim(),
-                zakatCurrencyCode = currencyCode.trim().uppercase().take(8)
+                zakatCurrencyCode = currencyCode.trim().uppercase(java.util.Locale.US).take(8)
             )
         }
 
@@ -382,11 +386,18 @@ class SettingsRepository(private val context: Context) {
         marginMeters: Double,
         maxFixAgeSeconds: Long
     ) = update {
+        val safeMaxDist = if (maximumNearestDistanceMeters.isFinite()) {
+            maximumNearestDistanceMeters.coerceIn(100.0, 200_000.0)
+        } else {
+            it.maximumNearestDistanceMeters
+        }
+        val safeAcc = if (accuracyMeters.isFinite()) accuracyMeters.coerceIn(10f, 5_000f) else it.accuracyThresholdMeters
+        val safeMargin = if (marginMeters.isFinite()) marginMeters.coerceIn(0.0, 1_000.0) else it.boundaryMarginMeters
         it.copy(
-            maximumNearestDistanceMeters = maximumNearestDistanceMeters.coerceIn(100.0, 200_000.0),
-            accuracyThresholdMeters = accuracyMeters.coerceIn(10f, 5_000f),
+            maximumNearestDistanceMeters = safeMaxDist,
+            accuracyThresholdMeters = safeAcc,
             dwellSeconds = dwellSeconds.coerceIn(0L, 600L),
-            boundaryMarginMeters = marginMeters.coerceIn(0.0, 1_000.0),
+            boundaryMarginMeters = safeMargin,
             maxFixAgeSeconds = maxFixAgeSeconds.coerceIn(15L, 900L)
         )
     }
@@ -403,7 +414,8 @@ class SettingsRepository(private val context: Context) {
     suspend fun setSnoozeMinutes(minutes: Int) = update { it.copy(snoozeMinutes = minutes.coerceIn(1, 60)) }
 
     suspend fun setTravelQasrConfig(homePlaceId: String?, thresholdKm: Double, manualTravelMode: Boolean) = update {
-        it.copy(homePlaceId = homePlaceId, qasrThresholdKm = thresholdKm.coerceIn(10.0, 500.0), manualTravelMode = manualTravelMode)
+        val safeThreshold = if (thresholdKm.isFinite()) thresholdKm.coerceIn(10.0, 500.0) else it.qasrThresholdKm
+        it.copy(homePlaceId = homePlaceId, qasrThresholdKm = safeThreshold, manualTravelMode = manualTravelMode)
     }
 
     suspend fun setCloudSyncTimestamp(timestampMillis: Long?) =

@@ -9,11 +9,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -100,19 +103,19 @@ fun glassTextFieldColors(): TextFieldColors {
         unfocusedTextColor = c.textPrimary,
         disabledTextColor = c.textSecondary,
         errorTextColor = c.textPrimary,
-        focusedLabelColor = c.accent,
+        focusedLabelColor = c.accentInk,
         unfocusedLabelColor = c.textSecondary,
         disabledLabelColor = c.textSecondary.copy(alpha = 0.65f),
         errorLabelColor = c.error,
-        cursorColor = c.accent,
+        cursorColor = c.accentInk,
         errorCursorColor = c.error,
         focusedPlaceholderColor = c.textSecondary.copy(alpha = 0.75f),
         unfocusedPlaceholderColor = c.textSecondary.copy(alpha = 0.75f),
-        focusedLeadingIconColor = c.accent,
+        focusedLeadingIconColor = c.accentInk,
         unfocusedLeadingIconColor = c.textSecondary,
         disabledLeadingIconColor = c.textSecondary.copy(alpha = 0.55f),
         errorLeadingIconColor = c.error,
-        focusedTrailingIconColor = c.accent,
+        focusedTrailingIconColor = c.accentInk,
         unfocusedTrailingIconColor = c.textSecondary,
         disabledTrailingIconColor = c.textSecondary.copy(alpha = 0.55f),
         errorTrailingIconColor = c.error,
@@ -193,6 +196,8 @@ fun GlassAlertDialog(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
+                .systemBarsPadding()
+                .imePadding()
                 .padding(horizontal = 24.dp, vertical = 24.dp),
             contentAlignment = Alignment.Center
         ) {
@@ -201,16 +206,24 @@ fun GlassAlertDialog(
                 shape = RoundedCornerShape(24.dp),
                 color = c.glassSurfaceStrong,
                 contentColor = c.textPrimary,
-                border = BorderStroke(1.dp, c.glassBorder),
+                border = BorderStroke(
+                    1.dp,
+                    androidx.compose.ui.graphics.Brush.linearGradient(
+                        listOf(
+                            c.glassHighlight.copy(alpha = if (c.isDark) 0.42f else 0.78f),
+                            c.glassBorder
+                        )
+                    )
+                ),
                 tonalElevation = 8.dp,
-                shadowElevation = 12.dp
+                shadowElevation = 14.dp
             ) {
                 Column(
                     modifier = Modifier.padding(24.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     if (icon != null) {
-                        CompositionLocalProvider(LocalContentColor provides c.accent) {
+                        CompositionLocalProvider(LocalContentColor provides c.accentInk) {
                             Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { icon() }
                         }
                     }
@@ -234,7 +247,7 @@ fun GlassAlertDialog(
                         if (dismissButton != null) {
                             CompositionLocalProvider(LocalContentColor provides c.textSecondary) { dismissButton() }
                         }
-                        CompositionLocalProvider(LocalContentColor provides c.accent) { confirmButton() }
+                        CompositionLocalProvider(LocalContentColor provides c.accentInk) { confirmButton() }
                     }
                 }
             }
@@ -261,7 +274,7 @@ fun GlassSwitchRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        if (icon != null) Icon(icon, contentDescription = null, tint = c.accent, modifier = Modifier.size(24.dp))
+        if (icon != null) Icon(icon, contentDescription = null, tint = c.accentInk, modifier = Modifier.size(24.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge, color = c.textPrimary, fontWeight = FontWeight.Medium)
             Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
@@ -293,14 +306,20 @@ fun StatusBanner(
             Column(Modifier.weight(1f)) {
                 Text(message, color = c.textPrimary, style = MaterialTheme.typography.bodyMedium)
                 if (secondaryNote != null && onSecondaryClick != null) {
-                    Text(
-                        secondaryNote,
-                        color = c.accent,
-                        style = MaterialTheme.typography.labelMedium,
+                    Box(
                         modifier = Modifier
-                            .padding(top = 4.dp)
+                            .defaultMinSize(minHeight = 48.dp)
+                            .clip(RoundedCornerShape(10.dp))
                             .clickable(role = Role.Button, onClick = onSecondaryClick)
-                    )
+                            .padding(vertical = 8.dp),
+                        contentAlignment = Alignment.CenterStart
+                    ) {
+                        Text(
+                            secondaryNote,
+                            color = c.accentInk,
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                    }
                 }
             }
         }
@@ -323,7 +342,7 @@ fun EmptyState(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Icon(icon, contentDescription = null, tint = c.accent, modifier = Modifier.size(56.dp))
+        Icon(icon, contentDescription = null, tint = c.accentInk, modifier = Modifier.size(56.dp))
         Text(message, color = c.textPrimary, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
         PrimaryGlassButton(actionLabel, onAction)
     }
@@ -414,7 +433,7 @@ fun GlassSnackbar(
         )
         data.visuals.actionLabel?.let { actionLabel ->
             TextButton(onClick = { data.performAction() }, modifier = Modifier.semantics { }) {
-                Text(actionLabel, color = if (isError) c.error else c.accent, style = MaterialTheme.typography.labelLarge)
+                Text(actionLabel, color = if (isError) c.error else c.accentInk, style = MaterialTheme.typography.labelLarge)
             }
         }
     }

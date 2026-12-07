@@ -48,7 +48,7 @@ fun TodayQasrCard(
                 Icon(
                     imageVector = Icons.Outlined.Luggage,
                     contentDescription = null,
-                    tint = c.accent,
+                    tint = c.accentInk,
                     modifier = Modifier.size(20.dp)
                 )
                 Text(
@@ -62,7 +62,7 @@ fun TodayQasrCard(
                 )
                 Pill(
                     text = if (status.isManualOverride) "Manual" else "Advisory",
-                    color = c.accent,
+                    color = c.accentInk,
                     background = c.accentSoft
                 )
             }
@@ -81,7 +81,7 @@ fun TodayQasrCard(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("today_qasr_manage_button")
                 ) {
-                    Text("Travel & places", color = c.accent)
+                    Text("Travel & places", color = c.accentInk)
                 }
             }
         }

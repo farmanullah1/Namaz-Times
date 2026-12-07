@@ -13,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -34,6 +35,7 @@ import com.example.prayer.validatePrayerEntries
 import com.example.ui.AppUiState
 import com.example.ui.AppViewModel
 import java.time.LocalDate
+import java.time.ZoneId
 import java.util.UUID
 
 @Composable
@@ -106,7 +108,10 @@ internal fun MosqueEditorDialogsHost(
             onDismissRequest = onDismissIqamahWarning,
             title = { Text(stringResource(R.string.mosque_dialog_unusual_title), color = c.textPrimary) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
                     warnings.forEach { Text("• $it", style = MaterialTheme.typography.bodySmall, color = c.warning) }
                     Text(
                         "This is an explicit exception, not an automatic correction. If these times are intentional, save anyway.",
@@ -141,7 +146,7 @@ internal fun MosqueEditorDialogsHost(
                         )
                         onSelectScheduleId(scheduleId)
                     }
-                }) { Text("Save anyway", color = c.accent) }
+                }) { Text("Save anyway", color = c.accentInk) }
             },
             dismissButton = { TextButton(onClick = onDismissIqamahWarning) { Text("Review", color = c.textSecondary) } }
         )
@@ -166,9 +171,10 @@ internal fun MosqueEditorDialogsHost(
     previewSchedule?.let { schedule ->
         val mosque = savedId?.let { state.snapshot.mosque(it) }
         if (mosque != null) {
-            val resolved = remember(schedule.id, state.snapshot.entries, state.snapshot.overrides) {
+            val resolved = remember(schedule.id, mosque.timezoneId, state.snapshot.entries, state.snapshot.overrides) {
+                val zone = runCatching { ZoneId.of(mosque.timezoneId) }.getOrNull() ?: ZoneId.systemDefault()
                 MosqueScheduleResolver().resolve(
-                    LocalDate.now(),
+                    LocalDate.now(zone),
                     mosque,
                     state.snapshot.schedulesFor(mosque.id),
                     state.snapshot.entries,
@@ -194,20 +200,23 @@ internal fun MosqueEditorDialogsHost(
                         )
                     }
                 },
-                confirmButton = { TextButton(onClick = onDismissPreviewSchedule) { Text(stringResource(R.string.mosque_dialog_close_btn), color = c.accent) } }
+                confirmButton = { TextButton(onClick = onDismissPreviewSchedule) { Text(stringResource(R.string.mosque_dialog_close_btn), color = c.accentInk) } }
             )
         }
     }
 
     if (showIqamahOffsetDialog) {
-        var offsetText by remember { mutableStateOf("15") }
+        var offsetText by rememberSaveable { mutableStateOf("15") }
         val offsetParsed = offsetText.toIntOrNull()
         val offsetInvalid = offsetParsed == null || offsetParsed !in 1..180
         GlassAlertDialog(
             onDismissRequest = onDismissIqamahOffset,
             title = { Text(stringResource(R.string.mosque_dialog_offset_title), color = c.textPrimary) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                     Text(
                         "Adds a fixed minute offset to each prayer that already has an entered Adhan. " +
                             "Blank Adhan fields are never modified.",
@@ -250,7 +259,7 @@ internal fun MosqueEditorDialogsHost(
                         )
                         onDismissIqamahOffset()
                     }
-                ) { Text("Apply", color = c.accent) }
+                ) { Text("Apply", color = c.accentInk) }
             },
             dismissButton = { TextButton(onClick = onDismissIqamahOffset) { Text(stringResource(R.string.action_cancel), color = c.textSecondary) } }
         )
@@ -262,11 +271,13 @@ internal fun MosqueEditorDialogsHost(
             onDismissRequest = onDismissCopyFixed,
             title = { Text(stringResource(R.string.mosque_dialog_copy_fixed_title), color = c.textPrimary) },
             text = {
-                Text(
-                    "This copies entered Adhan times from your Fixed timetable layer into the current draft so you only adjust exceptions. Missing fields remain empty.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = c.textSecondary
-                )
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    Text(
+                        "This copies entered Adhan times from your Fixed timetable layer into the current draft so you only adjust exceptions. Missing fields remain empty.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = c.textSecondary
+                    )
+                }
             },
             confirmButton = {
                 TextButton(onClick = {
@@ -282,7 +293,7 @@ internal fun MosqueEditorDialogsHost(
                         )
                     }
                     onDismissCopyFixed()
-                }) { Text("Copy Adhans", color = c.accent) }
+                }) { Text("Copy Adhans", color = c.accentInk) }
             },
             dismissButton = { TextButton(onClick = onDismissCopyFixed) { Text(stringResource(R.string.action_cancel), color = c.textSecondary) } }
         )

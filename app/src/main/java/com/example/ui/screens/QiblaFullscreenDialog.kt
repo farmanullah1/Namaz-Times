@@ -36,10 +36,11 @@ import com.example.core.design.GlassCard
 import com.example.core.design.GlassChip
 import com.example.core.design.JetBrainsMonoFamily
 import com.example.core.design.LocalAppColors
+import com.example.core.time.safeRoundToInt
 import com.example.qibla.CelestialSnapshot
 import com.example.qibla.CompassAccuracy
 import com.example.qibla.QiblaCalculator
-import kotlin.math.roundToInt
+import java.util.Locale
 
 @Composable
 internal fun QiblaFullscreenDialog(
@@ -81,10 +82,10 @@ internal fun QiblaFullscreenDialog(
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
                             "Qibla · القبلة",
                             style = MaterialTheme.typography.titleLarge.copy(fontFamily = AmiriFontFamily),
@@ -92,12 +93,12 @@ internal fun QiblaFullscreenDialog(
                             color = c.textPrimary
                         )
                         Text(
-                            "${bearing.roundToInt()}° ${QiblaCalculator.cardinalDirection(bearing)} · ${distanceKm?.let { "%,.0f km".format(it) } ?: ""}",
+                            "${bearing.safeRoundToInt()}° ${QiblaCalculator.cardinalDirection(bearing)} · ${distanceKm?.takeIf { it.isFinite() }?.let { String.format(Locale.getDefault(), "%,.0f km", it) } ?: ""}",
                             style = MaterialTheme.typography.bodyMedium.copy(
                                 fontFamily = JetBrainsMonoFamily,
                                 fontFeatureSettings = "tnum"
                             ),
-                            color = c.accent
+                            color = c.accentInk
                         )
                     }
                     IconButton(
@@ -129,19 +130,19 @@ internal fun QiblaFullscreenDialog(
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(Modifier.weight(1f)) {
                             Text(
                                 if (effectiveGuideMode != CelestialGuideMode.SENSOR) {
                                     val refBody = if (effectiveGuideMode == CelestialGuideMode.SUN_TOP) celestial?.sun else celestial?.moon
-                                    "${effectiveGuideMode.label} · ${refBody?.azimuthDegrees?.roundToInt() ?: 0}°"
+                                    "${effectiveGuideMode.label} · ${refBody?.azimuthDegrees?.safeRoundToInt() ?: 0}°"
                                 } else if (isAligned) "Facing Qibla"
                                 else if (!sensorAvailable) "Use True North bearing"
                                 else {
                                     val dir = if (((heading - bearing + 360) % 360) > 180) "Turn right" else "Turn left"
-                                    "$dir · ${difference?.roundToInt()}°"
+                                    "$dir · ${difference?.safeRoundToInt() ?: 0}°"
                                 },
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.SemiBold,
@@ -151,8 +152,8 @@ internal fun QiblaFullscreenDialog(
                                 if (effectiveGuideMode != CelestialGuideMode.SENSOR) {
                                     val refBody = if (effectiveGuideMode == CelestialGuideMode.SUN_TOP) celestial?.sun else celestial?.moon
                                     refBody?.directionalCue ?: "Hold phone level and face sky reference"
-                                } else if (isLevel) "Phone is level · Heading ${heading.roundToInt()}°"
-                                else "Hold phone flat · Heading ${heading.roundToInt()}°",
+                                } else if (isLevel) "Phone is level · Heading ${heading.safeRoundToInt()}°"
+                                else "Hold phone flat · Heading ${heading.safeRoundToInt()}°",
                                 style = MaterialTheme.typography.bodySmall.copy(
                                     fontFamily = JetBrainsMonoFamily,
                                     fontFeatureSettings = "tnum"
@@ -160,7 +161,6 @@ internal fun QiblaFullscreenDialog(
                                 color = if (effectiveGuideMode == CelestialGuideMode.SENSOR && isLevel) c.success else c.textSecondary
                             )
                         }
-                        Spacer(Modifier.width(8.dp))
                         GlassChip(
                             label = if (effectiveGuideMode == CelestialGuideMode.SENSOR) accuracy.label else effectiveGuideMode.label.substringAfter("by "),
                             selected = effectiveGuideMode != CelestialGuideMode.SENSOR || accuracy == CompassAccuracy.HIGH

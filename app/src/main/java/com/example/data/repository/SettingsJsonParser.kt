@@ -6,6 +6,7 @@ import com.example.domain.model.CalculationPreset
 import com.example.domain.model.CalculationSettings
 import com.example.domain.model.CustomTasbihPreset
 import com.example.domain.model.DevotionalRoutine
+import com.example.domain.model.GeoMath
 import com.example.domain.model.HighLatitudeRuleOption
 import com.example.domain.model.HijriSettings
 import com.example.domain.model.LastLocation
@@ -23,6 +24,7 @@ import com.example.domain.model.WallClock
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalTime
+import java.util.Locale
 
 internal object SettingsJsonParser {
 
@@ -86,24 +88,30 @@ internal object SettingsJsonParser {
                 lastAutoMosqueId = json.optStringOrNull("lastAutoMosqueId"),
                 lastAutoPlaceId = json.optStringOrNull("lastAutoPlaceId"),
                 lastSelectionReason = json.optString("lastSelectionReason", ""),
-                maximumNearestDistanceMeters = json.optDouble("maximumNearestDistanceMeters", 20_000.0),
-                accuracyThresholdMeters = json.optDouble("accuracyThresholdMeters", 100.0).toFloat(),
-                maxFixAgeSeconds = json.optLong("maxFixAgeSeconds", 120L),
-                dwellSeconds = json.optLong("dwellSeconds", 120L),
-                boundaryMarginMeters = json.optDouble("boundaryMarginMeters", 50.0),
+                maximumNearestDistanceMeters = json.optFiniteDouble("maximumNearestDistanceMeters", 20_000.0).coerceAtLeast(100.0),
+                accuracyThresholdMeters = json.optFiniteDouble("accuracyThresholdMeters", 100.0).toFloat().coerceAtLeast(5f),
+                maxFixAgeSeconds = json.optLong("maxFixAgeSeconds", 120L).coerceAtLeast(1L),
+                dwellSeconds = json.optLong("dwellSeconds", 120L).coerceAtLeast(0L),
+                boundaryMarginMeters = json.optFiniteDouble("boundaryMarginMeters", 50.0).coerceAtLeast(0.0),
                 lastLocation = json.optJSONObject("lastLocation")?.let { loc ->
-                    LastLocation(
-                        latitude = loc.optDouble("latitude"),
-                        longitude = loc.optDouble("longitude"),
-                        accuracyMeters = loc.optDouble("accuracyMeters").toFloat(),
-                        timestampMillis = loc.optLong("timestampMillis"),
-                        source = loc.optString("source", "unknown")
-                    )
+                    val lat = loc.optFiniteDouble("latitude", Double.NaN)
+                    val lon = loc.optFiniteDouble("longitude", Double.NaN)
+                    if (GeoMath.isValidLatitude(lat) && GeoMath.isValidLongitude(lon)) {
+                        LastLocation(
+                            latitude = lat,
+                            longitude = lon,
+                            accuracyMeters = loc.optFiniteDouble("accuracyMeters", 50.0).toFloat().coerceAtLeast(0f),
+                            timestampMillis = loc.optLong("timestampMillis", 0L),
+                            source = loc.optString("source", "unknown")
+                        )
+                    } else {
+                        null
+                    }
                 },
                 lastDecision = json.optJSONObject("lastDecision")?.let { d ->
                     LastSelectionDecision(
                         timestampMillis = d.optLong("timestampMillis"),
-                        accuracyMeters = d.optDouble("accuracyMeters").toFloat(),
+                        accuracyMeters = d.optFiniteDouble("accuracyMeters", 0.0).toFloat().coerceAtLeast(0f),
                         mode = enumOr(d.optString("mode"), LocationMode.MANUAL),
                         selectedMosqueId = d.optStringOrNull("selectedMosqueId"),
                         selectedPlaceId = d.optStringOrNull("selectedPlaceId"),
@@ -145,7 +153,7 @@ internal object SettingsJsonParser {
                 zakatGoldPricePerGram = json.optString("zakatGoldPricePerGram", ""),
                 zakatSilverPricePerGram = json.optString("zakatSilverPricePerGram", ""),
                 fidyahMealCost = json.optString("fidyahMealCost", ""),
-                zakatCurrencyCode = json.optString("zakatCurrencyCode", "").trim().uppercase().take(8),
+                zakatCurrencyCode = json.optString("zakatCurrencyCode", "").trim().uppercase(Locale.US).take(8),
                 widgetShowIqamah = json.optBoolean("widgetShowIqamah", true),
                 widgetShowHijri = json.optBoolean("widgetShowHijri", true),
                 autoBackupEnabled = json.optBoolean("autoBackupEnabled", true),
@@ -155,7 +163,7 @@ internal object SettingsJsonParser {
                 colorBlindSafeMarkers = json.optBoolean("colorBlindSafeMarkers", true),
                 snoozeMinutes = json.optInt("snoozeMinutes", 10).coerceIn(1, 60),
                 homePlaceId = json.optStringOrNull("homePlaceId"),
-                qasrThresholdKm = json.optDouble("qasrThresholdKm", 77.7).coerceIn(10.0, 500.0),
+                qasrThresholdKm = json.optFiniteDouble("qasrThresholdKm", 77.7).coerceIn(10.0, 500.0),
                 manualTravelMode = json.optBoolean("manualTravelMode", false),
                 lastCloudSyncMillis = json.optLongOrNull("lastCloudSyncMillis"),
                 settingsUpdatedAtMillis = json.optLong("settingsUpdatedAtMillis", 0L).coerceAtLeast(0L),
@@ -186,8 +194,8 @@ internal object SettingsJsonParser {
         val adjustments = json.optJSONObject("adjustments")
         return CalculationSettings(
             preset = enumOr(json.optString("preset"), CalculationPreset.KARACHI),
-            fajrAngle = json.optDouble("fajrAngle", base.fajrAngle),
-            ishaAngle = json.optDouble("ishaAngle", base.ishaAngle),
+            fajrAngle = json.optFiniteDouble("fajrAngle", base.fajrAngle).coerceIn(1.0, 30.0),
+            ishaAngle = json.optFiniteDouble("ishaAngle", base.ishaAngle).coerceIn(1.0, 30.0),
             ishaIntervalMinutes = json.optIntOrNull("ishaIntervalMinutes"),
             asr = enumOr(json.optString("asr"), AsrShadowFactor.STANDARD),
             highLatitude = enumOr(json.optString("highLatitude"), HighLatitudeRuleOption.MIDDLE_OF_THE_NIGHT),
@@ -326,6 +334,11 @@ private fun JSONObject.optLongOrNull(key: String): Long? {
 private fun JSONObject.optIntOrNull(key: String): Int? {
     if (!has(key) || isNull(key)) return null
     return optInt(key)
+}
+
+private fun JSONObject.optFiniteDouble(key: String, fallback: Double): Double {
+    if (!has(key) || isNull(key)) return fallback
+    return optDouble(key, fallback).takeIf { it.isFinite() } ?: fallback
 }
 
 private fun JSONObject.optStringSetMap(key: String): Map<String, Set<String>> {

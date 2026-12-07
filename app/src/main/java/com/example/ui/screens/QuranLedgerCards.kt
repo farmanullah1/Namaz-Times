@@ -34,10 +34,12 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,6 +47,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -125,14 +128,16 @@ internal fun QuranHeroRingCard(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
                 )
+                val heroInk = Color(0xFFFAF6EB)
+                val heroAccent = lerp(heroInk, c.accent, 0.50f)
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(
                             Brush.verticalGradient(
                                 colors = listOf(
-                                    Color(0x48071A13),
-                                    Color(0xBA071A13)
+                                    Color.Black.copy(alpha = 0.22f),
+                                    Color.Black.copy(alpha = 0.72f)
                                 )
                             )
                         )
@@ -142,34 +147,34 @@ internal fun QuranHeroRingCard(
                         .fillMaxWidth()
                         .align(Alignment.BottomStart)
                         .padding(horizontal = 12.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "DAILY TILAWAT",
+                            text = stringResource(R.string.quran_daily_tilawat),
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                            color = Color(0xFFF6E7B4)
+                            color = heroAccent
                         )
                         Text(
                             text = snapshot.todayDateKey.format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.getDefault())),
                             style = MaterialTheme.typography.bodySmall,
-                            color = Color(0xFFFAF6EB)
+                            color = heroInk
                         )
                     }
                     Surface(
                         shape = RoundedCornerShape(999.dp),
-                        color = if (snapshot.streak > 0) Color(0xCC0D4E38) else Color(0x99161B1A),
+                        color = Color.Black.copy(alpha = 0.56f),
                         border = BorderStroke(
                             1.dp,
-                            if (snapshot.streak > 0) Color(0x88E6B84C) else Color(0x55FFFFFF)
+                            if (snapshot.streak > 0) c.accent.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.35f)
                         )
                     ) {
                         Text(
-                            text = "${snapshot.streak} day streak",
+                            text = stringResource(R.string.quran_day_streak, snapshot.streak),
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = Color(0xFFFAF6EB)
+                            color = heroInk
                         )
                     }
                 }
@@ -233,7 +238,7 @@ internal fun QuranHeroRingCard(
                         .background(c.accent)
                         .clickable(
                             interactionSource = plusOneSource,
-                            indication = null,
+                            indication = ripple(color = c.onAccent),
                             role = Role.Button
                         ) {
                             if (hapticsEnabled) {
@@ -303,12 +308,12 @@ internal fun QuranLedgerSettingsCard(
     onApplyCustomResetTime: (LocalTime) -> Unit
 ) {
     val c = LocalAppColors.current
-    var goalText by remember(settings.dailyGoal) { mutableStateOf(settings.dailyGoal.toString()) }
-    var customResetText by remember(settings.customResetTime) {
+    var goalText by rememberSaveable(settings.dailyGoal) { mutableStateOf(settings.dailyGoal.toString()) }
+    var customResetText by rememberSaveable(settings.customResetTime) {
         mutableStateOf(WallClock.format(settings.customResetTime) ?: "00:00")
     }
-    var goalError by remember { mutableStateOf<String?>(null) }
-    var resetError by remember { mutableStateOf<String?>(null) }
+    var goalError by rememberSaveable { mutableStateOf<String?>(null) }
+    var resetError by rememberSaveable { mutableStateOf<String?>(null) }
     val goalParsed = goalText.toIntOrNull()
     val goalInvalid = goalText.isBlank() || goalParsed == null || goalParsed !in 0..50
     val resetInvalid = customResetText.isNotBlank() && WallClock.parse(customResetText) == null
@@ -421,7 +426,10 @@ internal fun QuranSearchFilterControls(
             leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null, tint = c.textSecondary) },
             trailingIcon = {
                 if (surahQuery.isNotEmpty()) {
-                    IconButton(onClick = { onQueryChange("") }) {
+                    IconButton(
+                        onClick = { onQueryChange("") },
+                        modifier = Modifier.size(48.dp)
+                    ) {
                         Icon(Icons.Filled.Clear, contentDescription = "Clear Surah search", tint = c.textSecondary)
                     }
                 }

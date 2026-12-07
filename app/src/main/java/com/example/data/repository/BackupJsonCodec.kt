@@ -12,9 +12,13 @@ import com.example.data.local.entity.ReminderPreferenceEntity
 import com.example.data.local.entity.SavedPlaceEntity
 import com.example.data.local.entity.ScheduleEntryEntity
 import com.example.data.local.entity.ZakatSnapshotEntity
+import com.example.domain.model.GeoMath
+import com.example.domain.model.PrayerName
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 import java.util.UUID
 
 internal object BackupJsonCodec {
@@ -226,14 +230,16 @@ internal object BackupJsonCodec {
         for (index in 0 until (array?.length() ?: 0)) {
             val row = array?.optJSONObject(index) ?: continue
             val id = row.optString("id").takeIf { it.isNotBlank() } ?: continue
+            val lat = row.optDoubleOrNull("latitude")?.takeIf { GeoMath.isValidLatitude(it) }
+            val lon = row.optDoubleOrNull("longitude")?.takeIf { GeoMath.isValidLongitude(it) }
             database.placeDao().upsert(
                 SavedPlaceEntity(
                     id = id,
                     displayName = row.optString("displayName", "Imported place"),
-                    latitude = row.optDoubleOrNull("latitude"),
-                    longitude = row.optDoubleOrNull("longitude"),
+                    latitude = lat,
+                    longitude = lon,
                     geofenceRadiusMeters = row.optInt("geofenceRadiusMeters", 250).coerceAtLeast(100),
-                    timezoneId = row.optString("timezoneId", java.time.ZoneId.systemDefault().id),
+                    timezoneId = sanitizeZoneId(row.optStringOrNull("timezoneId")),
                     mosqueProfileId = row.optStringOrNull("mosqueProfileId"),
                     priorityRank = row.optInt("priorityRank", 100),
                     isEnabled = row.optBoolean("isEnabled", true),
@@ -249,14 +255,16 @@ internal object BackupJsonCodec {
         for (index in 0 until (array?.length() ?: 0)) {
             val row = array?.optJSONObject(index) ?: continue
             val id = row.optString("id").takeIf { it.isNotBlank() } ?: continue
+            val lat = row.optDoubleOrNull("latitude")?.takeIf { GeoMath.isValidLatitude(it) }
+            val lon = row.optDoubleOrNull("longitude")?.takeIf { GeoMath.isValidLongitude(it) }
             database.mosqueDao().upsertProfile(
                 MosqueProfileEntity(
                     id = id,
                     name = row.optString("name", "Imported mosque"),
                     addressLabel = row.optString("addressLabel", ""),
-                    latitude = row.optDoubleOrNull("latitude"),
-                    longitude = row.optDoubleOrNull("longitude"),
-                    timezoneId = row.optString("timezoneId", java.time.ZoneId.systemDefault().id),
+                    latitude = lat,
+                    longitude = lon,
+                    timezoneId = sanitizeZoneId(row.optStringOrNull("timezoneId")),
                     isEnabled = row.optBoolean("isEnabled", true),
                     isArchived = row.optBoolean("isArchived", false),
                     userPriority = row.optInt("userPriority", 100),
@@ -282,8 +290,8 @@ internal object BackupJsonCodec {
                     kind = row.optString("kind", "FIXED"),
                     label = row.optString("label", ""),
                     weekday = row.optIntOrNull("weekday"),
-                    effectiveFrom = row.optStringOrNull("effectiveFrom"),
-                    effectiveUntil = row.optStringOrNull("effectiveUntil"),
+                    effectiveFrom = parseLocalDateOrNull(row.optStringOrNull("effectiveFrom")),
+                    effectiveUntil = parseLocalDateOrNull(row.optStringOrNull("effectiveUntil")),
                     revision = row.optLong("revision", 1L),
                     isActive = row.optBoolean("isActive", true),
                     createdAt = row.optLong("createdAt", System.currentTimeMillis()),
@@ -320,8 +328,8 @@ internal object BackupJsonCodec {
         for (index in 0 until (array?.length() ?: 0)) {
             val row = array?.optJSONObject(index) ?: continue
             val mosqueId = row.optString("mosqueId").takeIf { it.isNotBlank() } ?: continue
-            val date = row.optString("date").takeIf { it.isNotBlank() } ?: continue
-            val prayer = row.optString("prayer").takeIf { it.isNotBlank() } ?: continue
+            val date = parseLocalDateOrNull(row.optStringOrNull("date")) ?: continue
+            val prayer = PrayerName.fromKey(row.optString("prayer"))?.name ?: continue
             database.mosqueDao().upsertOverride(
                 ManualOverrideEntity(
                     mosqueId = mosqueId,
@@ -339,7 +347,7 @@ internal object BackupJsonCodec {
         for (index in 0 until (array?.length() ?: 0)) {
             val row = array?.optJSONObject(index) ?: continue
             val mosqueId = row.optString("mosqueId").takeIf { it.isNotBlank() } ?: continue
-            val prayer = row.optString("prayer").takeIf { it.isNotBlank() } ?: continue
+            val prayer = PrayerName.fromKey(row.optString("prayer"))?.name ?: continue
             preferences += ReminderPreferenceEntity(
                 mosqueId = mosqueId,
                 prayer = prayer,
@@ -357,12 +365,12 @@ internal object BackupJsonCodec {
     private suspend fun importHistory(database: NamazDatabase, array: JSONArray?) {
         for (index in 0 until (array?.length() ?: 0)) {
             val row = array?.optJSONObject(index) ?: continue
-            val prayer = row.optString("prayer").takeIf { it.isNotBlank() } ?: continue
-            val trackingDate = row.optString("trackingDate").takeIf { it.isNotBlank() } ?: continue
+            val prayer = PrayerName.fromKey(row.optString("prayer"))?.name ?: continue
+            val trackingDate = parseLocalDateOrNull(row.optStringOrNull("trackingDate")) ?: continue
             val existing = database.prayerDao().findHistory(prayer, trackingDate)
             database.prayerDao().upsertHistory(
                 PrayerHistoryEntity(
-                    id = existing?.id ?: row.optString("id", UUID.randomUUID().toString()),
+                    id = existing?.id ?: row.optString("id").takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString(),
                     prayer = prayer,
                     trackingDate = trackingDate,
                     scheduledAdhanMillis = row.optLongOrNull("scheduledAdhanMillis"),
@@ -384,11 +392,11 @@ internal object BackupJsonCodec {
     private suspend fun importQada(database: NamazDatabase, array: JSONArray?) {
         for (index in 0 until (array?.length() ?: 0)) {
             val row = array?.optJSONObject(index) ?: continue
-            val prayer = row.optString("prayer").takeIf { it.isNotBlank() } ?: continue
-            val date = row.optString("performedDate").takeIf { it.isNotBlank() } ?: continue
+            val prayer = PrayerName.fromKey(row.optString("prayer"))?.name ?: continue
+            val date = parseLocalDateOrNull(row.optStringOrNull("performedDate")) ?: continue
             database.prayerDao().upsertQada(
                 QadaRecordEntity(
-                    id = row.optString("id", UUID.randomUUID().toString()),
+                    id = row.optString("id").takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString(),
                     prayer = prayer,
                     performedDate = date,
                     note = row.optString("note", ""),
@@ -401,12 +409,12 @@ internal object BackupJsonCodec {
     private suspend fun importQuranSessions(database: NamazDatabase, array: JSONArray?) {
         for (index in 0 until (array?.length() ?: 0)) {
             val row = array?.optJSONObject(index) ?: continue
-            val dateKey = row.optString("dateKey").takeIf { it.isNotBlank() } ?: continue
-            val rukus = row.optInt("rukus", 0)
+            val dateKey = parseLocalDateOrNull(row.optStringOrNull("dateKey")) ?: continue
+            val rukus = row.optInt("rukus", 0).coerceIn(-100, 100)
             if (rukus == 0) continue
             database.quranDao().upsertSession(
                 QuranSessionEntity(
-                    id = row.optString("id", UUID.randomUUID().toString()),
+                    id = row.optString("id").takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString(),
                     dateKey = dateKey,
                     occurredAtMillis = row.optLong("occurredAtMillis", System.currentTimeMillis()),
                     rukus = rukus,
@@ -424,7 +432,7 @@ internal object BackupJsonCodec {
     private suspend fun importQuranGoals(database: NamazDatabase, array: JSONArray?) {
         for (index in 0 until (array?.length() ?: 0)) {
             val row = array?.optJSONObject(index) ?: continue
-            val effectiveFrom = row.optString("effectiveFrom").takeIf { it.isNotBlank() } ?: continue
+            val effectiveFrom = parseLocalDateOrNull(row.optStringOrNull("effectiveFrom")) ?: continue
             database.quranDao().upsertGoal(
                 QuranGoalEntity(
                     effectiveFrom = effectiveFrom,
@@ -440,17 +448,18 @@ internal object BackupJsonCodec {
             val row = array?.optJSONObject(index) ?: continue
             val id = row.optString("id").takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString()
             val label = row.optString("label").takeIf { it.isNotBlank() } ?: continue
+            val gregorianDate = parseLocalDateOrNull(row.optStringOrNull("gregorianDate")) ?: LocalDate.now().toString()
             entities += ZakatSnapshotEntity(
                 id = id,
                 label = label,
                 hijriYear = row.optString("hijriYear", "1447 AH"),
-                gregorianDate = row.optString("gregorianDate", java.time.LocalDate.now().toString()),
+                gregorianDate = gregorianDate,
                 nisabStandard = row.optString("nisabStandard", "GOLD"),
-                nisabThresholdAmount = row.optDouble("nisabThresholdAmount", 0.0).coerceAtLeast(0.0),
-                totalAssets = row.optDouble("totalAssets", 0.0).coerceAtLeast(0.0),
-                totalLiabilities = row.optDouble("totalLiabilities", 0.0).coerceAtLeast(0.0),
-                netZakatableWealth = row.optDouble("netZakatableWealth", 0.0),
-                zakatDue = row.optDouble("zakatDue", 0.0).coerceAtLeast(0.0),
+                nisabThresholdAmount = row.optFiniteDouble("nisabThresholdAmount", 0.0).coerceAtLeast(0.0),
+                totalAssets = row.optFiniteDouble("totalAssets", 0.0).coerceAtLeast(0.0),
+                totalLiabilities = row.optFiniteDouble("totalLiabilities", 0.0).coerceAtLeast(0.0),
+                netZakatableWealth = row.optFiniteDouble("netZakatableWealth", 0.0),
+                zakatDue = row.optFiniteDouble("zakatDue", 0.0).coerceAtLeast(0.0),
                 aboveNisab = row.optBoolean("aboveNisab", false),
                 note = row.optString("note", ""),
                 savedAtMillis = row.optLong("savedAtMillis", System.currentTimeMillis())
@@ -458,6 +467,13 @@ internal object BackupJsonCodec {
         }
         if (entities.isNotEmpty()) database.zakatDao().upsertAll(entities)
     }
+
+    private fun parseLocalDateOrNull(raw: String?): String? =
+        raw?.takeIf { it.isNotBlank() }?.let { runCatching { LocalDate.parse(it).toString() }.getOrNull() }
+
+    private fun sanitizeZoneId(raw: String?): String =
+        raw?.takeIf { it.isNotBlank() }?.let { runCatching { ZoneId.of(it).id }.getOrNull() }
+            ?: ZoneId.systemDefault().id
 }
 
 private fun JSONObject.optStringOrNull(key: String): String? {
@@ -467,7 +483,12 @@ private fun JSONObject.optStringOrNull(key: String): String? {
 
 private fun JSONObject.optDoubleOrNull(key: String): Double? {
     if (!has(key) || isNull(key)) return null
-    return optDouble(key)
+    return optDouble(key).takeIf { it.isFinite() }
+}
+
+private fun JSONObject.optFiniteDouble(key: String, fallback: Double): Double {
+    if (!has(key) || isNull(key)) return fallback
+    return optDouble(key, fallback).takeIf { it.isFinite() } ?: fallback
 }
 
 private fun JSONObject.optLongOrNull(key: String): Long? {

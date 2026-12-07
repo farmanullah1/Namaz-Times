@@ -151,7 +151,9 @@ class QuranRepository(private val database: NamazDatabase) {
     }
 
     suspend fun goalHistory(): List<Pair<LocalDate, Int>> =
-        database.quranDao().getGoals().map { LocalDate.parse(it.effectiveFrom) to it.dailyGoal }
+        database.quranDao().getGoals().mapNotNull { g ->
+            parseLocalDateOrNull(g.effectiveFrom)?.let { it to g.dailyGoal }
+        }
 
     suspend fun ensureStartedOn(settings: QuranSettings): QuranSettings {
         if (settings.startedOn != null) return settings
@@ -165,7 +167,13 @@ class QuranRepository(private val database: NamazDatabase) {
     suspend fun snapshot(todayKey: LocalDate, settings: QuranSettings): QuranSnapshot {
         val allSessions = database.quranDao().getSessions().map { it.toDomain() }
         val goals = database.quranDao().getGoals()
-        val start = settings.startedOn ?: allSessions.minOfOrNull { it.dateKey } ?: todayKey
+        val rawStart = settings.startedOn ?: allSessions.minOfOrNull { it.dateKey } ?: todayKey
+        val minAllowedStart = todayKey.minusYears(5)
+        val start = when {
+            rawStart.isBefore(minAllowedStart) -> minAllowedStart
+            rawStart.isAfter(todayKey) -> todayKey
+            else -> rawStart
+        }
 
         val sessionsByDate = allSessions.groupBy { it.dateKey }
         val inputs = mutableListOf<QuranDayInput>()
@@ -211,10 +219,13 @@ class QuranRepository(private val database: NamazDatabase) {
     private fun goalForDate(goals: List<QuranGoalEntity>, date: LocalDate): Int {
         if (goals.isEmpty()) return 1
         return goals
-            .filter { !LocalDate.parse(it.effectiveFrom).isAfter(date) }
-            .maxByOrNull { it.effectiveFrom }
-            ?.dailyGoal
-            ?: goals.minByOrNull { it.effectiveFrom }?.dailyGoal
+            .mapNotNull { goal -> parseLocalDateOrNull(goal.effectiveFrom)?.let { eff -> eff to goal.dailyGoal } }
+            .filter { (eff, _) -> !eff.isAfter(date) }
+            .maxByOrNull { (eff, _) -> eff }
+            ?.second
+            ?: goals.mapNotNull { goal -> parseLocalDateOrNull(goal.effectiveFrom)?.let { eff -> eff to goal.dailyGoal } }
+                .minByOrNull { (eff, _) -> eff }
+                ?.second
             ?: 1
     }
 
@@ -226,5 +237,10 @@ class QuranRepository(private val database: NamazDatabase) {
     suspend fun sessionCount(): Int = database.quranDao().getSessions().size
 
     suspend fun firstSessionDate(): LocalDate? =
-        database.quranDao().getSessions().minOfOrNull { it.dateKey }?.let { LocalDate.parse(it) }
+        database.quranDao().getSessions()
+            .mapNotNull { parseLocalDateOrNull(it.dateKey) }
+            .minOrNull()
+
+    private fun parseLocalDateOrNull(raw: String?): LocalDate? =
+        raw?.takeIf { it.isNotBlank() }?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
 }

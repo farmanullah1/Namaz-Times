@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.domain.model.TimeSource
+import java.util.Locale
 
 /** Canonical layout spacing rhythm used across every screen in the app. */
 object AppLayout {
@@ -75,6 +76,7 @@ fun GeometricStarOrnament(
 ) {
     val c = LocalAppColors.current
     androidx.compose.foundation.Canvas(modifier = modifier) {
+        if (size.minDimension <= 1f) return@Canvas
         val side = size.minDimension * 0.62f
         val left = (size.width - side) / 2f
         val top = (size.height - side) / 2f
@@ -194,13 +196,15 @@ fun TabHeader(
                         color = c.textPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.semantics { heading() }
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .semantics { heading() }
                     )
                     if (!arabicTitle.isNullOrBlank()) {
                         Text(
                             text = arabicTitle,
                             style = MaterialTheme.typography.titleLarge.copy(fontFamily = AmiriFontFamily),
-                            color = c.accent,
+                            color = c.accentInk,
                             maxLines = 1,
                             modifier = Modifier.padding(bottom = 3.dp)
                         )
@@ -222,7 +226,7 @@ fun TabHeader(
 fun SectionTitle(text: String, modifier: Modifier = Modifier) {
     val c = LocalAppColors.current
     Text(
-        text = text.uppercase(),
+        text = text.uppercase(Locale.getDefault()),
         modifier = modifier
             .padding(start = 4.dp, top = 16.dp, bottom = 6.dp)
             .semantics { heading() },

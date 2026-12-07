@@ -27,7 +27,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,7 +72,7 @@ internal fun PersonalDuaCard(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Column(Modifier.weight(1f)) {
                     Text(
@@ -81,7 +81,7 @@ internal fun PersonalDuaCard(
                         fontWeight = FontWeight.SemiBold,
                         color = c.textPrimary
                     )
-                    Pill(entry.tag, color = c.accent, background = c.accentSoft)
+                    Pill(entry.tag, color = c.accentInk, background = c.accentSoft)
                 }
                 IconButton(
                     onClick = onToggleFavorite,
@@ -90,7 +90,7 @@ internal fun PersonalDuaCard(
                     Icon(
                         imageVector = if (entry.isFavorite) Icons.Filled.Star else Icons.Outlined.StarOutline,
                         contentDescription = if (entry.isFavorite) "Remove favorite" else "Mark favorite",
-                        tint = if (entry.isFavorite) c.accent else c.textSecondary
+                        tint = if (entry.isFavorite) c.accentInk else c.textSecondary
                     )
                 }
             }
@@ -120,10 +120,19 @@ internal fun PersonalDuaCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                TextButton(onClick = onCopy) { Text("Copy", color = c.accent) }
-                TextButton(onClick = onEdit) { Text("Edit", color = c.accent) }
+                TextButton(
+                    onClick = onCopy,
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                ) { Text("Copy", color = c.accentInk) }
+                TextButton(
+                    onClick = onEdit,
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                ) { Text("Edit", color = c.accentInk) }
                 Spacer(Modifier.weight(1f))
-                TextButton(onClick = onDelete) { Text("Delete", color = c.error) }
+                TextButton(
+                    onClick = onDelete,
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                ) { Text("Delete", color = c.error) }
             }
         }
     }
@@ -136,11 +145,11 @@ internal fun PersonalDuaEditorDialog(
     onSave: (PersonalDuaEntry) -> Unit
 ) {
     val c = LocalAppColors.current
-    var title by remember { mutableStateOf(initial?.title ?: "") }
-    var arabic by remember { mutableStateOf(initial?.arabic ?: "") }
-    var notes by remember { mutableStateOf(initial?.notes ?: "") }
-    var tag by remember { mutableStateOf(initial?.tag ?: "Personal") }
-    var error by remember { mutableStateOf<String?>(null) }
+    var title by rememberSaveable(initial?.id) { mutableStateOf(initial?.title ?: "") }
+    var arabic by rememberSaveable(initial?.id) { mutableStateOf(initial?.arabic ?: "") }
+    var notes by rememberSaveable(initial?.id) { mutableStateOf(initial?.notes ?: "") }
+    var tag by rememberSaveable(initial?.id) { mutableStateOf(initial?.tag ?: "Personal") }
+    var error by rememberSaveable(initial?.id) { mutableStateOf<String?>(null) }
 
     GlassAlertDialog(
         onDismissRequest = onDismiss,
@@ -228,7 +237,7 @@ internal fun PersonalDuaEditorDialog(
                 },
                 modifier = Modifier.testTag("personal_dua_save_button")
             ) {
-                Text("Save", color = c.accent)
+                Text("Save", color = c.accentInk)
             }
         },
         dismissButton = {
@@ -257,7 +266,7 @@ internal fun AdhkarCard(
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
@@ -281,7 +290,7 @@ internal fun AdhkarCard(
                     }
                     Pill(
                         text = "$currentCount / ${item.targetCount}",
-                        color = if (done) c.success else c.accent,
+                        color = if (done) c.success else c.accentInk,
                         background = if (done) c.success.copy(alpha = 0.16f) else c.accentSoft
                     )
                 }
@@ -301,7 +310,7 @@ internal fun AdhkarCard(
             Text(
                 text = item.transliteration,
                 style = MaterialTheme.typography.bodySmall,
-                color = c.accent
+                color = c.accentInk
             )
 
             Text(
@@ -312,7 +321,7 @@ internal fun AdhkarCard(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(

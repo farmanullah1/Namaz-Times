@@ -10,6 +10,7 @@ import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.GetCredentialException
+import androidx.credentials.exceptions.NoCredentialException
 import com.example.R
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
@@ -114,6 +115,13 @@ class GoogleAuthRepository(context: Context) {
         } catch (e: GetCredentialCancellationException) {
             Log.w(TAG, "User cancelled Google Sign-In", e)
             Result.failure(IllegalStateException("Sign-in cancelled."))
+        } catch (e: NoCredentialException) {
+            Log.w(TAG, "No Google credentials found on device", e)
+            Result.failure(
+                IllegalStateException(
+                    "No Google account is available on this device. Add one in Android Settings or continue offline."
+                )
+            )
         } catch (e: GetCredentialException) {
             Log.e(TAG, "Google Sign-In credential error", e)
             Result.failure(IllegalStateException(e.localizedMessage ?: "Google Sign-In failed."))

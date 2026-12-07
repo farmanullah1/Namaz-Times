@@ -4,6 +4,8 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
+import android.text.TextPaint
+import android.text.TextUtils
 import com.example.core.time.formatClock
 import com.example.domain.model.PrayerName
 import java.io.OutputStream
@@ -92,12 +94,12 @@ object MonthlyTimetablePdfExporter {
         val pages = preparePages(days, mosqueTitle, zone, use24Hour)
         val document = PdfDocument()
         try {
-            val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = Color.rgb(18, 24, 34)
                 textSize = 15f
                 typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             }
-            val subPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            val subPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = Color.rgb(90, 98, 112)
                 textSize = 9.5f
             }
@@ -144,8 +146,11 @@ object MonthlyTimetablePdfExporter {
                 val page = document.startPage(pageInfo)
                 val canvas = page.canvas
 
-                canvas.drawText(prepared.title, MARGIN_X, 42f, titlePaint)
-                canvas.drawText(prepared.subtitle, MARGIN_X, 58f, subPaint)
+                val printableWidth = PAGE_WIDTH - 2f * MARGIN_X
+                val safeTitle = TextUtils.ellipsize(prepared.title, titlePaint, printableWidth, TextUtils.TruncateAt.END).toString()
+                val safeSubtitle = TextUtils.ellipsize(prepared.subtitle, subPaint, printableWidth, TextUtils.TruncateAt.END).toString()
+                canvas.drawText(safeTitle, MARGIN_X, 42f, titlePaint)
+                canvas.drawText(safeSubtitle, MARGIN_X, 58f, subPaint)
 
                 var y = 76f
                 val headerHeight = 22f

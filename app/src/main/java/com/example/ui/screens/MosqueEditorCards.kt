@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -178,33 +179,46 @@ internal fun MosqueTimetablesOverviewCard(
                         )
                     }
                     schedules.forEach { schedule ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
                             SecondaryButton(
                                 text = "${schedule.label.ifBlank { schedule.kind.title }}${if (schedule.id == selectedScheduleId) " · editing" else ""}",
                                 onClick = { onSelectSchedule(schedule) },
                                 modifier = Modifier.weight(1f)
                             )
-                            Spacer(Modifier.width(8.dp))
-                            TextButton(onClick = { onPreviewSchedule(schedule) }) { Text("Preview", color = c.accent) }
+                            TextButton(
+                                onClick = { onPreviewSchedule(schedule) },
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                            ) { Text("Preview", color = c.accentInk) }
                         }
                     }
                     Row(
                         modifier = Modifier.horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        TextButton(onClick = onNewSchedule) {
-                            Text(stringResource(R.string.mosque_new_timetable_btn), color = c.accent)
+                        TextButton(
+                            onClick = onNewSchedule,
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                        ) {
+                            Text(stringResource(R.string.mosque_new_timetable_btn), color = c.accentInk)
                         }
                         TextButton(
                             onClick = onOpenCsvImport,
-                            modifier = Modifier.testTag("mosque_import_csv_button")
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("mosque_import_csv_button")
                         ) {
-                            Text(stringResource(R.string.mosque_import_csv_btn), color = c.accent)
+                            Text(stringResource(R.string.mosque_import_csv_btn), color = c.accentInk)
                         }
                         if (selectedScheduleId != null) {
-                            TextButton(onClick = {
-                                schedules.firstOrNull { it.id == selectedScheduleId }?.let(onRequestDeleteSchedule)
-                            }) { Text(stringResource(R.string.mosque_delete_timetable_btn), color = c.error) }
+                            TextButton(
+                                onClick = {
+                                    schedules.firstOrNull { it.id == selectedScheduleId }?.let(onRequestDeleteSchedule)
+                                },
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                            ) { Text(stringResource(R.string.mosque_delete_timetable_btn), color = c.error) }
                         }
                     }
                     InfoBanner(
@@ -315,12 +329,18 @@ internal fun MosqueScheduleEditorCard(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                TextButton(onClick = onOpenIqamahOffset) {
-                    Text("Set +N min Iqamah from Adhan", color = c.accent)
+                TextButton(
+                    onClick = onOpenIqamahOffset,
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                ) {
+                    Text("Set +N min Iqamah from Adhan", color = c.accentInk)
                 }
                 if (draftKind != ScheduleKind.FIXED && hasFixedSchedule) {
-                    TextButton(onClick = onOpenCopyFixed) {
-                        Text("Copy Adhans from Fixed layer", color = c.accent)
+                    TextButton(
+                        onClick = onOpenCopyFixed,
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                    ) {
+                        Text("Copy Adhans from Fixed layer", color = c.accentInk)
                     }
                 }
             }
@@ -334,13 +354,15 @@ internal fun MosqueScheduleEditorCard(
                         .padding(top = 6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
                         Text(prayer.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = c.textPrimary)
-                        Spacer(Modifier.width(6.dp))
                         Text(
                             prayer.arabicTitle,
                             style = MaterialTheme.typography.bodyMedium.copy(fontFamily = AmiriFontFamily),
-                            color = c.accent
+                            color = c.accentInk
                         )
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

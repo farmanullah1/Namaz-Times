@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -111,7 +112,7 @@ fun GlassCard(
     val interactive = if (onClick != null) {
         base
             .pressScale(source)
-            .clickable(interactionSource = source, indication = null, role = Role.Button, onClick = onClick)
+            .clickable(interactionSource = source, indication = ripple(), role = Role.Button, onClick = onClick)
     } else base
     Column(interactive.padding(contentPadding), content = content)
 }
@@ -147,7 +148,7 @@ fun PrimaryGlassButton(
                 brush = Brush.verticalGradient(listOf(c.glassHighlight.copy(alpha = 0.45f), c.accent.copy(alpha = 0.25f))),
                 shape = RoundedCornerShape(28.dp)
             )
-            .clickable(enabled = enabled, interactionSource = source, indication = null, role = Role.Button, onClick = onClick)
+            .clickable(enabled = enabled, interactionSource = source, indication = ripple(), role = Role.Button, onClick = onClick)
             .padding(horizontal = 24.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically
@@ -175,19 +176,35 @@ fun SecondaryGlassButton(
     val c = LocalAppColors.current
     val source = remember { MutableInteractionSource() }
     val shape = RoundedCornerShape(20.dp)
+    val bgBrush = if (enabled) {
+        Brush.verticalGradient(
+            listOf(
+                c.glassSurfaceStrong.copy(alpha = (c.glassSurfaceStrong.alpha + 0.04f).coerceAtMost(0.99f)),
+                c.glassSurfaceStrong
+            )
+        )
+    } else {
+        Brush.verticalGradient(listOf(c.glassSurface.copy(alpha = 0.5f), c.glassSurface.copy(alpha = 0.5f)))
+    }
+    val rimBrush = Brush.linearGradient(
+        listOf(
+            c.glassHighlight.copy(alpha = if (c.isDark) 0.36f else 0.72f),
+            c.glassBorder
+        )
+    )
     Row(
         modifier
             .heightIn(min = 52.dp)
             .pressScale(source)
             .clip(shape)
-            .background(if (enabled) c.glassSurfaceStrong else c.glassSurface.copy(alpha = 0.5f))
-            .border(1.dp, c.glassBorder, shape)
-            .clickable(enabled = enabled, interactionSource = source, indication = null, role = Role.Button, onClick = onClick)
+            .background(bgBrush)
+            .border(1.dp, rimBrush, shape)
+            .clickable(enabled = enabled, interactionSource = source, indication = ripple(), role = Role.Button, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        if (icon != null) Icon(icon, contentDescription = null, tint = c.accent, modifier = Modifier.size(20.dp))
+        if (icon != null) Icon(icon, contentDescription = null, tint = if (enabled) c.accentInk else c.textSecondary, modifier = Modifier.size(20.dp))
         Text(
             text = text,
             color = if (enabled) c.textPrimary else c.textSecondary,
@@ -209,23 +226,40 @@ fun QuickActionButton(
 ) {
     val c = LocalAppColors.current
     val source = remember { MutableInteractionSource() }
+    val wellShape = RoundedCornerShape(24.dp)
     Column(
         modifier
             .pressScale(source)
-            .clip(RoundedCornerShape(24.dp))
-            .clickable(interactionSource = source, indication = null, role = Role.Button, onClick = onClick)
+            .clip(wellShape)
+            .clickable(interactionSource = source, indication = ripple(), role = Role.Button, onClick = onClick)
             .padding(4.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(
             Modifier
                 .size(72.dp)
-                .clip(RoundedCornerShape(24.dp))
-                .background(c.glassSurfaceStrong)
-                .border(1.dp, c.glassBorder, RoundedCornerShape(24.dp)),
+                .clip(wellShape)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            c.glassSurfaceStrong.copy(alpha = (c.glassSurfaceStrong.alpha + 0.04f).coerceAtMost(0.99f)),
+                            c.glassSurfaceStrong
+                        )
+                    )
+                )
+                .border(
+                    1.dp,
+                    Brush.linearGradient(
+                        listOf(
+                            c.glassHighlight.copy(alpha = if (c.isDark) 0.42f else 0.78f),
+                            c.glassBorder
+                        )
+                    ),
+                    wellShape
+                ),
             contentAlignment = Alignment.Center
         ) {
-            Icon(icon, contentDescription = null, tint = c.accent, modifier = Modifier.size(32.dp))
+            Icon(icon, contentDescription = null, tint = c.accentInk, modifier = Modifier.size(32.dp))
         }
         Spacer(Modifier.height(8.dp))
         Text(
@@ -278,12 +312,12 @@ fun SourceChip(kind: SourceKind, label: String, icon: ImageVector, modifier: Mod
         modifier
             .clip(RoundedCornerShape(16.dp))
             .background(bg)
-            .border(1.dp, if (kind == SourceKind.MOSQUE) c.accent.copy(alpha = 0.4f) else c.glassBorder, RoundedCornerShape(16.dp))
+            .border(1.dp, if (kind == SourceKind.MOSQUE) c.accent.copy(alpha = 0.45f) else c.glassBorder, RoundedCornerShape(16.dp))
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Icon(icon, contentDescription = null, tint = if (kind == SourceKind.MOSQUE) c.accent else c.textSecondary, modifier = Modifier.size(18.dp))
+        Icon(icon, contentDescription = null, tint = if (kind == SourceKind.MOSQUE) c.accentInk else c.textSecondary, modifier = Modifier.size(18.dp))
         Text(label, color = c.textPrimary, style = MaterialTheme.typography.labelMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
@@ -299,22 +333,32 @@ fun GlassChip(
     val c = LocalAppColors.current
     val shape = RoundedCornerShape(16.dp)
     val bg = if (selected) c.accentSoft else c.glassSurfaceStrong
-    val borderColor = if (selected) c.accent else c.glassBorder
+    val borderBrush = if (selected) {
+        Brush.linearGradient(listOf(c.accent.copy(alpha = 0.78f), c.accent.copy(alpha = 0.42f)))
+    } else {
+        Brush.linearGradient(listOf(c.glassHighlight.copy(alpha = if (c.isDark) 0.32f else 0.72f), c.glassBorder))
+    }
     Row(
         modifier
-            .heightIn(min = 38.dp)
+            .heightIn(min = if (onClick != null) 48.dp else 38.dp)
             .clip(shape)
             .background(bg)
-            .border(1.dp, borderColor, shape)
+            .border(1.dp, borderBrush, shape)
             .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
-            .padding(horizontal = 12.dp, vertical = 7.dp),
+            .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         if (icon != null) {
-            Icon(icon, contentDescription = null, tint = if (selected) c.accent else c.textSecondary, modifier = Modifier.size(16.dp))
+            Icon(icon, contentDescription = null, tint = if (selected) c.accentInk else c.textSecondary, modifier = Modifier.size(16.dp))
         }
-        Text(label, color = c.textPrimary, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(
+            label,
+            color = if (selected) c.accentInk else c.textPrimary,
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
@@ -336,7 +380,7 @@ fun GlassFilterChip(
         modifier = modifier
             .defaultMinSize(minHeight = 48.dp)
             .pressScale(source)
-            .clickable(interactionSource = source, indication = null, role = Role.Tab, onClick = onClick),
+            .clickable(interactionSource = source, indication = ripple(), role = Role.Tab, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         Row(

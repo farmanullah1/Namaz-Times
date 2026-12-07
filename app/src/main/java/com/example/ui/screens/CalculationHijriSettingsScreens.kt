@@ -1,25 +1,31 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
@@ -55,19 +61,19 @@ fun CalculationSettingsScreen(
 ) {
     val c = LocalAppColors.current
     val calculation = state.settings.calculation
-    var preset by remember(calculation) { mutableStateOf(calculation.preset) }
-    var fajrAngle by remember(calculation) { mutableStateOf(calculation.fajrAngle.toString()) }
-    var ishaAngle by remember(calculation) { mutableStateOf(calculation.ishaAngle.toString()) }
-    var ishaInterval by remember(calculation) { mutableStateOf(calculation.ishaIntervalMinutes?.toString() ?: "") }
-    var asr by remember(calculation) { mutableStateOf(calculation.asr) }
-    var highLatitude by remember(calculation) { mutableStateOf(calculation.highLatitude) }
-    var fajrAdjust by remember(calculation) { mutableStateOf(calculation.adjustments.fajr.toString()) }
-    var dhuhrAdjust by remember(calculation) { mutableStateOf(calculation.adjustments.dhuhr.toString()) }
-    var asrAdjust by remember(calculation) { mutableStateOf(calculation.adjustments.asr.toString()) }
-    var maghribAdjust by remember(calculation) { mutableStateOf(calculation.adjustments.maghrib.toString()) }
-    var ishaAdjust by remember(calculation) { mutableStateOf(calculation.adjustments.isha.toString()) }
-    var rounding by remember(calculation) { mutableStateOf(calculation.roundingToNearestMinute) }
-    var error by remember { mutableStateOf<String?>(null) }
+    var preset by rememberSaveable(calculation) { mutableStateOf(calculation.preset) }
+    var fajrAngle by rememberSaveable(calculation) { mutableStateOf(calculation.fajrAngle.toString()) }
+    var ishaAngle by rememberSaveable(calculation) { mutableStateOf(calculation.ishaAngle.toString()) }
+    var ishaInterval by rememberSaveable(calculation) { mutableStateOf(calculation.ishaIntervalMinutes?.toString() ?: "") }
+    var asr by rememberSaveable(calculation) { mutableStateOf(calculation.asr) }
+    var highLatitude by rememberSaveable(calculation) { mutableStateOf(calculation.highLatitude) }
+    var fajrAdjust by rememberSaveable(calculation) { mutableStateOf(calculation.adjustments.fajr.toString()) }
+    var dhuhrAdjust by rememberSaveable(calculation) { mutableStateOf(calculation.adjustments.dhuhr.toString()) }
+    var asrAdjust by rememberSaveable(calculation) { mutableStateOf(calculation.adjustments.asr.toString()) }
+    var maghribAdjust by rememberSaveable(calculation) { mutableStateOf(calculation.adjustments.maghrib.toString()) }
+    var ishaAdjust by rememberSaveable(calculation) { mutableStateOf(calculation.adjustments.isha.toString()) }
+    var rounding by rememberSaveable(calculation) { mutableStateOf(calculation.roundingToNearestMinute) }
+    var error by rememberSaveable { mutableStateOf<String?>(null) }
 
     Column(modifier = Modifier.fillMaxSize()) {
         ScreenHeader(
@@ -161,7 +167,16 @@ fun CalculationSettingsScreen(
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(stringResource(R.string.calc_asr_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = c.textPrimary)
                         AsrShadowFactor.entries.forEach { option ->
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable(role = Role.Switch) { asr = option }
+                                    .padding(vertical = 4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
                                 Column(Modifier.weight(1f)) {
                                     Text(option.title, style = MaterialTheme.typography.bodyMedium, color = c.textPrimary)
                                     Text(
@@ -291,8 +306,8 @@ fun HijriSettingsScreen(
 ) {
     val c = LocalAppColors.current
     val settings = state.settings
-    var adjustment by remember(settings.hijriAdjustmentDays) { mutableStateOf(settings.hijriAdjustmentDays) }
-    var sunset by remember(settings.hijriSunsetBoundary) { mutableStateOf(settings.hijriSunsetBoundary) }
+    var adjustment by rememberSaveable(settings.hijriAdjustmentDays) { mutableStateOf(settings.hijriAdjustmentDays) }
+    var sunset by rememberSaveable(settings.hijriSunsetBoundary) { mutableStateOf(settings.hijriSunsetBoundary) }
 
     Column(modifier = Modifier.fillMaxSize()) {
         ScreenHeader(
@@ -322,7 +337,7 @@ fun HijriSettingsScreen(
                             Text(
                                 hijri.formattedArabic,
                                 style = MaterialTheme.typography.titleMedium.copy(fontFamily = AmiriFontFamily),
-                                color = c.accent
+                                color = c.accentInk
                             )
                             Text(
                                 hijri.sourceLabel,

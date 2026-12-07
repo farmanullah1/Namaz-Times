@@ -138,7 +138,8 @@ object WallClock {
         return LocalTime.of(hour, minute)
     }
 
-    fun format(value: LocalTime?): String? = value?.let { String.format("%02d:%02d", it.hour, it.minute) }
+    fun format(value: LocalTime?): String? =
+        value?.let { String.format(java.util.Locale.US, "%02d:%02d", it.hour, it.minute) }
 
     fun isValid(value: String): Boolean = parse(value) != null
 }
@@ -148,19 +149,22 @@ object GeoMath {
     private const val EARTH_RADIUS_METERS = 6371000.0
 
     fun distanceMeters(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
+        if (!isValidLatitude(lat1) || !isValidLongitude(lon1) || !isValidLatitude(lat2) || !isValidLongitude(lon2)) {
+            return 0.0
+        }
         val phi1 = Math.toRadians(lat1)
         val phi2 = Math.toRadians(lat2)
         val dPhi = Math.toRadians(lat2 - lat1)
         val dLambda = Math.toRadians(lon2 - lon1)
-        val a = kotlin.math.sin(dPhi / 2) * kotlin.math.sin(dPhi / 2) +
+        val a = (kotlin.math.sin(dPhi / 2) * kotlin.math.sin(dPhi / 2) +
             kotlin.math.cos(phi1) * kotlin.math.cos(phi2) *
-            kotlin.math.sin(dLambda / 2) * kotlin.math.sin(dLambda / 2)
-        val c = 2 * kotlin.math.atan2(kotlin.math.sqrt(a), kotlin.math.sqrt(1 - a))
+            kotlin.math.sin(dLambda / 2) * kotlin.math.sin(dLambda / 2)).coerceIn(0.0, 1.0)
+        val c = 2 * kotlin.math.atan2(kotlin.math.sqrt(a), kotlin.math.sqrt((1.0 - a).coerceAtLeast(0.0)))
         return EARTH_RADIUS_METERS * c
     }
 
-    fun isValidLatitude(value: Double): Boolean = value in -90.0..90.0 && !value.isNaN()
-    fun isValidLongitude(value: Double): Boolean = value in -180.0..180.0 && !value.isNaN()
+    fun isValidLatitude(value: Double): Boolean = value.isFinite() && value in -90.0..90.0
+    fun isValidLongitude(value: Double): Boolean = value.isFinite() && value in -180.0..180.0
 }
 
 data class LastLocation(

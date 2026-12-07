@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -22,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,6 +49,7 @@ import com.example.domain.model.UniversalSearchEngine
 import com.example.navigation.LocalContentPadding
 import com.example.ui.AppUiState
 import com.example.ui.AppViewModel
+import java.util.Locale
 
 @Composable
 fun UniversalSearchScreen(
@@ -59,8 +62,8 @@ fun UniversalSearchScreen(
 ) {
     val c = LocalAppColors.current
     val bottomPad = LocalContentPadding.current.calculateBottomPadding()
-    var query by remember { mutableStateOf("") }
-    var category by remember { mutableStateOf(UniversalSearchCategory.ALL) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var category by rememberSaveable { mutableStateOf(UniversalSearchCategory.ALL) }
 
     val bookmarkedSurahs = remember(state.settings.bookmarkedRukuKeys) {
         state.settings.bookmarkedRukuKeys.mapNotNull { it.substringBefore(':').toIntOrNull() }.toSet()
@@ -107,7 +110,10 @@ fun UniversalSearchScreen(
                         leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null, tint = c.textSecondary) },
                         trailingIcon = if (query.isNotEmpty()) {
                             {
-                                IconButton(onClick = { query = "" }) {
+                                IconButton(
+                                    onClick = { query = "" },
+                                    modifier = Modifier.size(48.dp)
+                                ) {
                                     Icon(
                                         Icons.Outlined.Close,
                                         contentDescription = stringResource(R.string.universal_search_clear),
@@ -131,7 +137,7 @@ fun UniversalSearchScreen(
                                 label = cat.label,
                                 selected = category == cat,
                                 onClick = { category = cat },
-                                modifier = Modifier.testTag("search_cat_${cat.name.lowercase()}")
+                                modifier = Modifier.testTag("search_cat_${cat.name.lowercase(Locale.ROOT)}")
                             )
                         }
                     }
@@ -188,7 +194,7 @@ fun UniversalSearchScreen(
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(

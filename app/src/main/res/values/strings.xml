@@ -205,4 +205,13 @@
     <string name="privacy_delete_separate_title">Delete data separately</string>
     <string name="privacy_delete_cloud_btn">Delete Google Cloud backup data</string>
     <string name="privacy_app_locked_title">Namaz Times is locked</string>
+    <string name="hero_no_upcoming_title">No upcoming prayer</string>
+    <string name="hero_no_upcoming_body">Add a mosque timetable or allow location so times can be resolved. Nothing is invented.</string>
+    <string name="hero_setup_mosque">Set up a mosque</string>
+    <string name="hero_tomorrow">TOMORROW</string>
+    <string name="hero_next_prayer">NEXT PRAYER</string>
+    <string name="quran_daily_tilawat">DAILY TILAWAT</string>
+    <string name="quran_day_streak">%1$d day streak</string>
+    <string name="today_header_title">Today</string>
+    <string name="today_jumuah_title">Jumu\'ah</string>
 </resources>

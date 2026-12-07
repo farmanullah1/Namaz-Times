@@ -29,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -115,7 +116,7 @@ fun RamadanDashboardScreen(
         val hijriDay = state.hijri?.day ?: 21
         if (state.hijri?.month == 9 && hijriDay in 21..30) hijriDay else 21
     }
-    var selectedNight by remember(initialNight) { mutableIntStateOf(initialNight) }
+    var selectedNight by rememberSaveable(initialNight) { mutableIntStateOf(initialNight) }
     val nightKey = "night_$selectedNight"
     val nightChecked = state.settings.ramadanLastTenDeeds[nightKey].orEmpty()
 
@@ -147,7 +148,7 @@ fun RamadanDashboardScreen(
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
@@ -155,7 +156,9 @@ fun RamadanDashboardScreen(
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 color = c.textPrimary,
-                                modifier = Modifier.semantics { heading() }
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .semantics { heading() }
                             )
                             Pill(
                                 text = "${summary.fastingDaysLogged} fasts · ${summary.taraweehNightsLogged} nights",
@@ -252,10 +255,11 @@ fun RamadanDashboardScreen(
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Row(
+                                modifier = Modifier.weight(1f),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {

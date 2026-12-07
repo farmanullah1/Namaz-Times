@@ -101,6 +101,13 @@ internal class AppPreferencesCoordinator(private val ctx: AppCoordinatorContext)
         }
     }
 
+    fun completeOnboarding(onDone: () -> Unit = {}) = ctx.action {
+        ctx.graph.settingsRepository.setOnboardingComplete()
+        ctx.graph.rebuildCoordinator.rebuild("Onboarding complete")
+        ctx.postMessage("Setup saved. You can change everything later in More.", false, null, null)
+        withContext(Dispatchers.Main) { onDone() }
+    }
+
     fun finishOnboarding(
         mosque: MosqueProfile?,
         place: SavedPlace?,
@@ -110,7 +117,8 @@ internal class AppPreferencesCoordinator(private val ctx: AppCoordinatorContext)
         automaticSwitching: Boolean,
         silenceEnabled: Boolean,
         silenceMinutes: Int,
-        useCalculatedFallback: Boolean
+        useCalculatedFallback: Boolean,
+        onDone: () -> Unit = {}
     ) = ctx.action {
         if (mosque != null) {
             ctx.graph.mosqueRepository.upsertMosque(mosque)
@@ -142,11 +150,18 @@ internal class AppPreferencesCoordinator(private val ctx: AppCoordinatorContext)
             when (mode) {
                 LocationMode.MANUAL -> ctx.graph.settingsRepository.setManualSelection(mosque?.id, place?.id)
                 LocationMode.AUTOMATIC -> ctx.graph.settingsRepository.setAutomaticLocationEnabled(true)
-                LocationMode.TEMPORARY -> ctx.graph.settingsRepository.setTemporarySelection(
-                    mosqueId = mosque?.id ?: return@action,
-                    placeId = place?.id,
-                    durationHours = 2
-                )
+                LocationMode.TEMPORARY -> {
+                    val tempMosqueId = mosque?.id
+                    if (tempMosqueId != null) {
+                        ctx.graph.settingsRepository.setTemporarySelection(
+                            mosqueId = tempMosqueId,
+                            placeId = place?.id,
+                            durationHours = 2
+                        )
+                    } else {
+                        ctx.graph.settingsRepository.setManualSelection(null, place?.id)
+                    }
+                }
             }
         }
         ctx.graph.settingsRepository.setRemindersEnabled(remindersEnabled)
@@ -157,6 +172,7 @@ internal class AppPreferencesCoordinator(private val ctx: AppCoordinatorContext)
         ctx.graph.settingsRepository.setOnboardingComplete()
         ctx.graph.rebuildCoordinator.rebuild("Onboarding complete")
         ctx.postMessage("Setup saved. Everything can be changed later in More.", false, null, null)
+        withContext(Dispatchers.Main) { onDone() }
     }
 
     fun setThemeMode(mode: String) = ctx.lightweightAction(true) { ctx.graph.settingsRepository.setThemeMode(mode) }
